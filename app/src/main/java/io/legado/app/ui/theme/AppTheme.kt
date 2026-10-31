@@ -14,6 +14,9 @@ import androidx.compose.ui.unit.Density
 import com.materialkolor.PaletteStyle
 import io.legado.app.domain.model.settings.AppUiConfiguration
 import io.legado.app.domain.model.settings.customColors
+import io.legado.app.help.config.ElinkThemePolicy
+import io.legado.app.ui.util.AppState
+import io.legado.app.ui.util.LocalAppState
 import top.yukonga.miuix.kmp.theme.ColorSchemeMode
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
@@ -76,7 +79,9 @@ private fun AppThemeActual(
     
     // 1. 获取基础配置
     val appThemeMode = ThemeResolver.resolveThemeMode(themeSettings.appTheme)
-    val effectiveDarkTheme = darkTheme
+    // Elink（电子书模式）恒亮色；模糊开关与 LocalAppState 均按 isElinkTheme 强制联动
+    val isElinkTheme = appThemeMode == AppThemeMode.Elink
+    val effectiveDarkTheme = ElinkThemePolicy.effectiveDarkTheme(darkTheme, isElinkTheme)
     val isPureBlack = themeSettings.isPureBlack
     val paletteStyleValue = themeSettings.paletteStyle
     val materialVersion = themeSettings.materialVersion
@@ -167,9 +172,18 @@ private fun AppThemeActual(
     }
 
     // 7. 提供主题数据并根据引擎渲染
+    // Elink 下 textureBlur 背景链（LocalAppState）随模糊总开关强制关闭；非 Elink 保持
+    // 既有取值口径（theme.enableBlur）
+    val appState = remember(themeSettings.enableBlur, isElinkTheme) {
+        AppState(
+            enableBlur = ElinkThemePolicy.effectiveEnableBlur(themeSettings.enableBlur, isElinkTheme),
+        )
+    }
     CompositionLocalProvider(
         LocalLegadoThemeColors provides themeColors,
         LocalDensity provides appDensity,
+        LocalIsElinkTheme provides isElinkTheme,
+        LocalAppState provides appState,
     ) {
         if (ThemeResolver.isMiuixEngine(themeColors.composeEngine)) {
             MiuixThemeWrapper(
