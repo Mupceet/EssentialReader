@@ -11,7 +11,7 @@
 | `contract/README.md`（同目录） | 代码侧接入面地图：端口总表、跨界数据类型、装配时序、能力裁剪方言 |
 | `gradle/libs.versions.toml` 头部（模块内） | 依赖版本语义、消费门槛依据、升档协议的**权威注释**——改任何依赖版本前先读它 |
 | `build.gradle.kts` 版本注释（模块内） | 发版沿革与历史坐标（0.1.0 旧栈、oldstack/min21 孪生等） |
-| 宿主参照实现 | EssentialReader 墨本主线（分支 `eink/port/md3/modules`）`app/src/main/java/io/legado/app/eink/`——现行最全实现（入口子类 + bridge 26 文件），逐文件对照移植 |
+| 宿主参照实现 | EssentialReader 墨本主线（分支 `eink/port/md3/modules`）`app/src/main/java/io/legado/app/eink/`——现行最全实现（入口子类 + bridge 25 文件），逐文件对照移植 |
 
 ## 0. 消费门槛（动手前先对表）
 
@@ -49,6 +49,9 @@ fontVariationSettings API 26 处理，§3.3）。
 │    ReaderTextStyle / ReaderStyleCatalog（排版参数快照与协商目录）
 ├─ app/                             EInkKeyEventHub 按键枢纽 + EInkApp 根
 │                                   Composable 与栈导航
+├─ platform/                        设备平台适配的现成实现（宿主直接注册）：
+│                                   IReaderEpdcPageTurnEffect（掌阅固件
+│                                   EPDC 水波纹翻页，0.8.4 起）
 ├─ designsystem/ feature/ arch/ debug/ util/ res/
 │                                   （模块内部实现与自包含资源，宿主不读）
 ├─ gradle/libs.versions.toml        ★ 模块自有版本目录（保守档钉版与升档
@@ -68,12 +71,15 @@ app/.../eink/（宿主 = 入口子类 + 桥接层，移植时按目标引擎重�
      EInkBridge.kt          装配入口（Registry.install + 设置快照对齐）；
                             GlobalSettingsImpl、EinkLegacyPrefsStore（自有
                             偏好存储位）与前台宿主 Activity 挂接同在此文件
-     *EngineImpl（12 个）    各端口实现（5 个可选端口随宿主能力取舍）
+     *EngineImpl（12 个）    各端口实现（5 个可选端口随宿主能力取舍；
+                            水波纹翻页为设备固件能力例外——install 缺省
+                            装配 platform/IReaderEpdcPageTurnEffect，
+                            掌阅宿主零 bridge 代码，显式 null 关闭）
      快照映射与支撑          ReaderPageSnapshotMapper、HostStyleCatalog、
                             BookshelfUiMapper / Sorter / StyleMapper、
                             ReaderProgressSyncer / Policy、BackupSyncCheckPolicy、
-                            PageTurnEffectCodes、ReaderStyleMutations、
-                            ReaderTipFonts、ReaderChapterPager、EInkBookmarkState
+                            ReaderStyleMutations、ReaderTipFonts、
+                            ReaderChapterPager、EInkBookmarkState
 ```
 
 「模块树零改动，只重写 bridge」成立：AGP < 9 宿主的构建栈差异也由宿主
@@ -229,7 +235,7 @@ maven-publish 接线（release 单变体 + sources jar，坐标
 | 9 | minSdk 与 API 门控（映射器与引擎实现） | 宿主 minSdk；bridge 侧超 21 调用清单 | 模块自身无 >21 调用；bridge 侧自行 SDK 门控（fontVariationSettings API 26 例，3.3） |
 | 10 | 自有偏好存储位（EinkLegacyPrefsStore） | 宿主默认 prefs 文件是否被 DataStore MIGRATE_ALL_KEYS 迁移接管；宿主备份是否需带上 E-Ink 键 | 被接管 → 自有键必须专属文件（§4）；备份导出/恢复随宿主并按设备分流（路径类键跨设备跳过，3.2 增量） |
 | 11 | 入口接线（入口子类） | 配置位形态、分流点、退出写回链 | 四种已验证形态见 §2 步骤 7 |
-| 12 | 可选端口能力（install 装配） | 宿主有无更新检查/书签笔记/书架分组/云端备份同步/EPDC 翻页特效能力 | 决定 5 可选端口注册与否；不注册 = 入口消失的诚实降级（裁剪方言总表见 contract/README §5） |
+| 12 | 可选端口能力（install 装配） | 宿主有无更新检查/书签笔记/书架分组/云端备份同步/EPDC 翻页特效能力 | 决定 5 可选端口注册与否；不注册 = 入口消失的诚实降级（裁剪方言总表见 contract/README §5）；EPDC 翻页特效 0.8.4 起 install 缺省装配模块内置实现（§3.2 PageTurnEffectEngineImpl 行），掌阅固件宿主零代码、显式 null 关闭 |
 | 13 | UI 字体（入口子类 uiFontFamily） | 宿主有无界面字体设置流、安装/清除流程 | 覆写须守 §4 字重约束；与宿主「外观 → 字体」同键同流程可双向生效（3.2） |
 | 14 | 宿主弹层挂接（EInkBridge / ReaderEngineImpl） | 端口是否需弹宿主 DialogFragment（段评半屏 WebView 等） | 前台宿主 Activity 挂接模式 attachHostActivity，退后台静默放弃（3.2 增量） |
 
@@ -257,12 +263,12 @@ maven-publish 接线（release 单变体 + sources jar，坐标
 | SearchEngineImpl | `SearchModel` 已删——走 `SearchBooksUseCase.execute(...): Flow<SearchRunEvent>`；搜索范围读 local_ui_status DataStore |
 | ChangeSourceEngineImpl | `migrateTo` 需补 `replaceEnableDefault`/`chineseConverterType` 两参；filter 三参 |
 | EInkBridge | 全部设置经网关（OtherSettings/ReadSettings/DownloadCache/Cover/ChangeSource/ThemeSettings/BackupSettings Gateway + Koin；chineseConverterType 转发 ReadSettingsGateway 与完整模式同键，supportsChineseConverter 声明 true；setAppFont/clearAppFont/setAppFontPreset(0) 走 ThemeSettingsGateway + AppFontStore 与「外观 → 字体」同流程同键（选择/清除串行纪律 launchAppFontJob）；hasCustomAppFont/currentAppFontListPath 反显走 appFontPath 快照 + eink prefs 源 path/副本路径匹配（完整模式侧改动后失配为 null））；fontScaleSetting 仍走同步快照 |
-| PageTurnEffectEngineImpl | 掌阅固件 EPDCDevice 反射（水波纹翻页，effect 编码见 PageTurnEffectCodes）：能力 = 品牌 iReader **且** 反射探测通过，任一不过档位行不渲染；档位键 `einkPageTurnRippleMode`（off/slow/standard/fast）落 EinkLegacyPrefsStore |
+| PageTurnEffectEngineImpl | **0.8.4 起宿主零 bridge 代码**：install 缺省装配模块内置 `platform/IReaderEpdcPageTurnEffect`（品牌 iReader 门控 + EPDCDevice 反射探测 + effect 编码 + 旋转读数自包含，旋转经入口基类前台挂载），非掌阅设备 supported=false 档位行不渲染、显式 null 关闭；档位键 `einkPageTurnRippleMode`（off/slow/standard/fast）落 EinkLegacyPrefsStore（0.8.4 前为宿主 bridge 自写反射实现） |
 
 **墨本主线现行增量**（相对首移植线，2026-10）：
 
 - **接入形态**：eink-lib 子模块（§2 步骤 1 推荐）；bridge 全量重写为
-  §1 所示现行结构（入口子类 + bridge 26 文件）。
+  §1 所示现行结构（入口子类 + bridge 25 文件）。
 - **入口两键制与退出补偿**：`eInkMode`（模式状态）与 `labEInkDisplay`
   （条目显隐门控）分离 + 一次性迁移；退出写回 eInkMode、经启用中
   launcher 组件解析跳转、先补偿系统深浅色同步（§2 步骤 7 第四形态）。
@@ -279,7 +285,7 @@ maven-publish 接线（release 单变体 + sources jar，坐标
 - **前台宿主挂接**：EInkBridge.attachHostActivity（入口 onStart/onStop
   挂载/卸载）——段评半屏 WebView 等 DialogFragment 的事务宿主与生命
   周期作用域来源；无前台活动时相关分派静默放弃（PageTurnEffect 旋转
-  读数同源）。
+  读数 0.8.4 起改由模块内置实现经入口基类前台挂载自取，不再同源）。
 
 ### 3.3 develop@01ee1e956（legado-with-MD3 旧栈，2026-09-05 全量回放实测）
 

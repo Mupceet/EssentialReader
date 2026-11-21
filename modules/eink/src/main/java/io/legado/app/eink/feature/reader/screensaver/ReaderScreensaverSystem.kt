@@ -13,6 +13,7 @@ import android.provider.Settings
 import android.util.Log
 import android.util.Size
 import android.view.WindowManager
+import io.legado.app.eink.platform.isIReaderBrand
 import java.io.File
 import java.io.FileInputStream
 

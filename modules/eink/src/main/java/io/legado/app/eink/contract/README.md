@@ -81,7 +81,7 @@
 | `MarksEngine` | 书签/笔记统一端口：阅读内批注与页面书签 + 目录页列表/跳转/导出（可选） | 注册即默认两特性齐备；`supportsMarkings`/`supportsBookmarks` = false 时对应特性在阅读内与目录页两表面一起隐藏；契约 v2：笔记转换按 id 走 `updateMarkingNote`（不可重复添加），书签显示载荷由模块携带（含段落边界语义） |
 | `BookshelfGroupEngine` | 书架分组浏览/切换/选中记忆（可选） | 未注册书架选择器不渲染（书架全量平铺）；分组管理与排序不在端口面内 |
 | `BackupSyncEngine` | 云端备份启动检查与恢复（可选） | 判定/标记/恢复管线全在宿主侧（backupSync 同语义）；未注册 = 启动检查静默跳过，无 UI 入口 |
-| `PageTurnEffectEngine` | 硬件翻页波纹效果（掌阅 EPDC 水波纹类设备，可选） | 帧序敏感：`preparePageTurn` 须在触发翻页的状态提交前主线程调用；失败一律静默 no-op 不阻断翻页；未注册或 `supported = false` = 档位行不渲染、翻页无效果 |
+| `PageTurnEffectEngine` | 硬件翻页波纹效果（掌阅 EPDC 水波纹类设备，可选） | 掌阅固件缺省装配模块内置 `platform/IReaderEpdcPageTurnEffect`（install 不传即启用，显式 null 关闭）；其它固件宿主自实现。帧序敏感：`preparePageTurn` 须在触发翻页的状态提交前主线程调用；失败一律静默 no-op 不阻断翻页；未注册或 `supported = false` = 档位行不渲染、翻页无效果 |
 | `BookSourceEngine` | 书源管理：书源列表流 + 批量启停/发现开关/置顶沉底/删除 + 登录入口（可选） | 未注册 = 「我的 → 书源管理」入口不渲染；写操作宿主事务化、不存在的 url 静默跳过；删除不可恢复（模块侧先经用户确认）；登录表单/WebView 由宿主承载 |
 
 上表后六行为可选端口：不注册即降级，UI 以入口消失明示缺席，不以空实现

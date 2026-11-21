@@ -4,6 +4,7 @@ import io.legado.app.eink.app.EInkKeyEventHub
 import io.legado.app.eink.app.EInkWheelHub
 import io.legado.app.eink.contract.EInkEngineRegistry.install
 import io.legado.app.eink.contract.EInkEngineRegistry.keyEventHub
+import io.legado.app.eink.platform.IReaderEpdcPageTurnEffect
 
 /**
  * E-Ink 引擎端口注册表（service locator）。
@@ -130,9 +131,10 @@ object EInkEngineRegistry {
         get() = _backupSyncEngine
 
     /**
-     * 硬件翻页波纹端口——**可选**端口：未注册 = 宿主无水波纹设备能力，
-     * 阅读「其它设置」的水波纹翻页开关不渲染、翻页不触发效果，不参与
-     * install 必填校验，见 [PageTurnEffectEngine] 接口 KDoc。
+     * 硬件翻页波纹端口——**可选**端口：install 缺省装配模块内置掌阅实现
+     * [IReaderEpdcPageTurnEffect]（设备能力自门控，非掌阅固件 supported=
+     * false，档位行不渲染、翻页不触发效果）；显式传 null = 关闭，其它
+     * 固件宿主传自实现，见 [PageTurnEffectEngine] 接口 KDoc。
      */
     val pageTurnEffectEngine: PageTurnEffectEngine?
         get() = _pageTurnEffectEngine
@@ -160,7 +162,9 @@ object EInkEngineRegistry {
      *
      * 升级提示：整体替换不保留上次装配的可选端口——宿主升级模块后，
      * install 新增的可选端口参数默认 null，须在装配点显式传入，否则
-     * 对应 UI 入口静默消失（无报错）。
+     * 对应 UI 入口静默消失（无报错）。例外：[pageTurnEffectEngine]
+     * 0.8.4 起缺省装配内置掌阅实现，宿主不传不会因升级静默丢失（显式
+     * 传 null 的关闭宿主除外）。
      *
      * @param globalSettings 全局设置视图实现。
      * @param bookshelfEngine 书架端口实现。
@@ -179,9 +183,10 @@ object EInkEngineRegistry {
      *   宿主无分组浏览能力时不传，书架选择器不渲染）。
      * @param backupSyncEngine 云端备份端口实现（可选，默认 null：
      *   宿主无备份能力时不传，启动「发现云端新备份」检查静默跳过）。
-     * @param pageTurnEffectEngine 硬件翻页波纹端口实现（可选，默认
-     *   null：宿主无水波纹设备能力时不传，阅读「其它设置」的水波纹
-     *   翻页开关不渲染）。
+     * @param pageTurnEffectEngine 硬件翻页波纹端口实现（可选，**默认
+     *   [IReaderEpdcPageTurnEffect]**——掌阅固件设备能力自门控，宿主
+     *   无需任何 bridge 代码；显式传 null = 关闭（档位行不渲染），其它
+     *   固件宿主传自实现）。
      * @param bookSourceEngine 书源管理端口实现（可选，默认 null：宿主
      *   无书源管理能力时不传，「我的 → 书源管理」入口不渲染）。
      */
@@ -198,7 +203,7 @@ object EInkEngineRegistry {
         marksEngine: MarksEngine? = null,
         bookshelfGroupEngine: BookshelfGroupEngine? = null,
         backupSyncEngine: BackupSyncEngine? = null,
-        pageTurnEffectEngine: PageTurnEffectEngine? = null,
+        pageTurnEffectEngine: PageTurnEffectEngine? = IReaderEpdcPageTurnEffect,
         bookSourceEngine: BookSourceEngine? = null,
     ) {
         _globalSettings = globalSettings

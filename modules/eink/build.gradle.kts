@@ -238,7 +238,16 @@ afterEvaluate {
     //         applyHeaderStyle 口径差（读回归一正文 vs 渲染跟随页眉），
     //         呈现落地时须与 footerSize 同步处理；README §4 协商扩展字段数
     //         27→30（0.8.2 漏更 29 一并修正）；
-                version = "0.8.3"
+    // 0.8.4 = 可选端口 PageTurnEffectEngine 增设模块内置现成实现
+    //         platform/IReaderEpdcPageTurnEffect 并设 install 缺省装配
+    //         （掌阅固件 EPDCDevice 反射：品牌门控 + 固件探测 + effect
+    //         编码 + 旋转读数整体自包含，宿主零 bridge 代码，显式 null
+    //         关闭；旋转读数改经入口基类 EInkHostActivity
+    //         onStart/onStop 挂载的前台入口提供，不再依赖宿主 bridge 供给；
+    //         iReader 品牌判据与屏保能力门控合并为 platform 级共用）；非
+    //         破坏——纯新增公共对象与入口基类生命周期间接挂点，未注册/未
+    //         挂载行为不变，旧宿主零改动；
+                version = "0.8.4"
             }
         }
     }

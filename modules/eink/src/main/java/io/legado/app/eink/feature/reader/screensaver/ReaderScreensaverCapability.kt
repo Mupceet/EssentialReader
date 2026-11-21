@@ -1,5 +1,7 @@
 package io.legado.app.eink.feature.reader.screensaver
 
+import io.legado.app.eink.platform.isIReaderBrand
+
 /**
  * Settings that control the iReader book lock-screen implementation.
  *
@@ -78,11 +80,11 @@ internal enum class ReaderScreensaverMode(
 /**
  * Device/firmware gate for the iReader lock-screen protocol.
  *
- * Brand filtering intentionally mirrors the existing PAGE_H water-ripple
- * adapter: iReader is identified from manufacturer or brand, then the hidden
- * firmware surface is verified independently. Here the package check replaces
- * the EPDC reflection probe because the book wallpaper protocol belongs to
- * `com.szzy.ireader.systemui`.
+ * Brand filtering shares the PAGE_H water-ripple adapter's predicate
+ * ([isIReaderBrand], module-level): iReader is identified from manufacturer
+ * or brand, then the hidden firmware surface is verified independently. Here
+ * the package check replaces the EPDC reflection probe because the book
+ * wallpaper protocol belongs to `com.szzy.ireader.systemui`.
  */
 internal data class ReaderScreensaverCapabilityInput(
     val manufacturer: String,
@@ -103,12 +105,6 @@ internal fun resolveReaderScreensaverCapability(
         input.settings.activeLockScreenTypeValue == mode.typeValue
 }
 
-/** Brand filter shared conceptually with `PageTurnEffectEngineImpl`. */
-internal fun isIReaderBrand(manufacturer: String, brand: String): Boolean =
-    manufacturer.equals(IREADER_BRAND, ignoreCase = true) ||
-        brand.equals(IREADER_BRAND, ignoreCase = true)
-
-internal const val IREADER_BRAND = "iReader"
 internal const val IREADER_SYSTEM_UI_PACKAGE = "com.szzy.ireader.systemui"
 
 /**

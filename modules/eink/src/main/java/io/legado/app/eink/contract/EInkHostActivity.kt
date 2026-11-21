@@ -25,6 +25,7 @@ import androidx.lifecycle.lifecycleScope
 import io.legado.app.eink.app.EInkApp
 import io.legado.app.eink.designsystem.theme.EInkTheme
 import io.legado.app.eink.feature.bookshelf.prewarmFirstScreenCovers
+import io.legado.app.eink.platform.IReaderEpdcPageTurnEffect
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 
@@ -215,6 +216,36 @@ abstract class EInkHostActivity : AppCompatActivity() {
     }
 
     /**
+     * 前台入口挂载（onStart/onStop 成对，主线程生命周期挂点）：为模块
+     * 内置的掌阅 EPDC 水波纹实现提供旋转读数的窗口来源（见
+     * [io.legado.app.eink.platform.IReaderEpdcPageTurnEffect]）；其它
+     * 需要前台窗口的模块侧逻辑同源可挂。宿主子类 onStart 须调用
+     * super（墨本主线入口即如此）。
+     */
+    override fun onStart() {
+        super.onStart()
+        IReaderEpdcPageTurnEffect.attachEntryActivity(this)
+    }
+
+    override fun onStop() {
+        IReaderEpdcPageTurnEffect.detachEntryActivity(this)
+        super.onStop()
+    }
+
+    /**
+     * 旋转获取链路验证读数（调试）：入口 Manifest 声明
+     * orientation|screenSize configChanges（旋转不重建）且入口包装冻结
+     * resources.configuration——旋转正确性取决于 Display 实时查询，此处
+     * 与 [onConfigurationChanged] 挂点读数供真机核对（不依赖 EPDC 能力，
+     * 任何设备可触发；R8 release 剥离 Log，仅 debug/noR8 构建输出，
+     * logcat 过滤 TAG「PageTurnRipple」）。
+     */
+    override fun onResume() {
+        super.onResume()
+        IReaderEpdcPageTurnEffect.debugLogRotation("onResume")
+    }
+
+    /**
      * 系统配置变化（uiMode 在 Manifest configChanges 中声明 → 不重建，
      * 由此处接收框架下发的 newConfig）。
      *
@@ -228,6 +259,7 @@ abstract class EInkHostActivity : AppCompatActivity() {
     override fun onConfigurationChanged(newConfig: Configuration) {
         super.onConfigurationChanged(newConfig)
         systemDarkTheme.value = resolveEInkDarkTheme(newConfig.uiMode)
+        IReaderEpdcPageTurnEffect.debugLogRotation("onConfigurationChanged")
     }
 
     /**
