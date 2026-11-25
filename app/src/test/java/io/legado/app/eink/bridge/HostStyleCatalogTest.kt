@@ -12,17 +12,21 @@ class HostStyleCatalogTest {
     private val catalog = HostStyleCatalog.create()
 
     @Test
-    fun `完整目录覆盖全部31个参数且全部可用`() {
-        assertEquals(31, catalog.params.size)
-        assertEquals(31, catalog.params.map { it.id }.toSet().size)
+    fun `完整目录覆盖全部45个参数且全部可用`() {
+        assertEquals(45, catalog.params.size)
+        assertEquals(45, catalog.params.map { it.id }.toSet().size)
         assertTrue(catalog.params.all { it.available })
     }
 
     @Test
-    fun `分隔线不声明_EInk模式不渲染分隔线`() {
+    fun `分隔线已声明_0_8_2起恢复绘制`() {
+        // 2026-11-02 停绘决策撤销：目录重新声明，snapshotStyle 读宿主真值，
+        // 模块两渲染面（tip 行/屏保）按快照样式画线
         listOf(Ids.HEADER_DIVIDER, Ids.FOOTER_DIVIDER).forEach { id ->
-            assertEquals("$id 不应进目录（模块设置整行隐藏，快照样式恒发 false）", null, catalog.find(id))
+            assertTrue("$id 应进目录（恢复绘制）", catalog.find(id) != null)
         }
+        assertEquals(false, (catalog.find(Ids.HEADER_DIVIDER) as ReaderStyleParam.Toggle).default)
+        assertEquals(true, (catalog.find(Ids.FOOTER_DIVIDER) as ReaderStyleParam.Toggle).default)
     }
 
     @Test
@@ -37,6 +41,11 @@ class HostStyleCatalogTest {
         assertEquals(500f, stepped(Ids.BODY_WEIGHT).default)
         assertEquals(0f..200f, stepped(Ids.TITLE_TOP_SPACING).let { it.min..it.max })
         assertEquals(12f, stepped(Ids.HEADER_SIZE).default)
+        // 标题分段族：位置 min=1 与宿主 UI 同源（0 走引擎不分割分支，不提供）；
+        // 副标题间距与宿主「副标题间距」滑条同源（-30..30，默认 0）
+        assertEquals(1f..20f, stepped(Ids.TITLE_SEGMENT_DISTANCE).let { it.min..it.max })
+        assertEquals(-30f..30f, stepped(Ids.TITLE_SEGMENT_SPACING).let { it.min..it.max })
+        assertEquals(0f, stepped(Ids.TITLE_SEGMENT_SPACING).default)
     }
 
     @Test
@@ -57,9 +66,9 @@ class HostStyleCatalogTest {
         assertEquals(listOf(0, 1, 2), choice.options.map { it.value })
         assertEquals(0, choice.default)
 
-        val headerVisibility = catalog.find(Ids.HEADER_VISIBILITY) as ReaderStyleParam.Choice
-        assertEquals(listOf(0, 1, 2), headerVisibility.options.map { it.value })
-        assertEquals(0, headerVisibility.default)
+        val headerMode = catalog.find(Ids.HEADER_MODE) as ReaderStyleParam.Choice
+        assertEquals(listOf(0, 1, 2), headerMode.options.map { it.value })
+        assertEquals(0, headerMode.default)
     }
 
     @Test
@@ -67,9 +76,10 @@ class HostStyleCatalogTest {
         val declaredIds = Ids::class.java.fields
             .filter { it.type == String::class.java } // 排除 object 的 INSTANCE 字段
             .map { it.get(null) as String }
-        assertEquals(33, declaredIds.size)
-        // 分隔线两 id 声明于契约但目录不收（E-Ink 不渲染分隔线，见上）
-        val catalogIds = declaredIds - Ids.HEADER_DIVIDER - Ids.FOOTER_DIVIDER
+        assertEquals(47, declaredIds.size)
+        // 目录不收的 id：标题分段判断符（文本参数无目录控件类型）+
+        // 页脚字体（值通道先行，独立配置落地时入目录）——均仅快照通道
+        val catalogIds = declaredIds - Ids.TITLE_SEGMENT_DELIMITER - Ids.FOOTER_FONT
         assertEquals(catalogIds.toSet(), catalog.params.map { it.id }.toSet())
     }
 

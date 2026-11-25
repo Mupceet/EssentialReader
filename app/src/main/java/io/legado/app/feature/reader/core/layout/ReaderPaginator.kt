@@ -137,6 +137,7 @@ sealed interface ReaderMeasuredBlock {
         val scaleMode: ReaderImageScaleMode = ReaderImageScaleMode.CONTAIN_NO_UPSCALE,
         val pageBreakBefore: Boolean = false,
         val pageBreakAfter: Boolean = false,
+        val link: String? = null,
     ) : ReaderMeasuredBlock
 
     data class InlineParagraph(
@@ -201,6 +202,8 @@ sealed interface ReaderMeasuredInlineItem {
         val heightPx: Float,
         override val chapterPosition: Int,
         val action: String? = null,
+        val link: String? = null,
+        val useMeasuredBounds: Boolean = false,
     ) : ReaderMeasuredInlineItem
 
     /**
@@ -398,20 +401,55 @@ internal class ReaderPaginationSession(
         val underline = config.pageUnderline ?: return
         if (elements.size <= underlineElementStart) return
         val rowElements = elements.subList(underlineElementStart, elements.size)
-        val start = if (underline.extendToColumn) columnLeft()
-        else rowElements.minOf { it.bounds.left }
-        val end = if (underline.extendToColumn) columnLeft() + config.contentWidthPx
-        else rowElements.maxOf { it.bounds.right }
+        // 正文线让位于更高优先级的行内下划线：高亮规则与用户笔记都经 style.underline 表达
+        // （笔记区间 priority 10_000+ 天然压过规则 0..n，赢者全取），同一位置再叠一条正文线
+        // 就是两条线并行。被覆盖元素区间挖空，行内其余区间断开成段，整行被覆盖则不发线；
+        // 纯背景带（荧光高亮，无线）不压正文线——带与线不同形态，同屏只有一条线不算冲突。
+        // 段坐标先全部读出再追加：rowElements 是 elements 的 SubList，边扫边 append 会 CME。
+        val segments = ArrayList<Pair<Float, Float>>(2)
+        var runStart = -1
+        for (index in rowElements.indices) {
+            val element = rowElements[index]
+            val covered = element is ReaderElement.Text && element.style.underline != null
+            if (covered) {
+                if (runStart >= 0) {
+                    segments += pageUnderlineSegment(underline, rowElements, runStart, index - 1)
+                    runStart = -1
+                }
+            } else if (runStart < 0) {
+                runStart = index
+            }
+        }
+        if (runStart >= 0) {
+            segments += pageUnderlineSegment(underline, rowElements, runStart, rowElements.lastIndex)
+        }
         val y = lineBottom + underline.offsetPx
-        elements += ReaderElement.Rule(
-            bounds = ReaderRect(start, y, end, y),
-            colorArgb = underline.colorArgb,
-            widthPx = underline.widthPx,
-            dashed = underline.dashed,
-            dashOnPx = underline.dashOnPx,
-            dashOffPx = underline.dashOffPx,
-            overlayStyledUnderline = true,
-        )
+        segments.forEach { (start, end) ->
+            elements += ReaderElement.Rule(
+                bounds = ReaderRect(start, y, end, y),
+                colorArgb = underline.colorArgb,
+                widthPx = underline.widthPx,
+                dashed = underline.dashed,
+                dashOnPx = underline.dashOnPx,
+                dashOffPx = underline.dashOffPx,
+                overlayStyledUnderline = true,
+            )
+        }
+    }
+
+    /** 一段正文线的横坐标；`extendToColumn` 只延伸真正贴着行首/行末的段（不越过让位缺口）。 */
+    private fun pageUnderlineSegment(
+        underline: ReaderPageUnderline,
+        rowElements: List<ReaderElement>,
+        runStart: Int,
+        runEnd: Int,
+    ): Pair<Float, Float> {
+        val start = if (underline.extendToColumn && runStart == 0) columnLeft()
+        else rowElements[runStart].bounds.left
+        val end = if (underline.extendToColumn && runEnd == rowElements.lastIndex)
+            columnLeft() + config.contentWidthPx
+        else rowElements[runEnd].bounds.right
+        return start to end
     }
 
     private fun shiftElement(element: ReaderElement, deltaY: Float): ReaderElement =
@@ -541,6 +579,7 @@ internal class ReaderPaginationSession(
             bounds = ReaderRect(x, y, x + width, y + height),
             source = image.source,
             action = image.action,
+            link = image.link,
             chapterPosition = image.chapterPosition,
         )
         columnRows += ReaderLayoutRow(
@@ -660,6 +699,7 @@ internal class ReaderPaginationSession(
             // 行内图高、自然宽度、命中留白和空格数并为一次遍历，去掉原先各自产生的临时列表。
             var maxTextScale = 1f
             var maxImageHeightPx = 0f
+            var maxMeasuredImageHeightPx = 0f
             var markerColorArgb: Int? = null
             var widthSum = 0.0
             var matchSum = 0.0
@@ -687,6 +727,9 @@ internal class ReaderPaginationSession(
                 } else {
                     val tallHeightPx = item.tallItemHeightPx()
                     if (tallHeightPx > maxImageHeightPx) maxImageHeightPx = tallHeightPx
+                    if (item is ReaderMeasuredInlineItem.Image && item.useMeasuredBounds) {
+                        maxMeasuredImageHeightPx = maxOf(maxMeasuredImageHeightPx, item.heightPx)
+                    }
                 }
             }
             val fallbackLineHeight = paragraph.lineHeightPx * maxTextScale
@@ -711,6 +754,11 @@ internal class ReaderPaginationSession(
             val textLineHeight = lineAscent + lineDescent
             val actualLineHeight = maxOf(textLineHeight, maxImageHeightPx)
             val lineBaselineOffset = lineAscent + (actualLineHeight - textLineHeight) / 2f
+            var lineAdvance = linePadBottomPx + actualLineHeight * paragraph.lineSpacingMultiplier
+            if (maxMeasuredImageHeightPx > 0f) {
+                // 紧行距时，下一行至少从定尺寸图片的底边开始。
+                lineAdvance = maxOf(lineAdvance, (actualLineHeight + maxMeasuredImageHeightPx) / 2f)
+            }
             // 命中行行距算进页底判定（对照 Legado_Max：上下两截都要落得下），否则下一行会
             // 压到上一行的九宫格上边。抬完再画，行盒本身高度不变。
             if (y + linePadTopPx + actualLineHeight + linePadBottomPx > config.contentBottomPx &&
@@ -856,19 +904,20 @@ internal class ReaderPaginationSession(
 
                     is ReaderMeasuredInlineItem.Image -> {
                         val imageTop = y + (actualLineHeight - item.heightPx) / 2f
+                        val bounds = ReaderRect(x, imageTop, x + item.widthPx, imageTop + item.heightPx)
                         elements += ReaderElement.Image(
-                            bounds = ReaderRect(
-                                x,
-                                imageTop,
-                                x + item.widthPx,
-                                imageTop + item.heightPx
-                            ),
+                            bounds = bounds,
                             source = item.source,
                             action = item.action,
+                            link = item.link,
                             chapterPosition = item.chapterPosition,
-                            // 行内图必须带标记：绘制期按位图长宽比重新算几何（旧 ImageColumn）。
                             inline = true,
-                            touchBounds = ReaderRect(x, y, x + item.widthPx, y + actualLineHeight),
+                            touchBounds = bounds.copy(
+                                top = y,
+                                bottom = y + if (item.useMeasuredBounds) minOf(actualLineHeight, lineAdvance)
+                                else actualLineHeight,
+                            ),
+                            useMeasuredBounds = item.useMeasuredBounds,
                         )
                     }
 
@@ -944,7 +993,7 @@ internal class ReaderPaginationSession(
             // 会让同一页里的 HTML 段落和普通段落行距不一致。
             // 命中行行距不进行盒、也不乘行距：它是这一行之后额外留出的空白，
             // 九宫格的下边条就画在这截里。
-            y += linePadBottomPx + actualLineHeight * paragraph.lineSpacingMultiplier
+            y += lineAdvance
         }
         if (appendSeparator) {
             pageText.append('\n')

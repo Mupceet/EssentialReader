@@ -61,12 +61,31 @@ object ReadBookConfig {
         }
 
     val textColor: Int get() = durConfig.curTextColor()
+    val textColorDay: Int
+        get() = try {
+            durConfig.getTextColor().toColorInt()
+        } catch (_: Exception) {
+            0xFF3E3D3B.toInt()
+        }
     val textColorNight: Int
         get() = try {
             durConfig.getTextColorNight().toColorInt()
         } catch (_: Exception) {
             0xFFADADAD.toInt()
         }
+
+    /**
+     * 预览用的阅读背景色：背景是纯色就给 ARGB，是图片就给 0（预览回落到主题表面）。
+     *
+     * 取的是与正文同一份 白天/夜间/墨水屏 背景（[ReadStyleResolver.currentBackground]），
+     * 所以规则弹层里看到的底色就是那一刻正文的底色。
+     */
+    fun previewBackgroundColor(isNightTheme: Boolean): Int {
+        val background = ReadStyleResolver.currentBackground(durConfig, isNightTheme)
+        if (background.type != 0) return 0
+        return runCatching { background.value.toColorInt() }.getOrDefault(0)
+    }
+
     val textAccentColor: Int get() = durConfig.curTextAccentColor()
     val textShadowColor: Int get() = durConfig.curTextShadowColor()
     val menuColor: Int get() = readMenuAccentColor
@@ -582,7 +601,7 @@ object ReadBookConfig {
         val headerFontSize: Int = 12,//页眉字号
         val footerFontSize: Int = 12,//页脚字号
         val applyHeaderStyle: Boolean = true,//页脚是否应用页眉字体样式
-        val textBold: Int = 500,//是否粗体字 0:正常, 1:粗体, 2:细体
+        val textBold: Int = 500,//字重：0:常规/1:粗体/2:细体预设，100..900 自定义值直存；出厂默认 500 即自定义档（渲染解析见 LegacyReaderPaginationStyleFactory.resolveWeight）
         val textSize: Int = 20,//文字大小
         val textItalic: Boolean = false,// 是否启用斜体
         val textShadow: Boolean = false,// 是否启用阴影
@@ -601,7 +620,7 @@ object ReadBookConfig {
         val titleBottomSpacing: Int = 0,
         val titleColor: Int = 0,
         val titleColorNight: Int = 0,
-        val titleBold: Int = 500,//是否粗体字 0:正常, 1:粗体, 2:细体
+        val titleBold: Int = 500,//字重：0:常规/1:粗体/2:细体预设，100..900 自定义值直存；出厂默认 500 即自定义档（渲染解析见 LegacyReaderPaginationStyleFactory.resolveWeight）
         val titleLineSpacingExtra: Int = 12,
         val titleLineSpacingSub: Int = 12,
         val titleSegType: Int = 0,//分段模式

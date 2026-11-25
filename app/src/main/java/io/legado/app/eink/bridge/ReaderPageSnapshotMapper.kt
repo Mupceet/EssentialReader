@@ -11,6 +11,7 @@ import io.legado.app.eink.contract.ReaderImageSlot
 import io.legado.app.eink.contract.ReaderPageLine
 import io.legado.app.eink.contract.ReaderPageSnapshot
 import io.legado.app.eink.contract.ReaderPaintSpec
+import io.legado.app.eink.contract.ReaderRuleLine
 import io.legado.app.eink.contract.ReaderUnderlineGeometry
 import io.legado.app.feature.reader.core.model.ReaderElement
 import io.legado.app.feature.reader.core.model.ReaderPage
@@ -46,11 +47,16 @@ import kotlin.math.roundToInt
  *    （paragraphIndex），同一文本块的折行续行间 0、块末行 1、其后每个
  *    空行/占位块（Spacer 等，不产生行）累加 1——与分页器拼 pageText 的
  *    `append('\n')` 口径（段末/空行各一个）同构。
+ *  - 页级横线（ReaderElement.Rule——整页文字下划线与章节分隔线）原样
+ *    透传为 [ReaderRuleLine]（几何拷贝、颜色灰度换算），Rule 的段末证据
+ *    职责保持不变。
  *
  * 画笔规格只拷贝测量耦合参数（字号/字距/字体/可变字重）——快照坐标
  * 是引擎按这些参数测量的，模块必须按同值绘制才不错位；阴影等纯视觉
- * 效果不跨桥（E-Ink 阅读不渲染，既定产品取舍），斜体例外：高亮规则的
- * 合成斜体（skew，不改步进宽、无对齐风险）经逐段覆盖跨桥。
+ * 效果不跨桥（E-Ink 阅读不渲染，既定产品取舍），斜体跨桥：skew 只剪切
+ * 字形轮廓、不改步进宽、无对齐风险——基线斜体随规格（textSkewX，
+ * 0.8.2 起；此前经「元素样式 merge 正文基线」的通路逐段覆盖生效），
+ * 规则斜体仅在与基线不同时经逐段覆盖（加斜 / 显式去斜）。
  *
  * 在引擎回调线程调用，产物不可变、跨线程安全。
  */
@@ -110,6 +116,7 @@ internal object ReaderPageSnapshotMapper {
     ): ReaderPageSnapshot {
         val staged = ArrayList<LineBuffer>()
         val images = ArrayList<ReaderImageSlot>()
+        val ruleLines = ArrayList<ReaderRuleLine>()
         var buffer: LineBuffer? = null
         // 覆盖签名 → 共享实例（页内等值段复用同一覆盖对象，模块画笔缓存按值命中）
         val overrideInterned = HashMap<ChunkOverrideSignature, ReaderChunkPaintOverride>()
@@ -210,10 +217,25 @@ internal object ReaderPageSnapshotMapper {
                     // 累加进上一个文本块的段末边界（空行分隔 = 2）
                     pendingBlankLines++
 
-                is ReaderElement.Rule ->
+                is ReaderElement.Rule -> {
                     // 分隔线是独立块：其前的文本块已收尾（pageText 补过段末 \n），
                     // 自身不产生行也不补 \n，仅作末行段末证据
                     trailingBlockElement = true
+                    // 同一元素顺带透传为页级横线（整页文字下划线/章节分隔线）：
+                    // 几何原样拷贝（完整模式 ReaderRuleDrawCommand 同源），
+                    // 颜色灰度换算（口径同行内装饰）
+                    ruleLines += ReaderRuleLine(
+                        left = element.bounds.left,
+                        top = element.bounds.top,
+                        right = element.bounds.right,
+                        bottom = element.bounds.bottom,
+                        colorArgb = element.colorArgb.toEInkGrayArgb(),
+                        widthPx = element.widthPx,
+                        dashed = element.dashed,
+                        dashOnPx = element.dashOnPx,
+                        dashOffPx = element.dashOffPx,
+                    )
+                }
 
                 else -> Unit // 评论/动作/装饰等元素：E-Ink 不渲染（同 View 画布 else 分支）
             }
@@ -232,6 +254,7 @@ internal object ReaderPageSnapshotMapper {
             contentSpec = contentSpec,
             lines = staged.map { it.toLine() },
             images = images,
+            ruleLines = ruleLines,
             bookmarkBadge = bookmarkBadge,
             contentFillRatio = contentFillRatio,
         )
@@ -418,12 +441,22 @@ internal object ReaderPageSnapshotMapper {
  * 引擎画笔 → 渲染规格（只拷贝测量耦合参数；color 由模块主题自涂，
  * 阴影/斜体/linearText 等纯视觉效果不跨桥）。这些 getter 的 API 级别
  * 均 ≤ 26（= :app minSdk），无需门控。
+ *
+ * [fontVariationSettings] 一律不跨桥：工厂写入 `'wght' N` 后
+ * setFontVariationSettings 已把变轴烘焙进 paint.typeface（框架语义 =
+ * createFromTypefaceWithVariation 克隆并替换 typeface），字符串是冗余
+ * 信息——再跨桥会让模块 applySpec 每次绘制对烘焙克隆体二次克隆
+ * （iFlytek Cube2 定制 minikin 二次克隆坏字体族 SIGSEGV，2026-11-09
+ * 崩溃报告；标准平台也是逐帧无谓克隆字体族的纯开销）。
  */
 internal fun Paint.copyPaintSpec(): ReaderPaintSpec = ReaderPaintSpec(
     textSizePx = textSize, // API 1
     letterSpacing = letterSpacing, // API 21
-    typeface = typeface, // API 1
-    fontVariationSettings = fontVariationSettings, // API 26 = minSdk
+    typeface = typeface, // API 1（变轴已烘焙其中，见 KDoc）
+    fontVariationSettings = null,
+    // 基线合成斜体（0.8.2 起跨桥；引擎工厂 italic 时写 -0.25f，见
+    // SYNTHETIC_ITALIC_SKEW_X 口径）
+    textSkewX = textSkewX.takeIf { it != 0f },
 )
 
 /** 覆盖判定基线：排版样式工厂的 body/title style 参数（元素无差异时不发射覆盖）。 */
@@ -449,7 +482,9 @@ private data class ChunkOverrideSignature(
  *
  * 与引擎测量同源：typeface 经 [ReaderAndroidPaintFactory.loadTypeface]
  * （斜体恒 false——工厂口径，斜体只经 skewX 不改字宽）；可变字重仅在
- * API 28+ 发射（低版本工厂把字重折进 typeface 的 BOLD 档，镜像同口径）；
+ * API 28+ 且自载 typeface（字体参数异基线）时发射——模块对 weight-alias
+ * 恰好写一次，与完整模式逐段引擎画笔的写入次数同构；低版本工厂把字重折进
+ * typeface 的 BOLD 档不发射（镜像同口径）；
  * 字色做灰度换算（墨水屏等价表达，基线色跳过）；斜体发射
  * [SYNTHETIC_ITALIC_SKEW_X]（bridge 镜像常量）同款合成倾斜。
  */
@@ -461,26 +496,38 @@ private fun ReaderElement.Text.chunkOverride(
 ): ReaderChunkPaintOverride? {
     val style = style
     val textSize = style.fontSizePx.takeIf { it != spec.textSizePx }
-    val typeface = if (style.fontPath != baseline.fontPath ||
+    val fontParamsDiffer = style.fontPath != baseline.fontPath ||
         style.fontWeight != baseline.fontWeight ||
         style.fontFamily != baseline.fontFamily
-    ) {
+    // 自载 typeface 是工厂 weight-alias（变轴未烘焙）
+    val typeface = if (fontParamsDiffer) {
         ReaderAndroidPaintFactory.loadTypeface(style.fontPath, style.fontWeight, false, style.fontFamily)
     } else {
         null
     }
-    val variation = if (sdkInt >= 28) {
-        style.fontWeight.takeIf { it != 400 }
-            ?.let { "'wght' $it" }
-            ?.takeIf { it != spec.fontVariationSettings }
+    // 可变字重只伴随自载 typeface 发射：字体参数同基线的段变轴已烘焙进
+    // 基线 typeface（copyPaintSpec 不跨桥字符串），再发射即模块端二次
+    // 应用（iFlytek Cube2 崩溃路径）；同基线但字重 400 的段不发射，
+    // 不再经行规格回落继承正文 wght（对齐完整模式的 400 观感）。
+    val variation = if (sdkInt >= 28 && fontParamsDiffer) {
+        style.fontWeight.takeIf { it != 400 }?.let { "'wght' $it" }
     } else {
         null
     }
     val color = baseline.colorArgb
         ?.let { base -> style.colorArgb.takeIf { it != base }?.toEInkGrayArgb() }
     // 合成斜体：skew 只剪切成字形轮廓、不改步进宽，跨桥无对齐风险
-    // （倾斜量见 SYNTHETIC_ITALIC_SKEW_X，镜像引擎 textSkewX 口径）
-    val skewX = SYNTHETIC_ITALIC_SKEW_X.takeIf { style.italic }
+    // （倾斜量见 SYNTHETIC_ITALIC_SKEW_X，镜像引擎 textSkewX 口径）。
+    // 基线斜体已随行规格（spec.textSkewX）跨桥——覆盖仅在与基线**不同**
+    // 时发射：规则加斜（基线正）/ 规则显式去斜（基线斜，写 0f 表达）；
+    // 与基线一致（含都斜）不发射，斜体正文不再每 chunk 背 skew-only 覆盖。
+    // 注意元素样式是 merge 产物（italic = 规则 ?: 正文基线），故不能用
+    // style.italic 单边判断，须对 spec 差分。
+    val skewX = when {
+        style.italic == true && spec.textSkewX == null -> SYNTHETIC_ITALIC_SKEW_X
+        style.italic == false && spec.textSkewX != null -> 0f
+        else -> null
+    }
     if (textSize == null && typeface == null && variation == null && color == null && skewX == null) {
         return null
     }
