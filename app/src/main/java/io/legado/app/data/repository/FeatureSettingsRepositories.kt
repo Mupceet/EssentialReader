@@ -220,19 +220,17 @@ internal fun CoverSettings.toPrefMap(): Map<String, Any?> = mapOf(
 )
 
 internal fun Preferences.toLabSettings(): LabSettings = LabSettings(
-    // 「启用实验室」「墨水屏显示」默认开：全新安装即可在「我的」页直接看到
-    // 「墨水屏模式」开关（条目显隐 = enabled && eInkDisplay）。App.kt 的
+    // 「启用实验室」默认开：全新安装即可在「我的」页直接看到
+    // 「墨水屏模式」开关（条目显隐 = enabled）。App.kt 的
     // eInkMode←labEInkDisplay 一次性迁移读的是原始存储值（缺省 null 不触发），
     // 此处读取时默认不落盘，不会让新装机自动进入墨水屏模式
     enabled = compatDsBoolean(PreferKey.labEnabled) ?: true,
-    eInkDisplay = compatDsBoolean(PreferKey.labEInkDisplay) ?: true,
     eyeProtection = compatDsBoolean(PreferKey.labEyeProtection) ?: false,
     eInkMode = compatDsBoolean(PreferKey.eInkMode) ?: false,
 )
 
 internal fun LabSettings.toPrefMap(): Map<String, Any?> = mapOf(
     PreferKey.labEnabled to enabled,
-    PreferKey.labEInkDisplay to eInkDisplay,
     PreferKey.labEyeProtection to eyeProtection,
     PreferKey.eInkMode to eInkMode,
 )
@@ -305,6 +303,7 @@ internal fun Preferences.toAppShellSettings(): AppShellSettings = AppShellSettin
     textAnimationLevel = TextAnimationLevel.fromStoredValue(compatDsString(PreferKey.textAnimationLevel)),
     readerSharedElementEnabled = compatDsBoolean(PreferKey.readerSharedElementEnabled) ?: true,
     showBottomView = compatDsBoolean(PreferKey.showBottomView) ?: true,
+    usePagerTopBar = compatDsBoolean(PreferKey.usePagerTopBar) ?: false,
     useFloatingBottomBar = compatDsBoolean(PreferKey.useFloatingBottomBar) ?: false,
     useFloatingBottomBarLiquidGlass =
         compatDsBoolean(PreferKey.useFloatingBottomBarLiquidGlass) ?: false,
@@ -326,6 +325,7 @@ internal fun Preferences.toAppShellSettings(): AppShellSettings = AppShellSettin
     navIconRssSelected = compatDsString(PreferKey.navIconRssSelected) ?: "",
     navIconMySelected = compatDsString(PreferKey.navIconMySelected) ?: "",
     launcherIcon = compatDsString(PreferKey.launcherIcon) ?: "ic_launcher",
+    eInkGlobalMode = compatDsBoolean(PreferKey.eInkGlobalMode) ?: false,
 )
 
 internal fun AppShellSettings.toPrefMap(): Map<String, Any?> = mapOf(
@@ -342,6 +342,7 @@ internal fun AppShellSettings.toPrefMap(): Map<String, Any?> = mapOf(
     PreferKey.textAnimationLevel to textAnimationLevel.storedValue,
     PreferKey.readerSharedElementEnabled to readerSharedElementEnabled,
     PreferKey.showBottomView to showBottomView,
+    PreferKey.usePagerTopBar to usePagerTopBar,
     PreferKey.useFloatingBottomBar to useFloatingBottomBar,
     PreferKey.useFloatingBottomBarLiquidGlass to useFloatingBottomBarLiquidGlass,
     PreferKey.tabletInterface to tabletInterface,
@@ -361,6 +362,7 @@ internal fun AppShellSettings.toPrefMap(): Map<String, Any?> = mapOf(
     PreferKey.navIconRssSelected to navIconRssSelected,
     PreferKey.navIconMySelected to navIconMySelected,
     PreferKey.launcherIcon to launcherIcon,
+    PreferKey.eInkGlobalMode to eInkGlobalMode,
 )
 
 internal fun Preferences.toThemeSettings(): ThemeSettings = ThemeSettings(

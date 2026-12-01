@@ -1,5 +1,6 @@
 package io.legado.app.ui.widget.components.alert
 
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -14,14 +15,17 @@ import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.DialogProperties
+import androidx.compose.ui.window.DialogWindowProvider
 import com.itos.coui.dialog.CouiDialogAction
 import com.itos.coui.dialog.CouiDialogActionStyle
 import com.itos.coui.dialog.CouiDialogDefaults
@@ -37,7 +41,9 @@ import io.legado.app.ui.theme.LocalHasMiuixPopupHost
 import io.legado.app.ui.theme.ThemeResolver
 import io.legado.app.ui.theme.LocalMiuixBarBackdrop
 import io.legado.app.ui.theme.ProvideAppDensity
+import io.legado.app.ui.theme.ProvidePopupThemeOverride
 import io.legado.app.ui.theme.rememberMochiOverlayBackdrop
+import io.legado.app.ui.theme.rememberPopupThemeOverride
 import kotlinx.collections.immutable.persistentListOf
 import ui.feice.mochi.basic.MochiDialog
 import ui.feice.mochi.effect.glass.LocalMochiBackdrop
@@ -70,6 +76,45 @@ fun AppAlertDialog(
     onDismiss: (() -> Unit)? = null,
 ) {
     when (composeEngine) {
+        ComposeEngine.Oxygen -> {
+            io.oxygenx.material3.ProvideMaterial3Content {
+                if (show) {
+                    io.oxygenx.ui.basic.AlertDialog(
+                        onDismissRequest = onDismissRequest,
+                        modifier = modifier,
+                        title = title?.let { value ->
+                            {
+                                DisableEInkDialogWindowEffects()
+                                io.legado.app.ui.widget.components.text.AppText(value)
+                            }
+                        },
+                        text = if (text != null || content != null) {
+                            {
+                                DisableEInkDialogWindowEffects()
+                                ProvideAppDensity {
+                                    Column(Modifier.verticalScroll(rememberScrollState())) {
+                                        text?.let { value -> SelectionContainer { io.legado.app.ui.widget.components.text.AppText(value) } }
+                                        content?.invoke()
+                                    }
+                                }
+                            }
+                        } else {
+                            { DisableEInkDialogWindowEffects() }
+                        },
+                        confirmButton = {
+                            onConfirm?.let { action ->
+                                io.oxygenx.ui.basic.TextButton(action, enabled = confirmEnabled) {
+                                    io.legado.app.ui.widget.components.text.AppText(confirmText)
+                                }
+                            }
+                        },
+                        dismissButton = onDismiss?.let { action ->
+                            { io.oxygenx.ui.basic.TextButton(action) { io.legado.app.ui.widget.components.text.AppText(dismissText) } }
+                        },
+                    )
+                }
+            }
+        }
         ComposeEngine.Miuix -> {
             val themeSettings = LocalAppUiConfiguration.current.theme
             // 开关打开后只走玻璃；无玻璃设施的独立窗口（如朗读悬浮窗）才退回窗口弹窗。
@@ -78,7 +123,8 @@ fun AppAlertDialog(
                 LocalAppGlassOverlay.current != null
             val backdrop = LocalMiuixBarBackdrop.current
             val glassOverlay = LocalAppGlassOverlay.current
-            val dialogBody: @Composable () -> Unit = {
+            val themeOverride = rememberPopupThemeOverride()
+            val rawDialogBody: @Composable () -> Unit = {
                 // WindowDialog has no popup host; its content must not inherit the Scaffold's
                 // host signal. A glass dialog shares the root host with its dropdowns.
                 CompositionLocalProvider(
@@ -144,6 +190,13 @@ fun AppAlertDialog(
                     }
                 }
             }
+            // 玻璃 dialog 的内容由 root popup host 的独立 composition 执行，只继承全局
+            // 色板；在这里重放宿主侧捕获的页面级覆盖，窗口分支重复提供同值幂等。
+            val dialogBody: @Composable () -> Unit = {
+                ProvidePopupThemeOverride(themeOverride) {
+                    rawDialogBody()
+                }
+            }
             if (useGlassContainer) {
                 GlassDialog(
                     onDismissRequest = onDismissRequest,
@@ -179,8 +232,12 @@ fun AppAlertDialog(
                     // confirmation and validation, so render the app buttons in the content slot.
                     actions = persistentListOf(),
                 ) {
+                    DisableEInkDialogWindowEffects()
                     ProvideAppDensity {
-                        Column(mochiOverlayContentModifier(onDismissRequest, title).verticalScroll(rememberScrollState())) {
+                        Column(
+                            mochiOverlayContentModifier(onDismissRequest, title)
+                                .verticalScroll(rememberScrollState())
+                        ) {
                             if (text != null) SelectionContainer {
                                 Text(text, Modifier.padding(bottom = if (content != null) 16.dp else 0.dp))
                             }
@@ -205,17 +262,30 @@ fun AppAlertDialog(
             }
         }
         ComposeEngine.Material -> {
+            val uiConfig = LocalAppUiConfiguration.current
+            val isEInkTheme = uiConfig.appShell.eInkGlobalMode || uiConfig.theme.appTheme == "4"
             if (show) {
                 AlertDialog(
                     onDismissRequest = onDismissRequest,
-                    modifier = modifier,
+                    modifier = modifier.then(
+                        if (isEInkTheme) {
+                            Modifier.border(
+                                width = 1.dp,
+                                color = LegadoTheme.colorScheme.outline,
+                                shape = AlertDialogDefaults.shape,
+                            )
+                        } else {
+                            Modifier
+                        }
+                    ),
                     containerColor = LegadoTheme.colorScheme.surfaceContainer,
                     iconContentColor = LegadoTheme.colorScheme.primary,
                     titleContentColor = LegadoTheme.colorScheme.onSurface,
                     textContentColor = LegadoTheme.colorScheme.onSurfaceVariant,
-                    tonalElevation = AlertDialogDefaults.TonalElevation,
+                    tonalElevation = if (isEInkTheme) 0.dp else AlertDialogDefaults.TonalElevation,
                     title = title?.let { { ProvideAppDensity { Text(text = it) } } },
                     text = {
+                        DisableEInkDialogWindowEffects()
                         ProvideAppDensity {
                             Column(
                                 modifier = Modifier.verticalScroll(rememberScrollState())
@@ -290,6 +360,7 @@ fun AppAlertDialog(
                 ),
                 visible = show,
             ) {
+                DisableEInkDialogWindowEffects()
                 if (content != null) {
                     ProvideAppDensity {
                         Column(
@@ -366,5 +437,25 @@ fun <T> AppAlertDialog(
             onDismiss = onDismiss,
             content = content?.let { { it(currentData) } },
         )
+    }
+}
+
+/**
+ * 全局电纸书模式下禁用 Compose Dialog / BottomSheet 宿主窗口自带的淡入淡出过渡与渐变遮罩，
+ * 避免独立 Window 未继承父窗口 Recomposer 缩放而仍残留渐显动画。
+ */
+@Composable
+internal fun DisableEInkDialogWindowEffects() {
+    if (!LocalAppUiConfiguration.current.appShell.eInkGlobalMode) return
+    val view = LocalView.current
+    SideEffect {
+        val window = generateSequence(view.parent) { it.parent }
+            .filterIsInstance<DialogWindowProvider>()
+            .firstOrNull()
+            ?.window
+            ?: return@SideEffect
+        if (window.attributes.windowAnimations != 0) {
+            window.setWindowAnimations(0)
+        }
     }
 }

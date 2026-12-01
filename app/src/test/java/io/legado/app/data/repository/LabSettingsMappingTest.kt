@@ -17,7 +17,6 @@ class LabSettingsMappingTest {
     fun `实验室设置各字段写读映射往返恒等`() {
         val samples = listOf(
             LabSettings(enabled = true),
-            LabSettings(eInkDisplay = true),
             LabSettings(eyeProtection = true),
             LabSettings(eInkMode = true),
         )
@@ -28,11 +27,11 @@ class LabSettingsMappingTest {
     }
 
     @Test
-    fun `键缺省时实验室与墨水屏显示默认开`() {
-        // 新装机未写任何实验室键：条目显隐门控 enabled && eInkDisplay 直接成立，
-        // 「我的」页即可见「墨水屏模式」开关；eInkMode 仍默认关，不会自动进入模式
+    fun `键缺省时实验室默认开`() {
+        // 新装机未写任何实验室键：条目显隐门控 enabled 直接成立，「我的」页即可见
+        // 「墨水屏模式」开关；eInkMode 仍默认关，不会自动进入模式
         val defaults = preferencesOf().toLabSettings()
-        assertEquals(LabSettings(enabled = true, eInkDisplay = true), defaults)
+        assertEquals(LabSettings(enabled = true), defaults)
     }
 
     @Test

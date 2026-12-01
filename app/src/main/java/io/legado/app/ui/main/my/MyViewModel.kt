@@ -5,6 +5,7 @@ import androidx.compose.runtime.Stable
 import androidx.lifecycle.viewModelScope
 import io.legado.app.base.BaseViewModel
 import io.legado.app.constant.EventBus
+import io.legado.app.domain.gateway.AppShellSettingsGateway
 import io.legado.app.domain.gateway.LabSettingsGateway
 import io.legado.app.help.LocalNetworkAccess
 import io.legado.app.service.WebService
@@ -23,6 +24,7 @@ data class MyUiState(
     val webServiceAddress: String = "",
     val showEInkModeEntry: Boolean = false,
     val isEInkModeOn: Boolean = false,
+    val eInkGlobalMode: Boolean = false,
 )
 
 sealed class PrefClickEvent {
@@ -48,6 +50,8 @@ sealed interface MyIntent {
 
     /** 本地网络权限授予后由界面触发，避免再次进入申请分支。 */
     data object StartWebService : MyIntent
+
+    data class SetEInkGlobalMode(val enabled: Boolean) : MyIntent
 }
 
 sealed interface MyEffect {
@@ -60,16 +64,16 @@ sealed interface MyEffect {
 class MyViewModel(
     application: Application,
     private val labSettingsGateway: LabSettingsGateway,
+    private val appShellSettingsGateway: AppShellSettingsGateway,
 ) : BaseViewModel(application) {
 
     private val _uiState = MutableStateFlow(
         MyUiState(
             isWebServiceRun = WebService.isRun,
             webServiceAddress = if (WebService.isRun) WebService.hostAddress else "",
-            showEInkModeEntry = labSettingsGateway.currentSettings.run {
-                enabled && eInkDisplay
-            },
+            showEInkModeEntry = labSettingsGateway.currentSettings.enabled,
             isEInkModeOn = labSettingsGateway.currentSettings.eInkMode,
+            eInkGlobalMode = appShellSettingsGateway.currentSettings.eInkGlobalMode,
         )
     )
     val uiState: StateFlow<MyUiState> = _uiState.asStateFlow()
@@ -90,17 +94,25 @@ class MyViewModel(
                     }
                 }
         }
-        // 「墨水屏模式」开关：条目显隐跟实验室两个开关联动——「启用实验室」
-        // 或「墨水屏显示」任一关闭即隐藏（总开关关闭时实验室页也藏起显示组）；
-        // 开关状态是独立的 eInkMode 偏好——打开即进入 E-Ink，退出模式自动
-        // 关闭（条目不随之消失），冷启动按 eInkMode 分流
+        // 「墨水屏模式」开关：条目显隐跟实验室「启用实验室」联动（总开关关闭时
+        // 实验室页也藏起显示组）；开关状态是独立的 eInkMode 偏好——打开即进入
+        // E-Ink，退出模式自动关闭（条目不随之消失），冷启动按 eInkMode 分流。
+        // 与下方上游「电纸书模式」（eInkGlobalMode，完整模式内运行时覆写）是两套独立状态
         viewModelScope.launch {
             labSettingsGateway.settings.collect { settings ->
                 _uiState.update {
                     it.copy(
-                        showEInkModeEntry = settings.enabled && settings.eInkDisplay,
+                        showEInkModeEntry = settings.enabled,
                         isEInkModeOn = settings.eInkMode,
                     )
+                }
+            }
+        }
+        viewModelScope.launch {
+            appShellSettingsGateway.settings.collect { shell ->
+                _uiState.update { state ->
+                    if (state.eInkGlobalMode == shell.eInkGlobalMode) state
+                    else state.copy(eInkGlobalMode = shell.eInkGlobalMode)
                 }
             }
         }
@@ -126,6 +138,11 @@ class MyViewModel(
             }
 
             MyIntent.StartWebService -> WebService.start(context)
+            is MyIntent.SetEInkGlobalMode -> {
+                viewModelScope.launch {
+                    appShellSettingsGateway.update { it.copy(eInkGlobalMode = intent.enabled) }
+                }
+            }
         }
     }
 

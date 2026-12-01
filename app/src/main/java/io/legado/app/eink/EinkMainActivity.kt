@@ -30,8 +30,9 @@ import org.koin.core.context.GlobalContext
  *
  * 进入方式：「我的」页顶部「墨水屏模式」开关（eInkMode）打开即进入
  * （CLEAR_TASK 整体切换），偏好打开时 MainActivity 冷启动分流至此；
- * 实验室「墨水屏显示」(labEInkDisplay) 是该开关条目的显隐门控，与模式
- * 状态独立。E-Ink 内「退出到完整模式」时关闭 eInkMode 并回到 MainActivity。
+ * 条目显隐只跟实验室「启用实验室」联动（上游已移除旧「墨水屏显示」门控）。
+ * 与同页「电纸书模式」开关（上游 eInkGlobalMode，完整模式内运行时覆写）互不相干。
+ * E-Ink 内「退出到完整模式」时关闭 eInkMode 并回到 MainActivity。
  *
  * 生命周期编排（引擎装配时机、字体缩放、启动清理、直达最近阅读、
  * 跟随系统深浅色主题、按键分发）全部由基类承担，宿主差异只剩两个钩子

@@ -7,7 +7,9 @@ import io.legado.app.utils.cnCompare
  * 书架排序（bridge 内消化，排序键不进契约；设计 §3.2）：语义与 View 版
  * `BookshelfRepository.sortBooks` 一致——0 阅读时间、1 更新时间、2 书名、
  * 3 手动（order 字段）、4 max(更新, 阅读) 时间、5 作者，`sortOrder == 1`
- * 为降序，未知 sort 走 else（阅读时间）。
+ * 为降序，未知 sort 走 else（阅读时间）。上游 43c572d1e 新增的 6（按本地
+ * 文件大小）需要逐本量取文件字节、bridge 暂未实现，同样落 else——与完整模式
+ * 排序不一致，属已知缺口。
  *
  * 排序入口含书架全量流与分组流；分组流的组 bookSort 覆盖在
  * BookshelfGroupEngineImpl 内解析后传入。

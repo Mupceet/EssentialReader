@@ -12,6 +12,7 @@ import io.legado.app.data.entities.readRecord.ReadRecord
 import io.legado.app.data.entities.readRecord.ReadRecordSession
 import io.legado.app.data.repository.HighlightRuleRepository
 import io.legado.app.data.repository.ReadRecordRepository
+import io.legado.app.domain.gateway.AppShellSettingsGateway
 import io.legado.app.domain.gateway.BackupSettingsGateway
 import io.legado.app.domain.gateway.OtherSettingsGateway
 import io.legado.app.domain.gateway.ReadSettingsGateway
@@ -73,6 +74,8 @@ import io.legado.app.ui.book.read.pageestimate.PageEstimateMetrics
 import io.legado.app.ui.book.read.pageestimate.RoomExactChapterPageCountStore
 import io.legado.app.ui.book.read.pageestimate.WholeBookPageCoordinator
 import io.legado.app.ui.book.read.pageestimate.WholeBookPageState
+import io.legado.app.utils.HtmlFormatter
+import io.legado.app.utils.StringUtils
 import io.legado.app.utils.buildMainHandler
 import io.legado.app.utils.dpToPx
 import io.legado.app.utils.postEvent
@@ -140,6 +143,7 @@ object ReadBook : CoroutineScope by MainScope(), KoinComponent {
     @Volatile
     var book: Book? = null
         private set
+    @Volatile
     var callBack: CallBack? = null
 
     /**
@@ -180,6 +184,7 @@ object ReadBook : CoroutineScope by MainScope(), KoinComponent {
     private val readRecordRepository: ReadRecordRepository by inject()
     private val readAloudSessionStore: ReadAloudSessionStore by inject()
     private val readSettingsGateway: ReadSettingsGateway by inject()
+    private val appShellSettingsGateway: AppShellSettingsGateway by inject()
     private val otherSettingsGateway: OtherSettingsGateway by inject()
     private val backupSettingsGateway: BackupSettingsGateway by inject()
     private var lastReadLength: Long = 0
@@ -528,6 +533,19 @@ object ReadBook : CoroutineScope by MainScope(), KoinComponent {
                 chineseConverterType = readSettingsGateway.currentSettings.chineseConverterType,
             )
             val processed = processor.getContent(book, chapter, content, includeTitle = false, paragraphIndent = null, includePresentation = true)
+            // 仅补缺失字数，保留 TXT/Markdown 导入时的计数口径。
+            if (readSettingsGateway.currentSettings.tocCountWords
+                && !chapter.isVolume
+                && chapter.wordCount.isNullOrEmpty()
+            ) {
+                val readableLength = HtmlFormatter.countReadableTextLength(content)
+                if (readableLength > 0) {
+                    val wordCount = StringUtils.wordCountFormat(readableLength)
+                    withContext(IO) {
+                        appDb.bookChapterDao.upWordCount(book.bookUrl, chapter.url, wordCount)
+                    }
+                }
+            }
             wholeBookPageCoordinator.updateChapterContent(
                 chapterIndex = chapter.index,
                 actualLength = processed.textList
@@ -793,6 +811,16 @@ object ReadBook : CoroutineScope by MainScope(), KoinComponent {
             setProgress(it)
             discardReadingAnchor()
         }
+    }
+
+    // The callback is attached for the ViewModel lifetime, including reader child pages.
+    // Attachment is a UI presence signal. Requests can outlive detachment.
+    internal fun hasAttachedReader(bookUrl: String): Boolean =
+        callBack != null && book?.bookUrl == bookUrl
+
+    @Synchronized
+    internal fun onRecoveredChapterPublished(bookUrl: String) {
+        if (book?.bookUrl == bookUrl) clearTextChapter()
     }
 
     @Synchronized
@@ -1451,11 +1479,13 @@ object ReadBook : CoroutineScope by MainScope(), KoinComponent {
     fun loadInitialContent(
         resetPageOffset: Boolean,
         preserveReadAloudPosition: Boolean = false,
+        onMissingContent: (() -> Unit)? = null,
         success: (() -> Unit)? = null,
     ) {
         val currentIndex = durChapterIndex
         loadContent(currentIndex, resetPageOffset = resetPageOffset,
-            preserveReadAloudPosition = preserveReadAloudPosition) {
+            preserveReadAloudPosition = preserveReadAloudPosition,
+            onMissingContent = onMissingContent) {
             success?.invoke()
             if (prefetchNextChapterEnabled) loadContent(currentIndex + 1, resetPageOffset = resetPageOffset)
             if (prefetchPrevChapterEnabled) loadContent(currentIndex - 1, resetPageOffset = resetPageOffset)
@@ -1503,6 +1533,7 @@ object ReadBook : CoroutineScope by MainScope(), KoinComponent {
         upContent: Boolean = true,
         resetPageOffset: Boolean = false,
         preserveReadAloudPosition: Boolean = false,
+        onMissingContent: (() -> Unit)? = null,
         success: (() -> Unit)? = null
     ) {
         Coroutine.async {
@@ -1535,12 +1566,17 @@ object ReadBook : CoroutineScope by MainScope(), KoinComponent {
                         preserveReadAloudPosition,
                         success = success
                     )
-                } ?: download(
-                    downloadScope,
-                    chapter,
-                    resetPageOffset,
-                    preserveReadAloudPosition = preserveReadAloudPosition,
-                )
+                } ?: if (onMissingContent != null) {
+                    removeLoading(index)
+                    withContext(Main) { onMissingContent() }
+                } else {
+                    download(
+                        downloadScope,
+                        chapter,
+                        resetPageOffset,
+                        preserveReadAloudPosition = preserveReadAloudPosition,
+                    )
+                }
             }
         }.onError {
             removeLoading(index)
@@ -1887,7 +1923,14 @@ object ReadBook : CoroutineScope by MainScope(), KoinComponent {
     }
 
     fun pageAnim(): Int {
-        return book?.getPageAnim() ?: ReadBookConfig.pageAnim
+        val configured = book?.getPageAnim() ?: ReadBookConfig.pageAnim
+        val eInkGlobalMode = runCatching {
+            appShellSettingsGateway.currentSettings.eInkGlobalMode
+        }.getOrDefault(false)
+        return io.legado.app.constant.PageAnim.resolveEffectivePageAnim(
+            configuredPageAnim = configured,
+            eInkGlobalMode = eInkGlobalMode,
+        )
     }
 
     fun setCharset(charset: String) {

@@ -9,6 +9,7 @@ import io.legado.app.data.repository.BookGroupRepository
 import io.legado.app.domain.gateway.BookGroupMutationGateway
 import io.legado.app.domain.gateway.BookshelfSettingsGateway
 import io.legado.app.domain.model.BookGroupUpdate
+import io.legado.app.domain.model.LocalBookshelfSort
 import io.legado.app.domain.model.NewBookGroup
 import io.legado.app.domain.usecase.UpdateBooksGroupUseCase
 import io.legado.app.eink.contract.BookshelfCoverRefUiModel
@@ -275,7 +276,9 @@ internal object BookshelfGroupEngineImpl : BookshelfGroupEngine, KoinComponent {
                 .map { BookshelfSortKey(it.bookshelfSort, it.bookshelfSortOrder) }
                 .distinctUntilChanged(),
         ) { books, group, sortKey ->
-            val sort = group?.getRealBookSort(sortKey.sort) ?: sortKey.sort
+            // 组 bookSort（-1=跟随全局）覆盖全局排序：随上游改走领域纯函数
+            // （BookGroup.getRealBookSort 已于上游 9409c9214 删除）
+            val sort = LocalBookshelfSort.resolveEffectiveSort(group?.bookSort, sortKey.sort)
             books.sortedForBookshelf(sort, sortKey.sortOrder).map { it.toBookshelfItemUiModel() }
         }
 

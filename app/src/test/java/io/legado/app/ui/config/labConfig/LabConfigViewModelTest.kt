@@ -27,30 +27,6 @@ class LabConfigViewModelTest {
     }
 
     @Test
-    fun enableEInkDisplay_flipsFlagWithoutTouchingTheme() = runBlocking {
-        val labGateway = FakeLabSettingsGateway()
-        val viewModel = createViewModel(labGateway)
-
-        viewModel.onIntent(LabConfigIntent.SetEInkDisplay(true))
-        Shadows.shadowOf(Looper.getMainLooper()).idle()
-
-        assertEquals(true, viewModel.uiState.value.settings.eInkDisplay)
-    }
-
-    @Test
-    fun disableEInkDisplay_flipsFlagWithoutTouchingTheme() = runBlocking {
-        val labGateway = FakeLabSettingsGateway(
-            LabSettings(enabled = true, eInkDisplay = true)
-        )
-        val viewModel = createViewModel(labGateway)
-
-        viewModel.onIntent(LabConfigIntent.SetEInkDisplay(false))
-        Shadows.shadowOf(Looper.getMainLooper()).idle()
-
-        assertEquals(false, viewModel.uiState.value.settings.eInkDisplay)
-    }
-
-    @Test
     fun setEnabled_doesNotTouchTheme() = runBlocking {
         val viewModel = createViewModel()
 
