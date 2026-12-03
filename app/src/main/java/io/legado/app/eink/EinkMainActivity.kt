@@ -31,7 +31,7 @@ import org.koin.core.context.GlobalContext
  * 进入方式：「我的」页顶部「墨水屏模式」开关（eInkMode）打开即进入
  * （CLEAR_TASK 整体切换），偏好打开时 MainActivity 冷启动分流至此；
  * 条目显隐只跟实验室「启用实验室」联动（上游已移除旧「墨水屏显示」门控）。
- * 与同页「电纸书模式」开关（上游 eInkGlobalMode，完整模式内运行时覆写）互不相干。
+ * 与外观设置的「电纸书模式」开关（上游 eInkGlobalMode，完整模式内运行时覆写）互不相干。
  * E-Ink 内「退出到完整模式」时关闭 eInkMode 并回到 MainActivity。
  *
  * 生命周期编排（引擎装配时机、字体缩放、启动清理、直达最近阅读、
