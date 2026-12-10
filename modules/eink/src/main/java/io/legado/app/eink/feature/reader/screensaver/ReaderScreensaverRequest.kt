@@ -108,6 +108,7 @@ internal object ReaderScreensaverFingerprint {
         settings: ReaderScreensaverSettings,
         targetWidthPx: Int,
         targetHeightPx: Int,
+        rotationDegrees: Int,
         coverDigest: String? = null,
     ): String {
         val digest = MessageDigest.getInstance("SHA-256")
@@ -123,6 +124,7 @@ internal object ReaderScreensaverFingerprint {
             digest.text(settings.illustrationValue ?: "")
             digest.int(targetWidthPx)
             digest.int(targetHeightPx)
+            digest.int(rotationDegrees)
             return digest.hex()
         }
 
@@ -202,6 +204,9 @@ internal object ReaderScreensaverFingerprint {
         digest.int(request.viewportHeightPx)
         digest.int(targetWidthPx)
         digest.int(targetHeightPx)
+        // 旋转角独立入账：0/180 两种朝向窗口尺寸相同但输出内容不同，
+        // 不入账会让全局方向翻转后的首屏复用未旋转的旧指纹
+        digest.int(rotationDegrees)
         digest.float(request.density)
         digest.int(request.colors.backgroundArgb)
         digest.int(request.colors.textArgb)

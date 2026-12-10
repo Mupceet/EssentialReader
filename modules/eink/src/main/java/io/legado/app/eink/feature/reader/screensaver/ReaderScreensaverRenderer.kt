@@ -2,6 +2,7 @@ package io.legado.app.eink.feature.reader.screensaver
 
 import android.graphics.Bitmap
 import android.graphics.Canvas
+import android.graphics.Matrix
 import android.graphics.Paint
 import android.graphics.RectF
 import io.legado.app.eink.feature.reader.ReaderPageRenderStyle
@@ -22,6 +23,12 @@ import io.legado.app.eink.feature.reader.tipRowPaint
  * 内容项为锁屏专属锁定（页眉=书名、页脚=章节标题+页码）；状态栏带
  * （页眉隐且有带高时）填垂直居中的书名——带高来自系统栏，非条带几何。
  * The system illustration is applied last at full target size.
+ *
+ * 返回前统一按 [rotationDegrees]（`Display.rotation × 90`，顺时针口径）
+ * 旋入面板原生朝向——固件锁屏画布锁定在面板原生方向且原样显示 .rmb，
+ * 横屏发布的图必须自带预旋。0 度原样返回。**插图例外**：贴图资源仅按
+ * 竖版设计，旋转后按面板原生方向直贴（不随页面预旋、不缩放），横屏下
+ * 贴图方向与正文方向相反是预期效果。
  */
 internal class ReaderScreensaverRenderer {
 
@@ -35,16 +42,15 @@ internal class ReaderScreensaverRenderer {
         illustration: Bitmap?,
         targetWidthPx: Int,
         targetHeightPx: Int,
+        rotationDegrees: Int,
     ): Bitmap {
         val bitmap = Bitmap.createBitmap(targetWidthPx, targetHeightPx, Bitmap.Config.RGB_565)
         val canvas = Canvas(bitmap)
-        val paint = illustrationPaint()
-        val destination = RectF(0f, 0f, targetWidthPx.toFloat(), targetHeightPx.toFloat())
-        canvas.drawBitmap(cover, null, destination, paint)
-        if (illustration != null && !illustration.isRecycled) {
-            canvas.drawBitmap(illustration, null, destination, paint)
-        }
-        return bitmap
+        // 封面为窗口朝向的背景层：横屏窗口统一等比 cover 铺满（全矩形
+        // 拉伸会把竖版封面非均匀压扁），随页面一起预旋
+        drawCoverFit(canvas, cover, targetWidthPx, targetHeightPx, illustrationPaint())
+        val panel = rotateToNaturalOrientation(bitmap, rotationDegrees)
+        return drawIllustrationAtPanelOrientation(panel, illustration)
     }
 
     fun render(
@@ -52,6 +58,7 @@ internal class ReaderScreensaverRenderer {
         illustration: Bitmap?,
         targetWidthPx: Int,
         targetHeightPx: Int,
+        rotationDegrees: Int,
     ): Bitmap {
         val bitmap = Bitmap.createBitmap(targetWidthPx, targetHeightPx, Bitmap.Config.RGB_565)
         val canvas = Canvas(bitmap)
@@ -111,14 +118,80 @@ internal class ReaderScreensaverRenderer {
         drawFooterBand(canvas, request, sourceWidth)
         canvas.restore()
 
-        if (illustration != null && !illustration.isRecycled) {
-            canvas.drawBitmap(
-                illustration,
-                null,
-                RectF(0f, 0f, targetWidthPx.toFloat(), targetHeightPx.toFloat()),
-                illustrationPaint(),
-            )
+        val panel = rotateToNaturalOrientation(bitmap, rotationDegrees)
+        return drawIllustrationAtPanelOrientation(panel, illustration)
+    }
+
+    /** 封面统一等比 cover 铺满：几何见 [resolveReaderScreensaverCoverFitRect]。 */
+    private fun drawCoverFit(
+        canvas: Canvas,
+        source: Bitmap,
+        targetWidthPx: Int,
+        targetHeightPx: Int,
+        paint: Paint,
+    ) {
+        val rect = resolveReaderScreensaverCoverFitRect(
+            sourceWidthPx = source.width,
+            sourceHeightPx = source.height,
+            targetWidthPx = targetWidthPx,
+            targetHeightPx = targetHeightPx,
+        )
+        canvas.drawBitmap(
+            source,
+            null,
+            RectF(
+                rect.leftPx,
+                rect.topPx,
+                rect.leftPx + rect.widthPx,
+                rect.topPx + rect.heightPx,
+            ),
+            paint,
+        )
+    }
+
+    /**
+     * 插图直贴面板朝向（页面/封面预旋之后）：铺满面板画布。贴图资源
+     * 仅竖版设计且按面板原生尺寸发布——面板画布上即 1:1，与竖屏逐像素
+     * 一致；横屏下贴图方向与正文方向相反属预期，不做缩放避免放大/裁边。
+     */
+    private fun drawIllustrationAtPanelOrientation(panel: Bitmap, illustration: Bitmap?): Bitmap {
+        if (illustration == null || illustration.isRecycled) return panel
+        Canvas(panel).drawBitmap(
+            illustration,
+            null,
+            RectF(0f, 0f, panel.width.toFloat(), panel.height.toFloat()),
+            illustrationPaint(),
+        )
+        return panel
+    }
+
+    /**
+     * 旋入面板原生朝向：90° 整数倍旋转是精确像素重排（不用过滤位图，
+     * 文字/贴图保持锐利），RGB_565 显式建画布——编码器强约束该配置。
+     * postRotate 绕原点旋转，非 0 角会把内容甩出负象限（画布留空全黑），
+     * 必须按旋转后的包围盒平移回正象限。源位图即用即弃由本函数回收，
+     * 调用方只持有返回值。
+     */
+    private fun rotateToNaturalOrientation(source: Bitmap, rotationDegrees: Int): Bitmap {
+        if (rotationDegrees == 0) return source
+        val natural = resolveReaderScreensaverNaturalSize(
+            windowWidthPx = source.width,
+            windowHeightPx = source.height,
+            rotationDegrees = rotationDegrees,
+        )
+        val bitmap = Bitmap.createBitmap(
+            natural.widthPx,
+            natural.heightPx,
+            Bitmap.Config.RGB_565,
+        )
+        val matrix = Matrix().apply {
+            postRotate(rotationDegrees.toFloat())
+            val bounds = RectF(0f, 0f, source.width.toFloat(), source.height.toFloat())
+            mapRect(bounds)
+            postTranslate(-bounds.left, -bounds.top)
         }
+        Canvas(bitmap).drawBitmap(source, matrix, Paint())
+        source.recycle()
         return bitmap
     }
 

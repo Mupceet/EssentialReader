@@ -160,17 +160,50 @@ class ReaderScreensaverFingerprintTest {
         )
     }
 
+    @Test
+    fun reflectsTheDisplayRotationInBothModes() {
+        val request = request(text = "same page")
+        val coverSettings = settings.copy(bookScreenSaverStyle = 2)
+
+        // 0/180 两种朝向窗口尺寸相同、目标画布相同，但输出内容不同：
+        // 旋转角独立入账，全局方向翻转到 180 才不会复用未旋转的旧指纹
+        assertNotEquals(
+            fingerprint(request, settings),
+            fingerprint(request, settings, rotationDegrees = 180),
+        )
+        assertNotEquals(
+            fingerprint(request, settings),
+            fingerprint(request, settings, rotationDegrees = 90),
+        )
+        assertEquals(
+            fingerprint(request, settings, rotationDegrees = 90),
+            fingerprint(request, settings, rotationDegrees = 90),
+        )
+        // 封面模式同样随旋转角重发
+        assertNotEquals(
+            fingerprint(request, coverSettings, coverDigest = "cover-a"),
+            fingerprint(
+                request,
+                coverSettings,
+                coverDigest = "cover-a",
+                rotationDegrees = 270,
+            ),
+        )
+    }
+
     private fun fingerprint(
         request: ReaderScreensaverRequest,
         settings: ReaderScreensaverSettings,
         targetWidthPx: Int = 1860,
         targetHeightPx: Int = 2480,
+        rotationDegrees: Int = 0,
         coverDigest: String? = null,
     ): String = ReaderScreensaverFingerprint.of(
         request = request,
         settings = settings,
         targetWidthPx = targetWidthPx,
         targetHeightPx = targetHeightPx,
+        rotationDegrees = rotationDegrees,
         coverDigest = coverDigest,
     )
 

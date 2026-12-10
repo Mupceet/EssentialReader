@@ -188,12 +188,15 @@ internal class ReaderScreensaverPublisher(
                 return@withLock
             }
             // 目标画布 = 设备真实显示尺寸，随发布解析（旋转/折叠后随之变化）；
-            // 读取失败时跳过本次发布，而不是退回某个猜测尺寸
+            // 读取失败时跳过本次发布，而不是退回某个猜测尺寸。
+            // 旋转角同期读取：内容按它预旋成面板原生朝向落盘（横屏/全局
+            // 方向下固件锁屏画布锁定面板原生方向，不自旋）
             val target = system.readDisplaySize()
             if (target == null) {
                 Log.w(TAG, "display size unavailable; publish skipped")
                 return@withLock
             }
+            val rotationDegrees = system.readDisplayRotationDegrees()
 
             var coverSource: ReaderScreensaverCoverSource? = null
             var cover: ReaderScreensaverCover? = null
@@ -220,6 +223,7 @@ internal class ReaderScreensaverPublisher(
                     settings = settings,
                     targetWidthPx = target.width,
                     targetHeightPx = target.height,
+                    rotationDegrees = rotationDegrees,
                     coverDigest = coverSource?.digest,
                 )
                 if (!gate.shouldPublish(fingerprint, force)) return@withLock
@@ -244,6 +248,7 @@ internal class ReaderScreensaverPublisher(
                             settings = settings,
                             targetWidthPx = target.width,
                             targetHeightPx = target.height,
+                            rotationDegrees = rotationDegrees,
                             coverDigest = decoded.digest,
                         )
                         if (!gate.shouldPublish(fingerprint, false)) return@withLock
@@ -262,6 +267,7 @@ internal class ReaderScreensaverPublisher(
                         illustration = illustration,
                         targetWidthPx = target.width,
                         targetHeightPx = target.height,
+                        rotationDegrees = rotationDegrees,
                     )
 
                     ReaderScreensaverMode.READING_PROGRESS -> renderer.render(
@@ -269,6 +275,7 @@ internal class ReaderScreensaverPublisher(
                         illustration = illustration,
                         targetWidthPx = target.width,
                         targetHeightPx = target.height,
+                        rotationDegrees = rotationDegrees,
                     )
                 }
                 currentCoroutineContext().ensureActive()
@@ -303,6 +310,7 @@ internal class ReaderScreensaverPublisher(
                     "published page_content_hash=${fingerprint.take(12)} " +
                         "mode=${mode.wallpaperType} " +
                         "bitmap=${encoded.width}x${encoded.height} " +
+                        "rotation=$rotationDegrees " +
                         "config=${encoded.format.bitmapConfigName} " +
                         "bytes=${encoded.bytes.size}",
                 )

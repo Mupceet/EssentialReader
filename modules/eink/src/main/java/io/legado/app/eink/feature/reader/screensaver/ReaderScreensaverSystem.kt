@@ -79,6 +79,21 @@ internal class ReaderScreensaverSystem(context: Context) {
     }.getOrNull()?.takeIf { it.width > 0 && it.height > 0 }
 
     /**
+     * 当前显示旋转角（`Display.rotation × 90` → 0/90/180/270 度，顺时针
+     * 口径）。窗口朝向的屏保内容按此角度顺时针预旋后落盘为面板原生朝向
+     * 的 .rmb（与系统合成器旋转窗口进面板的变换同口径），横屏（全局方向）
+     * 下固件锁屏才不会整体横置。读取失败返回 0——退化为竖屏口径，不猜。
+     */
+    fun readDisplayRotationDegrees(): Int = runCatching {
+        val windowManager =
+            appContext.getSystemService(Context.WINDOW_SERVICE) as WindowManager
+        @Suppress("DEPRECATION")
+        val display = windowManager.defaultDisplay
+            ?: return@runCatching 0
+        display.rotation * 90
+    }.getOrDefault(0)
+
+    /**
      * 活动锁屏类型：`wallpaper_lock_screen_info`（格式 "type,order"）的首段。
      * 固件按它决定息屏显示哪个目录的壁纸；未设置时固件回落
      * COMPAT_x/SYSTEM 兜底链（非图书类），这里同样返回 null。

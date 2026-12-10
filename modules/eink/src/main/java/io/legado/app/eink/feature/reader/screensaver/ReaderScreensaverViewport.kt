@@ -29,3 +29,74 @@ internal fun resolveReaderScreensaverBands(
         bodyBottomPx = footerTop,
     )
 }
+
+/** 面板原生朝向下的屏保画布尺寸（像素）。 */
+internal data class ReaderScreensaverNaturalSize(
+    val widthPx: Int,
+    val heightPx: Int,
+)
+
+/**
+ * 窗口朝向内容旋转 [rotationDegrees]（`Display.rotation × 90`，顺时针口径，
+ * 与系统合成器把窗口内容旋转进面板的变换一致）后落入的面板原生画布尺寸：
+ * 90/270 交换窗口宽高，0/180 保持。横屏（全局方向）下固件锁屏画布锁定
+ * 在面板原生竖向且原样显示 .rmb，发布的图必须自带这份预旋，否则横屏
+ * 用户看到的是整体横置的旧竖版图。非 0/90/180/270 直接抛出——旋转值
+ * 只能来自系统 API，宁可发布失败也不猜口径。
+ */
+internal fun resolveReaderScreensaverNaturalSize(
+    windowWidthPx: Int,
+    windowHeightPx: Int,
+    rotationDegrees: Int,
+): ReaderScreensaverNaturalSize {
+    require(
+        rotationDegrees == 0 || rotationDegrees == 90 ||
+            rotationDegrees == 180 || rotationDegrees == 270,
+    ) { "Invalid display rotation degrees: $rotationDegrees" }
+    return if (rotationDegrees == 90 || rotationDegrees == 270) {
+        ReaderScreensaverNaturalSize(windowHeightPx, windowWidthPx)
+    } else {
+        ReaderScreensaverNaturalSize(windowWidthPx, windowHeightPx)
+    }
+}
+
+/** 统一缩放居中铺满（cover）后的绘制矩形（目标画布坐标，像素）。 */
+internal data class ReaderScreensaverCoverFitRect(
+    val leftPx: Float,
+    val topPx: Float,
+    val widthPx: Float,
+    val heightPx: Float,
+)
+
+/**
+ * 等比缩放铺满（cover）：按 max(横比, 竖比) 放大到盖住目标画布、居中裁掉
+ * 溢出边。封面资源按面板原生（竖向）比例发布，横屏窗口若按全矩形拉伸
+ * 会非均匀变形（横竖窗口比互为倒数）；竖屏窗口与资源同比例时退化 1:1
+ * 全铺，与既有行为逐像素一致。缩放尺寸向上取整，保证放大边两侧都不
+ * 露底缝。插图不走此几何——贴图按面板原生方向直贴（见渲染器）。
+ */
+internal fun resolveReaderScreensaverCoverFitRect(
+    sourceWidthPx: Int,
+    sourceHeightPx: Int,
+    targetWidthPx: Int,
+    targetHeightPx: Int,
+): ReaderScreensaverCoverFitRect {
+    require(sourceWidthPx > 0 && sourceHeightPx > 0) {
+        "Invalid source size: ${sourceWidthPx}x$sourceHeightPx"
+    }
+    require(targetWidthPx > 0 && targetHeightPx > 0) {
+        "Invalid target size: ${targetWidthPx}x$targetHeightPx"
+    }
+    val scale = maxOf(
+        targetWidthPx.toFloat() / sourceWidthPx,
+        targetHeightPx.toFloat() / sourceHeightPx,
+    )
+    val widthPx = kotlin.math.ceil(sourceWidthPx * scale)
+    val heightPx = kotlin.math.ceil(sourceHeightPx * scale)
+    return ReaderScreensaverCoverFitRect(
+        leftPx = (targetWidthPx - widthPx) / 2f,
+        topPx = (targetHeightPx - heightPx) / 2f,
+        widthPx = widthPx.toFloat(),
+        heightPx = heightPx.toFloat(),
+    )
+}
