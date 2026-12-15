@@ -66,12 +66,14 @@ fun BubbleStyleSheet(
     var entries by remember { mutableStateOf<List<BubblePackageManager.Entry>>(emptyList()) }
     var activeDirName by remember { mutableStateOf(BubblePackageManager.activeDirName()) }
     var forceSoftware by remember { mutableStateOf(BubbleSettings.forceSoftwareParagraphBubble) }
+    var showReviewBubbles by remember { mutableStateOf(BubbleSettings.showReviewBubbles) }
 
     LaunchedEffect(show) {
         if (show) {
             entries = runCatching { BubblePackageManager.loadEntries() }.getOrDefault(emptyList())
             activeDirName = BubblePackageManager.activeDirName()
             forceSoftware = BubbleSettings.forceSoftwareParagraphBubble
+            showReviewBubbles = BubbleSettings.showReviewBubbles
         }
     }
 
@@ -89,6 +91,18 @@ fun BubbleStyleSheet(
         ),
     ) {
         Column(modifier = Modifier.fillMaxWidth()) {
+            SwitchSettingItem(
+                title = stringResource(R.string.bubble_show_review_bubbles),
+                description = stringResource(R.string.bubble_show_review_bubbles_desc),
+                checked = showReviewBubbles,
+                onCheckedChange = { checked ->
+                    showReviewBubbles = checked
+                    scope.launch {
+                        BubbleSettings.setShowReviewBubbles(checked)
+                        refreshReader()
+                    }
+                },
+            )
             SwitchSettingItem(
                 title = stringResource(R.string.bubble_force_software),
                 description = stringResource(R.string.bubble_force_software_desc),

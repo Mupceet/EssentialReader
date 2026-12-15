@@ -445,7 +445,10 @@ object Restore : KoinComponent {
         File(path, Backup.EINK_PREFERENCES_FILE_NAME).takeIf { it.exists() }?.runCatching {
             GSON.fromJsonObject<Map<String, Any?>>(readText()).getOrNull()
                 ?.takeIf { it.isNotEmpty() }
-                ?.let { EinkLegacyPrefsStore.importAll(it, restoreFromSameDevice) }
+                ?.let {
+                    EinkLegacyPrefsStore.importAll(it, restoreFromSameDevice)
+                    EinkLegacyPrefsStore.migrateShowReviewBubblesToReadSettings()
+                }
         }?.onFailure {
             AppLog.put("恢复 E-InK 偏好出错\n${it.localizedMessage}", it)
         }

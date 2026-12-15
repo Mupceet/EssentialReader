@@ -28,6 +28,10 @@ object BubbleSettings {
     val forceSoftwareParagraphBubble: Boolean
         get() = gateway?.currentSettings?.forceSoftwareParagraphBubble ?: false
 
+    /** 正文里的段评气泡是否显示。 */
+    val showReviewBubbles: Boolean
+        get() = gateway?.currentSettings?.showReviewBubbles ?: true
+
     suspend fun setActiveDirName(dirName: String) {
         requireNotNull(gateway) { "settings gateway is not ready" }
             .update { it.copy(paragraphBubblePackage = dirName) }
@@ -36,5 +40,10 @@ object BubbleSettings {
     suspend fun setForceSoftwareParagraphBubble(enabled: Boolean) {
         requireNotNull(gateway) { "settings gateway is not ready" }
             .update { it.copy(forceSoftwareParagraphBubble = enabled) }
+    }
+
+    suspend fun setShowReviewBubbles(enabled: Boolean) {
+        requireNotNull(gateway) { "settings gateway is not ready" }
+            .update { it.copy(showReviewBubbles = enabled) }
     }
 }

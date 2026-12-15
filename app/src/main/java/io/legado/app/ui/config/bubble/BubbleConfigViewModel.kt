@@ -40,6 +40,7 @@ class BubbleConfigViewModel : ViewModel() {
             is BubbleConfigIntent.Export -> exportEntry(intent.entry, intent.targetUri)
             is BubbleConfigIntent.Import -> importEntry(intent.uri)
             is BubbleConfigIntent.ForceSoftwareChanged -> setForceSoftware(intent.enabled)
+            is BubbleConfigIntent.ShowReviewBubblesChanged -> setShowReviewBubbles(intent.enabled)
             BubbleConfigIntent.StartCreate -> startCreate()
             is BubbleConfigIntent.StartEdit -> startEdit(intent.entry)
             is BubbleConfigIntent.UpdateDraft -> updateDraft(intent.config)
@@ -57,6 +58,7 @@ class BubbleConfigViewModel : ViewModel() {
                     entries = entries,
                     activeDirName = BubblePackageManager.activeDirName(),
                     forceSoftwareParagraphBubble = BubbleSettings.forceSoftwareParagraphBubble,
+                    showReviewBubbles = BubbleSettings.showReviewBubbles,
                     loading = false,
                 )
             }
@@ -127,6 +129,17 @@ class BubbleConfigViewModel : ViewModel() {
                 BubbleSettings.setForceSoftwareParagraphBubble(enabled)
             }.onSuccess {
                 _uiState.update { it.copy(forceSoftwareParagraphBubble = enabled) }
+                notifyReader()
+            }.onFailure { emitError(it) }
+        }
+    }
+
+    private fun setShowReviewBubbles(enabled: Boolean) {
+        viewModelScope.launch {
+            runCatching {
+                BubbleSettings.setShowReviewBubbles(enabled)
+            }.onSuccess {
+                _uiState.update { it.copy(showReviewBubbles = enabled) }
                 notifyReader()
             }.onFailure { emitError(it) }
         }

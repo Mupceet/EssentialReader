@@ -65,6 +65,8 @@ data class ReadSettings(
     val paragraphBubblePackage: String = "builtin_default",
     /** 正文里图片形式的段评入口是否强制改用软件气泡渲染。 */
     val forceSoftwareParagraphBubble: Boolean = false,
+    /** 正文里的段评气泡是否显示；关闭后带 click 动作的图片不参与排版。 */
+    val showReviewBubbles: Boolean = true,
     val preDownloadNum: Int = 10,
     val preDownloadNumPrev: Int = 0,
     val prevKeys: String = "",

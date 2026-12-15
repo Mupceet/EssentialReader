@@ -34,11 +34,11 @@ class ReadSettingsMappingTest {
     }
 
     @Test
-    fun `gateway 持久化映射覆盖 ReadSettings 全部 120 个字段`() {
+    fun `gateway 持久化映射覆盖 ReadSettings 全部 121 个字段`() {
         val actualKeys = ReadSettings().toGatewayPrefMap().keys
         val expectedKeys = ReadSettings().expectedGatewayPrefMap().keys
 
-        assertEquals(120, actualKeys.size)
+        assertEquals(121, actualKeys.size)
         assertEquals(expectedKeys, actualKeys)
     }
 
@@ -126,6 +126,7 @@ class ReadSettingsMappingTest {
         assertEquals(0, settings.preDownloadNumPrev)
         assertEquals(4, settings.themeGridColumns)
         assertEquals(0, settings.paragraphCommentHeightPercent)
+        assertTrue(settings.showReviewBubbles)
     }
 }
 
@@ -152,6 +153,7 @@ private fun readSettingsMappingSamples(): List<ReadSettings> {
         systemTypefaces = 23,
         paragraphBubblePackage = "sample-bubble",
         forceSoftwareParagraphBubble = true,
+        showReviewBubbles = false,
         paragraphCommentHeightPercent = 70,
         preDownloadNum = 29,
         preDownloadNumPrev = 7,
@@ -311,6 +313,7 @@ private fun ReadSettings.expectedGatewayPrefMap(): Map<String, Any?> = mapOf(
     PreferKey.systemTypefaces to systemTypefaces,
     PreferKey.paragraphBubblePackage to paragraphBubblePackage,
     PreferKey.forceSoftwareParagraphBubble to forceSoftwareParagraphBubble,
+    PreferKey.showReviewBubbles to showReviewBubbles,
     PreferKey.paragraphCommentHeightPercent to paragraphCommentHeightPercent,
     PreferKey.preDownloadNum to preDownloadNum,
     PreferKey.preDownloadNumPrev to preDownloadNumPrev,

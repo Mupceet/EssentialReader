@@ -453,6 +453,8 @@ object PreferKey {
     const val paragraphBubblePackage = "paragraphBubblePackage"
     /** 正文里图片形式的段评入口是否强制用软件气泡渲染。 */
     const val forceSoftwareParagraphBubble = "forceSoftwareParagraphBubble"
+    /** 正文里的段评气泡是否显示。 */
+    const val showReviewBubbles = "showReviewBubbles"
     const val paragraphCommentHeightPercent = "paragraphCommentHeightPercent"
     //我在干什么
 

@@ -428,6 +428,7 @@ class ReadSettingsRepository(
             paragraphBubblePackage = compatDsValue(Keys.ParagraphBubblePackage, "builtin_default"),
             forceSoftwareParagraphBubble =
                 compatDsValue(Keys.ForceSoftwareParagraphBubble, false),
+            showReviewBubbles = compatDsValue(Keys.ShowReviewBubbles, true),
             paragraphCommentHeightPercent =
                 compatDsValue(Keys.ParagraphCommentHeightPercent, 0)
                     .takeIf { it in ReadSettings.paragraphCommentHeightOptions } ?: 0,
@@ -559,6 +560,7 @@ class ReadSettingsRepository(
         val ParagraphBubblePackage = stringPreferencesKey(PreferKey.paragraphBubblePackage)
         val ForceSoftwareParagraphBubble =
             booleanPreferencesKey(PreferKey.forceSoftwareParagraphBubble)
+        val ShowReviewBubbles = booleanPreferencesKey(PreferKey.showReviewBubbles)
         val ParagraphCommentHeightPercent =
             intPreferencesKey(PreferKey.paragraphCommentHeightPercent)
         val PreDownloadNum = intPreferencesKey(PreferKey.preDownloadNum)
@@ -700,6 +702,7 @@ internal fun ReadSettings.toGatewayPrefMap(): Map<String, Any?> = mapOf(
     PreferKey.systemTypefaces to systemTypefaces,
     PreferKey.paragraphBubblePackage to paragraphBubblePackage,
     PreferKey.forceSoftwareParagraphBubble to forceSoftwareParagraphBubble,
+    PreferKey.showReviewBubbles to showReviewBubbles,
     PreferKey.paragraphCommentHeightPercent to paragraphCommentHeightPercent,
     PreferKey.preDownloadNum to preDownloadNum,
     PreferKey.preDownloadNumPrev to preDownloadNumPrev,

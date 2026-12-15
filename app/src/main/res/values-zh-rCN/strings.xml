@@ -4019,6 +4019,8 @@
     <string name="paragraph_comment_height_follow_source">跟随书源</string>
     <string name="paragraph_comment_height_percent">%1$d%%</string>
     <string name="bubble_config_summary">段评气泡把书源里的段评数字转成原生 SVG 气泡。点一下某个样式即可应用。</string>
+    <string name="bubble_show_review_bubbles">显示段评气泡</string>
+    <string name="bubble_show_review_bubbles_desc">正文中的段评气泡是否显示；关闭后不显示，也不参与排版</string>
     <string name="bubble_force_software">强制使用软件气泡</string>
     <string name="bubble_force_software_desc">识别正文图片形式的段评入口，并使用当前气泡样式渲染</string>
     <string name="bubble_apply">应用</string>

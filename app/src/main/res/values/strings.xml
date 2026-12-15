@@ -4023,6 +4023,8 @@
     <string name="paragraph_comment_height_follow_source">Follow book source</string>
     <string name="paragraph_comment_height_percent">%1$d%%</string>
     <string name="bubble_config_summary">Paragraph bubbles turn the comment counters in a book source into native SVG bubbles. Tap a style to apply it.</string>
+    <string name="bubble_show_review_bubbles">Show paragraph bubbles</string>
+    <string name="bubble_show_review_bubbles_desc">Show comment entries in the text; when off, they are hidden and excluded from layout</string>
     <string name="bubble_force_software">Always draw software bubbles</string>
     <string name="bubble_force_software_desc">Detect comment entries that a book source draws as images and render them with the current bubble style</string>
     <string name="bubble_apply">Apply</string>

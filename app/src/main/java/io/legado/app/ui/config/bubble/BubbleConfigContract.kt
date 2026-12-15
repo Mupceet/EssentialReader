@@ -8,6 +8,7 @@ data class BubbleConfigUiState(
     val entries: List<BubblePackageManager.Entry> = emptyList(),
     val activeDirName: String = BubblePackageManager.BUILTIN_DIR_NAME,
     val forceSoftwareParagraphBubble: Boolean = false,
+    val showReviewBubbles: Boolean = true,
     val loading: Boolean = true,
     val editor: BubbleEditorState? = null,
 ) {
@@ -30,6 +31,7 @@ sealed interface BubbleConfigIntent {
     data class Export(val entry: BubblePackageManager.Entry, val targetUri: String) : BubbleConfigIntent
     data class Import(val uri: String) : BubbleConfigIntent
     data class ForceSoftwareChanged(val enabled: Boolean) : BubbleConfigIntent
+    data class ShowReviewBubblesChanged(val enabled: Boolean) : BubbleConfigIntent
     data object StartCreate : BubbleConfigIntent
     data class StartEdit(val entry: BubblePackageManager.Entry) : BubbleConfigIntent
     data class UpdateDraft(val config: BubblePackageManager.Config) : BubbleConfigIntent

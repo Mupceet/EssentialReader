@@ -127,6 +127,21 @@ fun BubbleConfigScreen(
                 )
             }
 
+            item(key = "showReviewBubbles") {
+                SplicedColumnGroup {
+                    SearchableSetting("bubble.bubble_show_review_bubbles") {
+                        SwitchSettingItem(
+                            title = stringResource(R.string.bubble_show_review_bubbles),
+                            description = stringResource(R.string.bubble_show_review_bubbles_desc),
+                            checked = state.showReviewBubbles,
+                            onCheckedChange = {
+                                onIntent(BubbleConfigIntent.ShowReviewBubblesChanged(it))
+                            },
+                        )
+                    }
+                }
+            }
+
             item(key = "forceSoftware") {
                 SplicedColumnGroup {
                     SearchableSetting("bubble.bubble_force_software") {

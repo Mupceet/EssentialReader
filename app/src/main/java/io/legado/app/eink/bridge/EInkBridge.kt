@@ -64,9 +64,8 @@ internal object EinkLegacyPrefsStore {
     /** 阅读界面「书源信息行」开关的自有键（默认 false）。 */
     const val KEY_READER_SOURCE_INFO_BAR = "einkReaderSourceInfoBar"
 
-    /** 阅读界面「显示段评气泡」开关的自有键（默认 true；eink 专属界面偏好，
-     * 曾以无前缀键 showReviewBubbles 落 ReadSettings DataStore，已迁入本文件——
-     * 迁移见 App.onCreate）。 */
+    /** 已退役的 E-InK 段评气泡开关键：曾存 eink_preferences，现已迁回
+     * ReadSettings.showReviewBubbles；仅保留迁移读取（见 App.onCreate / Restore）。 */
     const val KEY_SHOW_REVIEW_BUBBLES = "einkShowReviewBubbles"
 
     /** 「我的 → 字体设置」反显记录：所选字体文件夹枚举项 path（源）。 */
@@ -84,6 +83,21 @@ internal object EinkLegacyPrefsStore {
 
     fun prefs(): SharedPreferences =
         appCtx.getSharedPreferences(FILE_NAME, Context.MODE_PRIVATE)
+
+    /**
+     * 段评气泡开关迁回原模式 ReadSettings：旧 eink 偏好值存在时写入
+     * settings DataStore 并清理旧键。旧的无前缀 DataStore 键
+     * `showReviewBubbles` 就是新设置键本身，无需再次搬运。
+     */
+    fun migrateShowReviewBubblesToReadSettings() {
+        val legacy = prefs()
+        if (!legacy.contains(KEY_SHOW_REVIEW_BUBBLES)) return
+        AppConfigStore.putBoolean(
+            PreferKey.showReviewBubbles,
+            legacy.getBoolean(KEY_SHOW_REVIEW_BUBBLES, true),
+        )
+        legacy.edit().remove(KEY_SHOW_REVIEW_BUBBLES).apply()
+    }
 
     /** SP 键变更事件（进程内监听，作桥接侧 Flow 的发射源——SP 本身无响应式）。 */
     private val prefChangeEvents = MutableSharedFlow<String>(extraBufferCapacity = 16)
@@ -226,9 +240,8 @@ internal val einkSettingsWriteScope =
  * OtherSettingsGateway、volumeKeyPage、hideStatusBar
  * 与 chineseConverterType（后三者为阅读界面其它设置开关、转发宿主阅读
  * 设置键，与完整模式共享同一存储；chineseConverterType 由宿主内容处理
- * 管线逐章消费）经 ReadSettingsGateway；showReviewBubbles 为 eink 自有
- * 偏好，落 eink_preferences 自有键（EinkLegacyPrefsStore），两条渲染轨
- * （完整模式排版工厂与 eink 阅读链路）同值消费；
+ * 管线逐章消费）经 ReadSettingsGateway；showReviewBubbles 已迁回
+ * ReadSettings，与完整模式排版工厂共用同一设置项；
  * changeSourceCheckAuthor 经 ChangeSourceSettingsGateway；
  * useDefaultCover（「我的」页可写）为本对象持有的 Compose 快照状态 +
  * CoverSettingsGateway 异步落盘——组合内读取订阅变化，切换后开关行与
@@ -461,10 +474,11 @@ private object GlobalSettingsImpl : GlobalSettings, KoinComponent {
 
 
     override var showReviewBubbles: Boolean
-        get() = einkLegacyPrefs.getBoolean(EinkLegacyPrefsStore.KEY_SHOW_REVIEW_BUBBLES, true)
+        get() = readSettingsGateway.currentSettings.showReviewBubbles
         set(value) {
-            einkLegacyPrefs.edit()
-                .putBoolean(EinkLegacyPrefsStore.KEY_SHOW_REVIEW_BUBBLES, value).apply()
+            einkSettingsWriteScope.launch {
+                readSettingsGateway.update { it.copy(showReviewBubbles = value) }
+            }
         }
 
     override var chineseConverterType: Int
