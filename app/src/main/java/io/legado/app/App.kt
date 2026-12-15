@@ -115,11 +115,8 @@ class App : Application(), SingletonImageLoader.Factory {
                 AppConfigStore.putBoolean(PreferKey.eInkMode, inherited)
             }
         }
-        // 段评气泡开关迁回原模式 ReadSettings：旧 eink_preferences 键存在时
-        // 覆盖写入 settings DataStore（旧的无前缀 DataStore 键即新设置键）。
-        EinkLegacyPrefsStore.migrateShowReviewBubblesToReadSettings()
         with(EinkLegacyPrefsStore.prefs()) {
-            // 同批迁移：eink 书架筛选与分组开关（原 settings DataStore 同名键）。
+            // eink 书架筛选与分组开关（原 settings DataStore 同名键）。
             // SP 键缺省即守卫；旧键不清理（旧备份恢复写入的旧键值已无消费者，无害）
             if (!contains(EinkLegacyPrefsStore.KEY_SHELF_FILTER)) {
                 AppConfigStore.getLong("einkBookshelfFilterId")?.let { inherited ->

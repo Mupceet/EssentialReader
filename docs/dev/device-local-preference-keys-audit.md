@@ -2,7 +2,7 @@
 
 - 机制：`deviceLocalPreferenceKeys`（BackupConfig.kt）随备份**照常导出**；同机恢复照常应用；**跨设备恢复跳过**（保留本机值）。`alwaysIgnoredPreferenceKeys` 是另一层（双向忽略），勿混收。
 - 键面盘点（2026-11-03，基于 eink/md3-merge）：PreferKey 483 键（上游 480 + 墨本 4：eInkMode / einkBookshelfFilterId / einkBookshelfGroupsEnabled / ~~showReviewBubbles~~——后者本轮已迁 eink_preferences 自有键）；DataStore 字面量键 3 个；EinkLegacyPrefsStore 7 键；LocalPreferences(local_ui_status) 39 键不参与备份（天然设备本地）。
-- 2026-12-15 更新：段评气泡开关已从 `eink_preferences` 迁回 `ReadSettings.showReviewBubbles`（DataStore 键 `showReviewBubbles`）；E-Ink 阅读菜单经桥共用同一设置项，旧 `einkShowReviewBubbles` 仅作一次性迁移读取。
+- 2026-12-15 更新：段评气泡开关已从 `eink_preferences` 迁回 `ReadSettings.showReviewBubbles`（DataStore 键 `showReviewBubbles`）；E-Ink 阅读菜单经桥共用同一设置项，旧 `einkShowReviewBubbles` 不迁移，升级后由用户重新设置。
 
 ## A. 当前集合（21 键，逐键复核均合理）
 
