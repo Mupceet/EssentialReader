@@ -207,7 +207,7 @@ fun ReadBookRouteScreen(
     val lifecycleOwner = LocalLifecycleOwner.current
     val appUiConfiguration = LocalAppUiConfiguration.current
     val isDarkTheme = appUiConfiguration.isDarkTheme
-    val isEInkMode = appUiConfiguration.appShell.eInkGlobalMode || appUiConfiguration.theme.appTheme == "4"
+    val isEInkMode = appUiConfiguration.isEInkTheme
     val eyeProtectionActive = rememberEyeProtectionActive(
         enabled = state.eyeProtection.enabled,
         autoNight = state.eyeProtection.autoNight,
@@ -586,7 +586,7 @@ fun ReadBookRouteScreen(
         withFrameNanos { }
         loadingFrameTracker.report(ReaderStartupFramePhase.LOADING)
     }
-    LaunchedEffect(isDarkTheme) {
+    LaunchedEffect(isDarkTheme, isEInkMode) {
         controller.onAppThemeChanged(isDarkTheme)
     }
     // 消息进出时重发窗口：消息页由画布按普通页渲染，画布要在 msg 变化当帧拿到它。
