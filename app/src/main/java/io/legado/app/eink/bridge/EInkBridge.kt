@@ -183,6 +183,12 @@ object EInkBridge {
 
     fun hostActivity(): androidx.appcompat.app.AppCompatActivity? = hostActivity
 
+    /** 宿主系统深浅色变化：刷新主题感知正文缓存与目录缓存标记。 */
+    internal fun onHostThemeChanged() {
+        ReaderEngineImpl.onHostThemeChanged()
+        TocEngineImpl.invalidateCachedChapterFiles()
+    }
+
     fun install() {
         EInkEngineRegistry.install(
             globalSettings = GlobalSettingsImpl,

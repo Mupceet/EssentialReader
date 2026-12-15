@@ -272,6 +272,14 @@ object ImageProvider {
         } ?: errorBitmap
     }
 
+    /** 同步读取当前主题已解码进内存的图片；未命中返回 null，避免在画布线程触发下载。 */
+    internal fun loadReaderBitmapIfCached(
+        book: Book, src: String, theme: ChapterCacheTheme,
+    ): Bitmap? {
+        val file = BookHelp.getImage(book, src)
+        return getNotRecycled("${file.absolutePath}|theme=${theme.fingerprint}")
+    }
+
     fun getImage(
         book: Book,
         src: String,

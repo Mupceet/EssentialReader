@@ -5,6 +5,8 @@ import android.graphics.Paint
 import android.graphics.Typeface
 import android.os.Build
 import io.legado.app.data.entities.Book
+import io.legado.app.data.entities.BookSource
+import io.legado.app.help.book.ChapterCacheTheme
 import io.legado.app.eink.contract.ReaderChunkPaintOverride
 import io.legado.app.eink.contract.ReaderDecorationRun
 import io.legado.app.eink.contract.ReaderImageSlot
@@ -19,8 +21,16 @@ import io.legado.app.feature.reader.core.model.ReaderUnderline
 import io.legado.app.feature.reader.platform.ReaderAndroidPaintFactory
 import io.legado.app.feature.reader.platform.ReaderAndroidPaginationStyle
 import io.legado.app.model.ImageProvider
+import io.legado.app.model.ReadBook
 import java.text.DecimalFormat
+import java.util.concurrent.ConcurrentHashMap
 import kotlin.math.roundToInt
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /**
  * ReaderPage → 模块快照映射器（宿主唯一新增渲染职责）。
@@ -422,19 +432,62 @@ internal object ReaderPageSnapshotMapper {
         return ((maxBottom - page.contentTopPx) / contentHeight).coerceIn(0f, 1f)
     }
 
+    private val themeImageScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val themeImageLoads = ConcurrentHashMap<String, Unit>()
+
     /**
      * 位图解析闭包：捕获映射时那一次的会话书（换书瞬间旧页不误取新书目录，
      * 与 View 版 ImageColumn 一致）；尺寸 ≤ 0 直接返回 null（对齐旧画布
      * 取图前防护），异常吞并返回 null，由画布跳过槽位。
+     *
+     * 主题感知书源的图片需按当前主题指纹读取；当前主题尚未落盘时先返回 null，
+     * 由后台加载完成后触发当前页重映射，避免在画布线程阻塞下载。
      */
     private fun defaultImageLoader(book: Book, src: String): (Int, Int) -> Bitmap? =
         { w, h ->
             if (w <= 0 || h <= 0) {
                 null
             } else {
-                runCatching { ImageProvider.getImage(book, src, w, h) }.getOrNull()
+                val source = ReadBook.bookSource
+                val theme = ChapterCacheTheme.forImage(source, src)
+                if (theme == null) {
+                    runCatching { ImageProvider.getImage(book, src, w, h) }.getOrNull()
+                } else {
+                    ImageProvider.loadReaderBitmapIfCached(book, src, theme)
+                        ?: run {
+                            scheduleThemeImageLoad(book, src, source, theme, w, h)
+                            null
+                        }
+                }
             }
         }
+
+    private fun scheduleThemeImageLoad(
+        book: Book,
+        src: String,
+        source: BookSource?,
+        theme: ChapterCacheTheme,
+        width: Int,
+        height: Int,
+    ) {
+        val key = "${book.bookUrl}|${theme.fingerprint}|$width|$height|$src"
+        if (themeImageLoads.putIfAbsent(key, Unit) != null) return
+        themeImageScope.launch {
+            try {
+                val bitmap = ImageProvider.loadReaderBitmap(book, src, source, width, height, theme)
+                if (!ImageProvider.isErrorBitmap(bitmap)) {
+                    withContext(Dispatchers.Main) {
+                        ReaderEngineImpl.notifyThemeImageLoaded(book.bookUrl)
+                    }
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Throwable) {
+            } finally {
+                themeImageLoads.remove(key)
+            }
+        }
+    }
 }
 
 /**

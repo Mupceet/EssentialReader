@@ -3,6 +3,7 @@ package io.legado.app.eink
 import android.Manifest
 import android.content.Context
 import android.content.Intent
+import android.content.res.Configuration
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -84,8 +85,15 @@ class EInkMainActivity : EInkHostActivity() {
 
     override fun onResume() {
         super.onResume()
+        // 后台期间系统深浅色可能变化，回前台按当前配置复核主题感知缓存
+        EInkBridge.onHostThemeChanged()
         // 后台期间失败置位的补授权标记，回到前台时领取（与 MainActivity.onResume 同位）
         requestLocalNetworkPermissionIfBlocked()
+    }
+
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        EInkBridge.onHostThemeChanged()
     }
 
     private fun requestLocalNetworkPermissionIfBlocked() {

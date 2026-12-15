@@ -26,6 +26,7 @@ import io.legado.app.eink.contract.ReaderMarkingDetail
 import io.legado.app.eink.contract.ReaderPageBookmarkContent
 import io.legado.app.eink.contract.ReaderSelectionCommit
 import io.legado.app.help.book.BookHelp
+import io.legado.app.help.book.ChapterCacheTheme
 import io.legado.app.help.book.ContentProcessor
 import io.legado.app.eink.MarkingExporter
 import io.legado.app.model.ReadBook
@@ -279,6 +280,9 @@ object MarksEngineImpl : MarksEngine, KoinComponent {
         chapterName: String,
         anchor: TextProcessAnchor,
     ): RelocateMarkingTargetUseCase.Target? = withContext(Dispatchers.IO) {
+        val themeFingerprint = ChapterCacheTheme.current(
+            appDb.bookSourceDao.getBookSource(book.origin)
+        )?.fingerprint
         val processor = ContentProcessor.get(book)
         val candidates = bookRepository.getChapters(book.bookUrl)
             .asSequence()
@@ -288,7 +292,8 @@ object MarksEngineImpl : MarksEngine, KoinComponent {
             }
             .distinctBy { it.index }
             .mapNotNull { chapter ->
-                val rawContent = BookHelp.getContent(book, chapter) ?: return@mapNotNull null
+                val rawContent = BookHelp.getContent(book, chapter, themeFingerprint)
+                    ?: return@mapNotNull null
                 RelocateMarkingTargetUseCase.Candidate(
                     chapterIndex = chapter.index,
                     content = processor.getContent(book, chapter, rawContent, includeTitle = false)

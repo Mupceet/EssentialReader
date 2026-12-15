@@ -10,6 +10,7 @@ import io.legado.app.eink.contract.TocBookUiModel
 import io.legado.app.eink.contract.TocEngine
 import io.legado.app.eink.contract.TocFetchResult
 import io.legado.app.help.book.BookHelp
+import io.legado.app.help.book.ChapterCacheTheme
 import io.legado.app.help.book.addType
 import io.legado.app.help.book.isLocal
 import io.legado.app.model.CacheBook
@@ -31,6 +32,7 @@ import kotlin.coroutines.cancellation.CancellationException
 private class TocSessionCache(
     val chapters: List<ChapterUiModel>,
     @Volatile var cachedFileNames: Set<String>?,
+    @Volatile var cachedThemeFingerprint: String? = null,
 )
 
 /**
@@ -155,14 +157,49 @@ internal object TocEngineImpl : TocEngine {
     override suspend fun cachedChapterFileNames(bookUrl: String): Set<String> {
         val book = appDb.bookDao.getBook(bookUrl) ?: return emptySet()
         if (book.isLocal) return emptySet()
+        val fingerprint = ChapterCacheTheme.current(
+            appDb.bookSourceDao.getBookSource(book.origin)
+        )?.fingerprint
         val entry = sessionCaches[bookUrl]
-        if (entry == null) {
-            return BookHelp.getChapterFiles(book)
+        if (entry != null) {
+            entry.cachedFileNames
+                ?.takeIf { entry.cachedThemeFingerprint == fingerprint }
+                ?.let { return it }
         }
-        entry.cachedFileNames?.let { return it }
         val files = BookHelp.getChapterFiles(book)
-        entry.cachedFileNames = files
-        return files
+        val cached = if (fingerprint == null) {
+            files
+        } else {
+            val chapters = entry?.chapters ?: loadChapters(bookUrl)
+            val names = hashSetOf<String>()
+            chapters.forEach { chapter ->
+                if (chapter.isVolume || chapter.fileName !in files) return@forEach
+                val entity = BookChapter(
+                    bookUrl = book.bookUrl,
+                    url = chapter.url,
+                    title = chapter.title,
+                    isVolume = chapter.isVolume,
+                    index = chapter.chapterIndex,
+                )
+                if (BookHelp.hasContent(book, entity, fingerprint)) {
+                    names.add(chapter.fileName)
+                }
+            }
+            names
+        }
+        (sessionCaches[bookUrl] ?: entry)?.let { target ->
+            target.cachedFileNames = cached
+            target.cachedThemeFingerprint = fingerprint
+        }
+        return cached
+    }
+
+    /** 宿主主题变化后让目录页下次查询重新按当前主题指纹核对缓存标记。 */
+    internal fun invalidateCachedChapterFiles() {
+        sessionCaches.values.forEach {
+            it.cachedFileNames = null
+            it.cachedThemeFingerprint = null
+        }
     }
 
     /** 章节缓存落盘事件（对齐宿主目录 _cachedChapterIndices 的事件源）。 */

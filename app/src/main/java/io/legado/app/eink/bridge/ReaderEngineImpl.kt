@@ -151,6 +151,24 @@ internal object ReaderEngineImpl : ReaderEngine, KoinComponent {
         cachedAdapter?.callback?.onLayoutException(error)
     }
 
+    /** 主题感知图片异步补齐后重映射当前页（切书/离开阅读页后丢弃迟到回调）。 */
+    internal fun notifyThemeImageLoaded(bookUrl: String) {
+        if (ReadBook.callBack !is EngineCallBackAdapter) return
+        if (ReadBook.book?.bookUrl != bookUrl) return
+        notifyPagesReady()
+    }
+
+    /**
+     * 宿主深浅色配置变化：主题感知书源需按新配色重新取正文缓存。
+     * 只处理当前已注册的 E-Ink 阅读会话；无主题感知书源时 invalidate 返回 false，零开销。
+     */
+    internal fun onHostThemeChanged() {
+        if (ReadBook.callBack !is EngineCallBackAdapter) return
+        if (!ReadBook.invalidateChapterThemeIfChanged()) return
+        chapterPager.clear()
+        ReadBook.loadContent(resetPageOffset = false)
+    }
+
     private fun Book.snapshot() = ReaderBookSnapshotImpl(BookHandleImpl(this))
 
     private fun snapshotOf(book: Book?): ReaderBookSnapshot? = book?.snapshot()
