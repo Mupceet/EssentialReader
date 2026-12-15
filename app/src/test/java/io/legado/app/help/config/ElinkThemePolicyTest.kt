@@ -23,14 +23,6 @@ class ElinkThemePolicyTest {
     }
 
     @Test
-    fun darkThemeForcedLightOnlyForElink() {
-        assertTrue(ElinkThemePolicy.effectiveDarkTheme(darkTheme = true, isElinkTheme = false))
-        assertFalse(ElinkThemePolicy.effectiveDarkTheme(darkTheme = true, isElinkTheme = true))
-        assertFalse(ElinkThemePolicy.effectiveDarkTheme(darkTheme = false, isElinkTheme = true))
-        assertFalse(ElinkThemePolicy.effectiveDarkTheme(darkTheme = false, isElinkTheme = false))
-    }
-
-    @Test
     fun blurKeptOnlyWhenEnabledOutsideElink() {
         assertTrue(ElinkThemePolicy.effectiveEnableBlur(enableBlur = true, isElinkTheme = false))
         assertFalse(ElinkThemePolicy.effectiveEnableBlur(enableBlur = true, isElinkTheme = true))

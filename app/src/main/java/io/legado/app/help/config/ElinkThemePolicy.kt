@@ -20,9 +20,8 @@ object ElinkThemePolicy {
 
     fun isElinkTheme(appTheme: String?): Boolean = appTheme == APP_THEME_ELINK
 
-    /** Elink 恒亮色：墨水屏黑底白字整屏刷新负担重且无意义。 */
-    fun effectiveDarkTheme(darkTheme: Boolean, isElinkTheme: Boolean): Boolean =
-        darkTheme && !isElinkTheme
+    // 深浅色不在本策略内强制：Elink 跟随用户深浅色，暗色单色调色板由上游提供
+    // （miuixEInkDarkColors 等）。原「Elink 恒亮色」已于 2026-12-01 撤销、跟随上游。
 
     /** haze 毛玻璃与 miuix textureBlur 背景链（LocalAppState）共用的模糊总开关口径。 */
     fun effectiveEnableBlur(enableBlur: Boolean, isElinkTheme: Boolean): Boolean =

@@ -747,14 +747,9 @@ class AppThemeEngineTest {
             isDark.value = true
             eInkGlobal.value = false // appTheme = "4" 单独开启电纸书主题
         }
-        // 本仓库 D1（docs/dev/elink-fullmode-adaptation-plan.md §6）：Elink 恒亮色，
-        // AppTheme 经 ElinkThemePolicy 把深色归一为亮色。上游在此断言「深色 + 仅 Elink
-        // 主题」走暗色单色调色板（White）；本仓库外壳恒为亮色（Black）。显式
-        // overrideIsDark = true 的局部覆写不经 AppTheme，仍走上游暗色单色调色板（White）。
-        // 玻璃层禁用口径与上游一致。
         compose.runOnIdle {
-            assertEquals(Color.Black, miuixPrimary)
-            assertEquals(Color.Black, legadoPrimary)
+            assertEquals(Color.White, miuixPrimary)
+            assertEquals(Color.White, legadoPrimary)
             assertEquals(Color.White, overrideMiuixPrimary)
             assertFalse(hasPopupHost)
             assertFalse(hasBackdrop)

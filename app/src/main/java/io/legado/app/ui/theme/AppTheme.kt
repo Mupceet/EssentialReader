@@ -94,9 +94,9 @@ private fun AppThemeActual(
     
     // 1. 获取基础配置
     val appThemeMode = ThemeResolver.resolveThemeMode(themeSettings.appTheme)
-    // Elink（电子书模式）恒亮色；模糊开关与 LocalAppState 均按 isElinkTheme 强制联动
+    // 模糊开关与 LocalAppState 按 isElinkTheme 强制联动；深浅色跟随上游，不强制亮色
     val isElinkTheme = appThemeMode == AppThemeMode.Elink
-    val effectiveDarkTheme = ElinkThemePolicy.effectiveDarkTheme(darkTheme, isElinkTheme)
+    val effectiveDarkTheme = darkTheme
     val isPureBlack = themeSettings.isPureBlack
     val paletteStyleValue = themeSettings.paletteStyle
     val materialVersion = themeSettings.materialVersion
