@@ -24,8 +24,6 @@ class BookshelfSettingsMappingTest {
             mapOf(PreferKey.saveTabPosition to 2).toTestPreferences()
                 .toBookshelfSettings().saveTabPosition
         )
-        // eink 筛选的 legacy 回退已随键迁 EinkLegacyPrefsStore.shelfFilter（运行时
-        // SP + 网关快照种子，JVM 不可直测）；saveTabPosition 本键的读写语义不变
     }
 
     @Test

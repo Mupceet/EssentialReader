@@ -5,7 +5,7 @@
 > `global-eink-mode-spec.md`）为底座，本方案不再自建平行机制。已定：
 >
 > - **D1 撤销**：Elink 跟随用户深浅色（上游备有暗色单色调色板 `miuixEInkDarkColors` 等），
->   `ElinkThemePolicy.effectiveDarkTheme` 已删除。上游 `9355ddbde` 同样让阅读正文在
+>   `ElinkThemePolicy` 已整体删除（含 `effectiveDarkTheme`）。上游 `9355ddbde` 同样让阅读正文在
 >   电纸书模式下跟随亮暗（暗色走夜间配色），口径一致。
 > - **切片 1（持续动画静态化）不再实施**：其暂存改动不重放。Compose 动画 API 的无限
 >   动画在上游开关打开时由 `MotionDurationScale=0` 冻结（已读 animation-core 1.12.1
@@ -14,8 +14,8 @@
 >   `94c9e8b40` 移入「外观」设置；本仓「墨水屏模式」（墨水屏专用界面入口，`eInkMode`）
 >   保留在「我的」页原位，条目显隐仍只跟实验室「启用实验室」联动。把两者合并成单一
 >   入口的方案（下拉三档、长按进入、三段式 标准模式/低刷模式/纯净模式）均已作废。
-> - **切片 0 保留**：`ElinkThemePolicy` 其余规则作为上游未覆盖缺口的补位
->   （`LocalAppState.enableBlur` 等），读的是派生后的主题，上游开关打开时自动同时生效。
+> - **切片 0 已撤销**：`ElinkThemePolicy` / `LocalIsElinkTheme` 已删除，`AppTheme` 恢复上游
+>   实现；不再保留本仓平行规则，完整模式电纸书行为跟随上游。
 > - 其余切片（2-6）待真机开着上游开关复核后，按「上游未覆盖的缺口」重新定界。
 >
 > 下文 §1「主题即开关」、§3.2 恒 light、切片 1 等表述保留为历史记录。
