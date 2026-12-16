@@ -20,15 +20,14 @@ import io.legado.app.eink.designsystem.theme.EInkTheme
  *
  * [pageVersion] forces a draw when the engine replaces content behind the same
  * snapshot object. Snapshot coordinates are window coordinates (the canvas is
- * full-screen); [contentTopPx] anchors the bookmark ribbon at the first body
- * line top (top content padding + reading margin + header extent).
+ * full-screen); the bookmark ribbon is anchored at the window top so the
+ * transparent header band draws its content over the ribbon.
  */
 @Composable
 internal fun ReaderPageSnapshotCanvas(
     page: ReaderPageSnapshot?,
     pageVersion: Int,
     modifier: Modifier = Modifier,
-    contentTopPx: Float = 0f,
 ) {
     val scheme = EInkTheme.colorScheme
     val textColorArgb = scheme.onBackground.toArgb()
@@ -51,7 +50,6 @@ internal fun ReaderPageSnapshotCanvas(
                     highlightColorArgb = highlightColorArgb,
                     badgeColorArgb = badgeColorArgb,
                     imageAntiAlias = imageAntiAlias,
-                    contentTopPx = contentTopPx,
                 ),
             )
         }

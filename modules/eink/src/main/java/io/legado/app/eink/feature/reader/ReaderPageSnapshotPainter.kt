@@ -29,8 +29,6 @@ internal data class ReaderPageRenderStyle(
     val highlightColorArgb: Int,
     val badgeColorArgb: Int,
     val imageAntiAlias: Boolean,
-    /** 正文首行顶（窗口坐标）：书签角标锚定点。 */
-    val contentTopPx: Float,
 )
 
 /**
@@ -51,6 +49,39 @@ internal fun underlineVisualOf(mode: Int): ReaderUnderlineVisual = when (mode) {
     7 -> ReaderUnderlineVisual.HALF_BAND
     // 1 实线；5 SVG 花色及未知值降级实线（明示不支持花色）
     else -> ReaderUnderlineVisual.SOLID
+}
+
+/** 书签丝带几何（px）：贴窗口顶，底端为 V 形缺口。 */
+internal data class ReaderBookmarkRibbonGeometry(
+    val leftPx: Float,
+    val topPx: Float,
+    val widthPx: Float,
+    val heightPx: Float,
+    val notchPx: Float,
+)
+
+private const val BOOKMARK_RIBBON_WIDTH_DP = 16f
+private const val BOOKMARK_RIBBON_HEIGHT_DP = 40f
+private const val BOOKMARK_RIBBON_NOTCH_DP = 5f
+private const val BOOKMARK_RIBBON_END_GAP_DP = 6f
+
+/**
+ * 角标贴屏幕顶（页眉透明覆盖其上），宽高比对齐参考样式：
+ * 当前 16dp × 40dp，缺口 5dp；live 与屏保共用同一几何。
+ */
+internal fun readerBookmarkRibbonGeometry(
+    viewportWidthPx: Int,
+    density: Float,
+): ReaderBookmarkRibbonGeometry {
+    val widthPx = BOOKMARK_RIBBON_WIDTH_DP * density
+    val rightPx = viewportWidthPx - BOOKMARK_RIBBON_END_GAP_DP * density
+    return ReaderBookmarkRibbonGeometry(
+        leftPx = rightPx - widthPx,
+        topPx = 0f,
+        widthPx = widthPx,
+        heightPx = BOOKMARK_RIBBON_HEIGHT_DP * density,
+        notchPx = BOOKMARK_RIBBON_NOTCH_DP * density,
+    )
 }
 
 /**
@@ -152,17 +183,17 @@ internal class ReaderPageSnapshotPainter {
         }
 
         if (snapshot.bookmarkBadge) {
-            val badgeWidth = 16f * style.density
-            val badgeHeight = 64f * style.density
-            val right = style.widthPx - 6f * style.density
-            val top = style.contentTopPx
-            val notch = badgeHeight * 0.25f
+            val ribbonGeometry = readerBookmarkRibbonGeometry(style.widthPx, style.density)
             val ribbon = Path().apply {
-                moveTo(right - badgeWidth, top)
+                val left = ribbonGeometry.leftPx
+                val top = ribbonGeometry.topPx
+                val right = left + ribbonGeometry.widthPx
+                val bottom = top + ribbonGeometry.heightPx
+                moveTo(left, top)
                 lineTo(right, top)
-                lineTo(right, top + badgeHeight)
-                lineTo(right - badgeWidth / 2f, top + badgeHeight - notch)
-                lineTo(right - badgeWidth, top + badgeHeight)
+                lineTo(right, bottom)
+                lineTo(left + ribbonGeometry.widthPx / 2f, bottom - ribbonGeometry.notchPx)
+                lineTo(left, bottom)
                 close()
             }
             highlightPaint.color = style.badgeColorArgb

@@ -1837,11 +1837,6 @@ internal fun ReaderScreen(
                 page = state.page,
                 pageVersion = state.pageVersion,
                 modifier = Modifier.fillMaxSize(),
-                // 快照行坐标为窗口坐标（画布全屏），书签角标等锚定正文顶：
-                // 正文顶 = 顶部内容边距 + 阅读上边距 + 页眉预留
-                contentTopPx = contentPaddingPx.top +
-                    state.style.paddingTop * densityFactor +
-                    EInkEngineRegistry.readerEngine.headerDecorationExtentPx,
             )
             // 选区覆盖层：灰色选中带垫在页画布下方（zIndex 由覆盖层自管），
             // 把手/指针独占在正文上方；操作条以 zIndex(2f) 组合在本层之上

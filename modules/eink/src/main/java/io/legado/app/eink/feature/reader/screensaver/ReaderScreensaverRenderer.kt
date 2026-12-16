@@ -88,9 +88,11 @@ internal class ReaderScreensaverRenderer {
             targetWidthPx.toFloat() / sourceWidth,
             targetHeightPx.toFloat() / sourceHeight,
         )
-        // 正文裁剪到内容带（窗口坐标），快照行已含 contentPadding 偏移
+        // 正文裁剪到内容带（窗口坐标），快照行已含 contentPadding 偏移。
+        // 顶部不裁：书签丝带贴窗口顶、需穿过页眉带；快照正文行本身从
+        // 正文带开始，页眉/页脚另由下方覆盖层绘制
         canvas.save()
-        canvas.clipRect(0f, bands.bodyTopPx, sourceWidth.toFloat(), bands.bodyBottomPx)
+        canvas.clipRect(0f, 0f, sourceWidth.toFloat(), bands.bodyBottomPx)
         ReaderPageSnapshotPainter().draw(
             canvas = canvas,
             snapshot = request.page,
@@ -102,9 +104,6 @@ internal class ReaderScreensaverRenderer {
                 highlightColorArgb = request.colors.highlightArgb,
                 badgeColorArgb = request.colors.badgeArgb,
                 imageAntiAlias = request.imageAntiAlias,
-                contentTopPx = request.systemBarTopInsetPx +
-                    request.style.paddingTop * request.density +
-                    request.headerExtentPx,
             ),
         )
         canvas.restore()
