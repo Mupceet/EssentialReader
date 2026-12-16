@@ -46,28 +46,43 @@ data class ReaderHeaderFooterVisibility(
 )
 
 /**
- * 页眉/页脚信息槽位的最终显示文本（完整模式槽位配置解析产物）。
+ * 页眉/页脚槽位的视觉形态（完整模式 ReaderTipVisual 的契约镜像；完整模式
+ * 的经典电池不在模块绘制，宿主桥会替换为最接近的已支持形态）。
+ */
+enum class ReaderTipVisual {
+    TEXT,
+    BATTERY_OUTER,
+    BATTERY_INNER,
+    BATTERY_ICON,
+    ARROW,
+}
+
+/**
+ * 页眉/页脚单个槽位的最终渲染模型（完整模式槽位配置解析产物）。
  *
- * 宿主实现义务：按完整模式同款槽位规则解析（同型多槽只取首个、空文本
- * 槽留空、视觉型类型文本化降级——电量图形给 `NN%`、时间+图形电量给
- * `HH:mm NN%`、箭头给纯章节标题）；空串 = 该槽不绘制。旧宿主不实现
- * [ReaderEngine.headerFooterTipTexts] 时模块回落自有硬装配（时间左/
- * 电量右、章节标题左/页数进度右），行为与历史版本一致。
+ * [text] 是槽位文本：文本型槽位为格式化结果；电量图形槽位为空串；时间+
+ * 图形电量为时间文本；箭头为章节标题。空串仅对 [ReaderTipVisual.TEXT]
+ * 表示不绘制，图形型槽位仍会绘制自身（如空章节标题时的箭头）。模块按
+ * [visual] 与 [batteryPercent] 使用本地绘制代码复现完整模式图形。
  */
 @Stable
-data class ReaderTipSlotTexts(
-    /** 页眉左槽文本；空串 = 不绘制。 */
-    val headerLeft: String,
-    /** 页眉中槽文本；空串 = 不绘制。 */
-    val headerMiddle: String,
-    /** 页眉右槽文本；空串 = 不绘制。 */
-    val headerRight: String,
-    /** 页脚左槽文本；空串 = 不绘制。 */
-    val footerLeft: String,
-    /** 页脚中槽文本；空串 = 不绘制。 */
-    val footerMiddle: String,
-    /** 页脚右槽文本；空串 = 不绘制。 */
-    val footerRight: String,
+data class ReaderTipSlot(
+    val text: String,
+    val visual: ReaderTipVisual = ReaderTipVisual.TEXT,
+    val batteryPercent: Int = 0,
+)
+
+/**
+ * 页眉/页脚六槽的解析结果；null = 该槽不绘制（未配置、重复项或解析为空文本）。
+ */
+@Stable
+data class ReaderTipSlots(
+    val headerLeft: ReaderTipSlot?,
+    val headerMiddle: ReaderTipSlot?,
+    val headerRight: ReaderTipSlot?,
+    val footerLeft: ReaderTipSlot?,
+    val footerMiddle: ReaderTipSlot?,
+    val footerRight: ReaderTipSlot?,
 )
 
 /**
@@ -698,13 +713,14 @@ interface ReaderEngine {
     fun headerFooterVisibility(): ReaderHeaderFooterVisibility
 
     /**
-     * 页眉/页脚信息槽位文本（完整模式 6 槽配置 + 当前页上下文的解析产物，
-     * 详见 [ReaderTipSlotTexts]）。
+     * 页眉/页脚信息槽位（完整模式 6 槽配置 + 当前页上下文的解析产物，
+     * 详见 [ReaderTipSlots]）。
      *
-     * 默认 null = 旧宿主未实现，模块回落自有硬装配。宿主实现应为纯查询、
-     * 不抛异常（电量/时间读不到时给默认值）。
+     * 默认 null = 旧宿主未实现，模块回落自有硬装配（时间左/电量右、章节
+     * 标题左/页数进度右）。宿主实现应为纯查询、不抛异常（电量/时间读不到
+     * 时给默认值）。
      */
-    fun headerFooterTipTexts(): ReaderTipSlotTexts? = null
+    fun headerFooterTipSlots(): ReaderTipSlots? = null
 
     /**
      * 宿主排版在页顶/页底为页眉/页脚装饰预留的高度（px，排版坐标系）。
@@ -718,10 +734,12 @@ interface ReaderEngine {
     val footerDecorationExtentPx: Float get() = 0f
 
     /**
-     * 页眉/页脚文字的有效字体（模块本地渲染用）。规则：页眉/页脚设置
-     * 了字体文件用之，未设置跟随正文字体，正文也未设置（系统预设）用
-     * 对应系统字体（默认返回 null = 模块平台默认）。宿主负责 Typeface
-     * 加载与缓存；即时反映当前配置，调用方组合期读取。
+     * 页眉/页脚文字的有效字体与字号（模块本地渲染用）。字体规则：页眉/
+     * 页脚设置了字体文件用之，未设置跟随正文字体，正文也未设置（系统
+     * 预设）用对应系统字体（默认返回 null = 模块平台默认）。字号为宿主
+     * 按完整模式同款 sp→px 口径解析的有效像素值，null = 旧宿主回落
+     * sp × density。宿主负责 Typeface 加载与缓存；即时反映当前配置，
+     * 调用方组合期读取。
      */
     fun headerFooterTypefaces(): ReaderTipTypefaces = ReaderTipTypefaces()
 

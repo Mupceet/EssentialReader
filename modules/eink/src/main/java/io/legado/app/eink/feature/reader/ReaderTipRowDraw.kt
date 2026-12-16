@@ -2,9 +2,12 @@ package io.legado.app.eink.feature.reader
 
 import android.graphics.Canvas
 import android.graphics.Paint
+import android.graphics.Path
 import android.graphics.Typeface
+import android.graphics.drawable.Drawable
 import android.text.TextPaint
-import android.text.TextUtils
+import io.legado.app.eink.contract.ReaderTipSlot
+import io.legado.app.eink.contract.ReaderTipVisual
 
 /**
  * 页眉/页脚条带的几何规则——逐式镜像宿主
@@ -42,27 +45,29 @@ internal object ReaderTipRowGeometry {
 }
 
 /**
- * 条带文字画笔：配置字号（sp×density 像素锚定）**直渲不钳制**——宿主
- * extent 本就按同一字号的 (descent − ascent)（includeFontPadding=false
- * 口径）精确预留，配置字号天然吻合；仅退化配置（边距吃光条带）时按
- * 同一口径收缩，保证字形完整且与宿主的隐式吻合规则一致。live 页眉
- * 页脚与屏保同用。
+ * 条带文字画笔：字号优先使用宿主解析并跨桥的有效像素值（与完整模式
+ * 正文/装饰同一 sp→px 口径，含字体缩放）；旧宿主未提供时回落配置
+ * sp × density。仅退化配置（边距吃光条带）时按同一口径收缩，保证字形
+ * 完整。live 页眉页脚与屏保同用。
  */
 internal fun tipRowPaint(
     typeface: Typeface?,
     configuredSizeSp: Int?,
+    configuredSizePx: Float?,
     availablePx: Float,
     density: Float,
     colorArgb: Int,
 ): TextPaint {
     val effectiveTypeface = typeface ?: Typeface.DEFAULT
-    val requestedSize = if (configuredSizeSp != null && configuredSizeSp > 0) {
-        configuredSizeSp * density
-    } else {
-        availablePx * 14f / 20f
-    }
+    val requestedSize = configuredSizePx?.takeIf { it > 0f }
+        ?: if (configuredSizeSp != null && configuredSizeSp > 0) {
+            configuredSizeSp * density
+        } else {
+            availablePx * 14f / 20f
+        }
     return TextPaint().apply {
         isAntiAlias = true
+        flags = flags or Paint.SUBPIXEL_TEXT_FLAG
         this.color = colorArgb
         this.typeface = effectiveTypeface
         textSize = requestedSize
@@ -74,117 +79,317 @@ internal fun tipRowPaint(
 }
 
 /**
- * 左/右双槽条带绘制——槽位规则镜像宿主 drawTipRow 的三槽约束：右槽
- * 右对齐、只在整行宽度处省略；左槽 available 压到右槽起始边（barrier）
- * 处省略。live 阅读页已改用三槽 [drawTipRow]（内容遵从完整模式槽位
- * 配置）；本函数保留给屏保（内容仍为固定 时间/电量、标题/页数）。
- *
- * @param rowLeftPx  行左缘（条带内左边距，含内容边距左）
- * @param rowRightPx 行右缘（条带宽 − 右边距，含内容边距右）
- * @param baselineY  文字基线（条带内坐标）
- */
-internal fun drawTipRowLeftRight(
-    canvas: Canvas,
-    paint: TextPaint,
-    rowLeftPx: Float,
-    rowRightPx: Float,
-    baselineY: Float,
-    leftText: String,
-    rightText: String,
-) {
-    if (rightText.isNotEmpty()) {
-        // 右槽右对齐（宿主 END 槽语义：textAlign=RIGHT 画在右缘），
-        // 只在整行宽度处省略；barrier 取右槽**全宽**（未省略宽度，
-        // 宿主同款——右槽过长时左槽可用宽压到 0 直接不画）
-        val available = (rowRightPx - rowLeftPx).coerceAtLeast(0f)
-        val text = TextUtils.ellipsize(rightText, paint, available, TextUtils.TruncateAt.END)
-        if (text.isNotEmpty()) {
-            paint.textAlign = Paint.Align.RIGHT
-            canvas.drawText(text, 0, text.length, rowRightPx, baselineY, paint)
-            paint.textAlign = Paint.Align.LEFT
-        }
-        val rightWidth = paint.measureText(rightText)
-        val leftAvailable = (rowRightPx - rightWidth - rowLeftPx).coerceAtLeast(0f)
-        if (leftText.isNotEmpty() && leftAvailable > 0f) {
-            val left = TextUtils.ellipsize(leftText, paint, leftAvailable, TextUtils.TruncateAt.END)
-            canvas.drawText(left, 0, left.length, rowLeftPx, baselineY, paint)
-        }
-    } else if (leftText.isNotEmpty()) {
-        val available = (rowRightPx - rowLeftPx).coerceAtLeast(0f)
-        val left = TextUtils.ellipsize(leftText, paint, available, TextUtils.TruncateAt.END)
-        canvas.drawText(left, 0, left.length, rowLeftPx, baselineY, paint)
-    }
-}
-
-/**
  * 三槽 barrier：左槽可用右界 = min(可见中槽起始边, 右槽起始边)，槽宽为
- * null = 该槽不参与；无邻槽 = 行右缘。镜像宿主 ReaderCanvasSurface.
- * drawTipRow 对照旧 view_book_page.xml 的三槽约束（左槽 weight + barrier
- * 省略；中/右 wrap_content 不受邻槽约束）。宽度一律传**未省略全宽**
- * （宿主同款：右槽过长时左槽可用宽直接压到 0 不画）。
+ * 空 = 该槽不参与；无邻槽 = 行右缘。镜像宿主 `ReaderCanvasSurface.
+ * drawTipRow` 对照旧 `view_book_page.xml` 的三槽约束（左槽 weight + barrier
+ * 省略；中/右 wrap_content 不受邻槽约束）。中槽起始边以**整张画布**中心
+ * 计（宿主 `size.width / 2f`），不是左右边距的中点；宽度一律传未省略
+ * 全宽（宿主同款：右槽过长时左槽可用宽直接压到 0 不画）。
  */
 internal fun tipRowBarrierX(
-    rowLeftPx: Float,
+    canvasWidthPx: Float,
     rowRightPx: Float,
     middleWidthPx: Float?,
     rightWidthPx: Float?,
+): Float = listOfNotNull(
+    middleWidthPx?.let { canvasWidthPx / 2f - it / 2f },
+    rightWidthPx?.let { rowRightPx - it },
+).minOrNull() ?: rowRightPx
+
+/**
+ * 非文字槽（电池/箭头）的绘制宽度，与宿主 `visualTipWidthPx` 同式。
+ */
+internal fun tipVisualWidthPx(
+    slot: ReaderTipSlot,
+    paint: Paint,
+    density: Float,
 ): Float {
-    val rowWidth = rowRightPx - rowLeftPx
-    return listOfNotNull(
-        middleWidthPx?.let { rowLeftPx + (rowWidth - it) / 2f },
-        rightWidthPx?.let { rowRightPx - it },
-    ).minOrNull() ?: rowRightPx
+    val unit = density
+    val gap = 4f * unit
+    val batteryWidth = 28f * unit
+    val numberWidth = paint.measureText(slot.batteryPercent.coerceIn(0, 100).toString())
+    val textWidth = paint.measureText(slot.text)
+    return when (slot.visual) {
+        ReaderTipVisual.BATTERY_OUTER -> batteryWidth + 2f * unit + numberWidth
+        ReaderTipVisual.BATTERY_INNER ->
+            (if (slot.text.isEmpty()) 0f else textWidth + gap) + batteryWidth
+        ReaderTipVisual.BATTERY_ICON -> batteryWidth
+        ReaderTipVisual.ARROW -> 12f * unit + 8f * unit + textWidth
+        ReaderTipVisual.TEXT -> textWidth
+    }
+}
+
+private fun tipSlotWidthPx(slot: ReaderTipSlot, paint: Paint, density: Float): Float =
+    if (slot.visual == ReaderTipVisual.TEXT) {
+        paint.measureText(slot.text)
+    } else {
+        tipVisualWidthPx(slot, paint, density)
+    }
+
+private fun ReaderTipSlot?.isDrawn(): ReaderTipSlot? = this?.takeIf {
+    it.visual != ReaderTipVisual.TEXT || it.text.isNotEmpty()
 }
 
 /**
- * 三槽绘制（左 START / 中 CENTER / 右 END）：中槽居中、右槽右对齐，两者
- * 只在整行宽度处省略（长文案会压到邻槽上，宿主同款不额外让位）；左槽
- * 在 [tipRowBarrierX] 处省略。空串槽不绘制。行缘/基线口径同
- * [drawTipRowLeftRight]。
+ * 三槽绘制（左 START / 中 CENTER / 右 END），逐式镜像宿主
+ * `ReaderCanvasSurface.drawTipRow`：中槽以整张画布中心居中、右槽右对齐，
+ * 两者只在整行宽度处省略（长文案会压到邻槽上，宿主同款不额外让位）；
+ * 左槽在 [tipRowBarrierX] 处省略。图形槽按宿主 `drawVisualTip` 的几何/
+ * 透明度/字体绘制；空槽不绘制。文本省略沿用宿主字符级截断（末尾 `…`）。
+ *
+ * @param canvasWidthPx 整张画布宽度（中槽居中基准，宿主同源）
+ * @param rowLeftPx 行左缘（条带内左边距，含内容边距左）
+ * @param rowRightPx 行右缘（条带宽 − 右边距，含内容边距右）
  */
 internal fun drawTipRow(
     canvas: Canvas,
     paint: TextPaint,
+    canvasWidthPx: Float,
     rowLeftPx: Float,
     rowRightPx: Float,
     baselineY: Float,
-    leftText: String,
-    middleText: String,
-    rightText: String,
+    leftSlot: ReaderTipSlot?,
+    middleSlot: ReaderTipSlot?,
+    rightSlot: ReaderTipSlot?,
+    density: Float,
+    batteryOutline: Drawable.ConstantState?,
 ) {
-    val rowWidth = (rowRightPx - rowLeftPx).coerceAtLeast(0f)
-    // barrier 用未省略全宽（镜像宿主 tipWidth 语义）
+    val left = leftSlot.isDrawn()
+    val middle = middleSlot.isDrawn()
+    val right = rightSlot.isDrawn()
     val barrier = tipRowBarrierX(
-        rowLeftPx = rowLeftPx,
+        canvasWidthPx = canvasWidthPx,
         rowRightPx = rowRightPx,
-        middleWidthPx = middleText.takeIf { it.isNotEmpty() }?.let { paint.measureText(it) },
-        rightWidthPx = rightText.takeIf { it.isNotEmpty() }?.let { paint.measureText(it) },
+        middleWidthPx = middle?.let { tipSlotWidthPx(it, paint, density) },
+        rightWidthPx = right?.let { tipSlotWidthPx(it, paint, density) },
     )
-    if (middleText.isNotEmpty()) {
-        val text = TextUtils.ellipsize(middleText, paint, rowWidth, TextUtils.TruncateAt.END)
-        if (text.isNotEmpty()) {
-            paint.textAlign = Paint.Align.CENTER
-            canvas.drawText(text, 0, text.length, rowLeftPx + rowWidth / 2f, baselineY, paint)
-            paint.textAlign = Paint.Align.LEFT
-        }
+    left?.let {
+        drawAlignedSlot(
+            slot = it,
+            canvas = canvas,
+            paint = paint,
+            leftPx = rowLeftPx,
+            baselineY = baselineY,
+            alignment = ReaderTipAlignment.START,
+            availablePx = (barrier - rowLeftPx).coerceAtLeast(0f),
+            density = density,
+            batteryOutline = batteryOutline,
+        )
     }
-    if (rightText.isNotEmpty()) {
-        val text = TextUtils.ellipsize(rightText, paint, rowWidth, TextUtils.TruncateAt.END)
-        if (text.isNotEmpty()) {
-            paint.textAlign = Paint.Align.RIGHT
-            canvas.drawText(text, 0, text.length, rowRightPx, baselineY, paint)
-            paint.textAlign = Paint.Align.LEFT
+    middle?.let {
+        val x = if (it.visual == ReaderTipVisual.TEXT) {
+            canvasWidthPx / 2f
+        } else {
+            (canvasWidthPx - tipVisualWidthPx(it, paint, density)) / 2f
         }
+        drawAlignedSlot(
+            slot = it,
+            canvas = canvas,
+            paint = paint,
+            leftPx = x,
+            baselineY = baselineY,
+            alignment = ReaderTipAlignment.CENTER,
+            availablePx = (rowRightPx - rowLeftPx).coerceAtLeast(0f),
+            density = density,
+            batteryOutline = batteryOutline,
+        )
     }
-    if (leftText.isNotEmpty()) {
-        val available = (barrier - rowLeftPx).coerceAtLeast(0f)
-        if (available > 0f) {
-            val text = TextUtils.ellipsize(leftText, paint, available, TextUtils.TruncateAt.END)
-            if (text.isNotEmpty()) {
-                canvas.drawText(text, 0, text.length, rowLeftPx, baselineY, paint)
+    right?.let {
+        val x = if (it.visual == ReaderTipVisual.TEXT) {
+            rowRightPx
+        } else {
+            rowRightPx - tipVisualWidthPx(it, paint, density)
+        }
+        drawAlignedSlot(
+            slot = it,
+            canvas = canvas,
+            paint = paint,
+            leftPx = x,
+            baselineY = baselineY,
+            alignment = ReaderTipAlignment.END,
+            availablePx = (rowRightPx - rowLeftPx).coerceAtLeast(0f),
+            density = density,
+            batteryOutline = batteryOutline,
+        )
+    }
+}
+
+private enum class ReaderTipAlignment { START, CENTER, END }
+
+private fun drawAlignedSlot(
+    slot: ReaderTipSlot,
+    canvas: Canvas,
+    paint: TextPaint,
+    leftPx: Float,
+    baselineY: Float,
+    alignment: ReaderTipAlignment,
+    availablePx: Float,
+    density: Float,
+    batteryOutline: Drawable.ConstantState?,
+) {
+    if (slot.visual != ReaderTipVisual.TEXT) {
+        drawSlot(slot, canvas, paint, leftPx, baselineY, density, batteryOutline)
+        return
+    }
+    val text = ellipsizeTipText(slot.text, paint, availablePx)
+    if (text.isEmpty()) return
+    paint.textAlign = when (alignment) {
+        ReaderTipAlignment.START -> Paint.Align.LEFT
+        ReaderTipAlignment.CENTER -> Paint.Align.CENTER
+        ReaderTipAlignment.END -> Paint.Align.RIGHT
+    }
+    canvas.drawText(text, leftPx, baselineY, paint)
+    paint.textAlign = Paint.Align.LEFT
+}
+
+private fun drawSlot(
+    slot: ReaderTipSlot,
+    canvas: Canvas,
+    paint: TextPaint,
+    leftPx: Float,
+    baselineY: Float,
+    density: Float,
+    batteryOutline: Drawable.ConstantState?,
+) {
+    paint.textAlign = Paint.Align.LEFT
+    val unit = density
+    val gap = 4f * unit
+    val batteryWidth = 28f * unit
+    val number = slot.batteryPercent.coerceIn(0, 100).toString()
+    val textWidth = paint.measureText(slot.text)
+    when (slot.visual) {
+        ReaderTipVisual.BATTERY_OUTER -> {
+            drawBatteryGlyph(
+                canvas,
+                leftPx,
+                baselineY,
+                slot.batteryPercent,
+                paint,
+                batteryOutline,
+                density,
+                drawNumberInside = false,
+                fillInner = true,
+            )
+            canvas.drawText(number, leftPx + batteryWidth + 2f * unit, baselineY, paint)
+        }
+
+        ReaderTipVisual.BATTERY_INNER -> {
+            val batteryLeft = if (slot.text.isEmpty()) leftPx else {
+                canvas.drawText(slot.text, leftPx, baselineY, paint)
+                leftPx + textWidth + gap
             }
+            drawBatteryGlyph(
+                canvas,
+                batteryLeft,
+                baselineY,
+                slot.batteryPercent,
+                paint,
+                batteryOutline,
+                density,
+                drawNumberInside = true,
+                fillInner = false,
+            )
         }
+
+        ReaderTipVisual.BATTERY_ICON -> drawBatteryGlyph(
+            canvas,
+            leftPx,
+            baselineY,
+            slot.batteryPercent,
+            paint,
+            batteryOutline,
+            density,
+            drawNumberInside = false,
+            fillInner = true,
+        )
+
+        ReaderTipVisual.ARROW -> {
+            val centerY = baselineY + (paint.fontMetrics.ascent + paint.fontMetrics.descent) / 2f
+            val arrow = Path().apply {
+                moveTo(leftPx + 8f * unit, centerY - 5f * unit)
+                lineTo(leftPx + 3f * unit, centerY)
+                lineTo(leftPx + 8f * unit, centerY + 5f * unit)
+            }
+            canvas.drawPath(arrow, Paint(paint).apply {
+                style = Paint.Style.STROKE
+                strokeWidth = 1.5f * unit
+                strokeCap = Paint.Cap.SQUARE
+                strokeJoin = Paint.Join.MITER
+                alpha = 194
+            })
+            canvas.drawText(slot.text, leftPx + 20f * unit, baselineY, paint)
+        }
+
+        ReaderTipVisual.TEXT -> Unit
     }
+}
+
+private fun drawBatteryGlyph(
+    canvas: Canvas,
+    left: Float,
+    baseline: Float,
+    batteryPercent: Int,
+    paint: Paint,
+    batteryOutline: Drawable.ConstantState?,
+    density: Float,
+    drawNumberInside: Boolean,
+    fillInner: Boolean,
+) {
+    val unit = density
+    val iconTop = baseline + (paint.fontMetrics.ascent + paint.fontMetrics.descent) / 2f - 6f * unit
+    batteryOutline?.newDrawable()?.mutate()?.apply {
+        setTint(paint.color)
+        alpha = 194
+        setBounds(
+            left.toInt(),
+            (iconTop - 8f * unit).toInt(),
+            (left + 28f * unit).toInt(),
+            (iconTop + 20f * unit).toInt(),
+        )
+        draw(canvas)
+    }
+    val innerWidth = 17f * unit * batteryPercent.coerceIn(0, 100) / 100f
+    if (fillInner && innerWidth > 0f) {
+        val fill = Paint(paint).apply { style = Paint.Style.FILL }
+        canvas.drawRoundRect(
+            left + 4.2f * unit,
+            iconTop + 2f * unit,
+            left + 4.2f * unit + innerWidth,
+            iconTop + 10f * unit,
+            unit,
+            unit,
+            fill,
+        )
+    }
+    if (drawNumberInside) {
+        val numberPaint = Paint(paint).apply {
+            textSize = 8f * unit
+            textAlign = Paint.Align.CENTER
+            isFakeBoldText = true
+        }
+        val centerY =
+            iconTop + 6f * unit - (numberPaint.fontMetrics.ascent + numberPaint.fontMetrics.descent) / 2f
+        canvas.drawText(
+            batteryPercent.coerceIn(0, 100).toString(),
+            left + 12.8f * unit,
+            centerY,
+            numberPaint,
+        )
+    }
+}
+
+/**
+ * 宿主同款省略：装不下就在末尾加省略号截断，装不下省略号本身则返回空串。
+ */
+private fun ellipsizeTipText(text: String, paint: Paint, maxWidthPx: Float): String {
+    if (text.isEmpty()) return text
+    if (maxWidthPx <= 0f) return ""
+    if (paint.measureText(text) <= maxWidthPx) return text
+    val ellipsis = "…"
+    val ellipsisWidth = paint.measureText(ellipsis)
+    var end = text.length
+    while (end > 0 && paint.measureText(text, 0, end) + ellipsisWidth > maxWidthPx) end--
+    return if (end <= 0) "" else text.substring(0, end) + ellipsis
 }
 
 /**

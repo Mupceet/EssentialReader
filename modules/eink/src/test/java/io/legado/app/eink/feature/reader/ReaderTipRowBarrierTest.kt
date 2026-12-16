@@ -10,35 +10,41 @@ import org.junit.Test
  */
 class ReaderTipRowBarrierTest {
 
-    private val left = 100f
     private val right = 1000f
+    private val canvasWidth = 1100f
 
     @Test
     fun `无邻槽时 barrier 为行右缘`() {
-        assertEquals(right, tipRowBarrierX(left, right, null, null), 0f)
+        assertEquals(right, tipRowBarrierX(canvasWidth, right, null, null), 0f)
     }
 
     @Test
     fun `仅右槽时 barrier 为右槽起始边`() {
-        assertEquals(700f, tipRowBarrierX(left, right, null, 300f), 0f)
+        assertEquals(700f, tipRowBarrierX(canvasWidth, right, null, 300f), 0f)
     }
 
     @Test
     fun `仅中槽时 barrier 为中槽起始边`() {
         // 中槽宽 200：中心 550，起始边 450
-        assertEquals(450f, tipRowBarrierX(left, right, 200f, null), 0f)
+        assertEquals(450f, tipRowBarrierX(canvasWidth, right, 200f, null), 0f)
     }
 
     @Test
     fun `中右都在时取更小者`() {
         // 右槽起始边 700；中槽宽 600：中心 550、起始边 250 → min = 250
-        assertEquals(250f, tipRowBarrierX(left, right, 600f, 300f), 0f)
+        assertEquals(250f, tipRowBarrierX(canvasWidth, right, 600f, 300f), 0f)
     }
 
     @Test
     fun `零宽中槽仍参与 barrier`() {
         // 与宿主一致：槽存在即参与（全宽测量）——中槽零宽起始边 550，
         // 右槽 300 宽起始边 700，min = 550；空文本槽由调用方不传入
-        assertEquals(550f, tipRowBarrierX(left, right, 0f, 300f), 0f)
+        assertEquals(550f, tipRowBarrierX(canvasWidth, right, 0f, 300f), 0f)
+    }
+
+    @Test
+    fun `中槽以整张画布中心计而不是行中心`() {
+        // 画布宽 1400 → 中心 700；中槽宽 200 起始边 600。宿主口径（非行中点 550）
+        assertEquals(600f, tipRowBarrierX(1400f, right, 200f, null), 0f)
     }
 }

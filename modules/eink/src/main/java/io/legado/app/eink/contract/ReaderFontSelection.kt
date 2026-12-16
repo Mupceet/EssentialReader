@@ -21,8 +21,16 @@ sealed interface ReaderFontSelection {
 /** 可选字体文件（宿主字体文件夹枚举项；path 为文件 uri/路径字符串）。 */
 data class ReaderFontOption(val name: String, val path: String)
 
-/** 页眉/页脚有效字体（模块本地渲染用）；null = 系统/模块默认。 */
+/**
+ * 页眉/页脚有效字体与字号（模块本地渲染用）。
+ *
+ * 字体 null = 系统/模块默认。字号为宿主按完整模式同款换算解析出的像素值
+ * （与正文/宿主导航分页同口径，含字体缩放），模块直接使用、不再从 sp
+ * 重算；null = 旧宿主未传递，模块回落既有 sp × density 逻辑。
+ */
 class ReaderTipTypefaces(
     val header: Typeface? = null,
     val footer: Typeface? = null,
+    val headerSizePx: Float? = null,
+    val footerSizePx: Float? = null,
 )

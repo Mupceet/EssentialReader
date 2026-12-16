@@ -48,6 +48,9 @@ internal data class ReaderScreensaverRequest(
     val systemBarBottomInsetPx: Float,
     val contentPaddingLeftPx: Float,
     val contentPaddingRightPx: Float,
+    /** 宿主解析的页眉/页脚有效字号像素；null = 旧宿主，按 sp × density 回落。 */
+    val headerSizePx: Float? = null,
+    val footerSizePx: Float? = null,
 )
 
 internal fun ReaderUiState.toScreensaverRequest(
@@ -64,6 +67,8 @@ internal fun ReaderUiState.toScreensaverRequest(
     systemBarBottomInsetPx: Float,
     contentPaddingLeftPx: Float,
     contentPaddingRightPx: Float,
+    headerSizePx: Float? = null,
+    footerSizePx: Float? = null,
 ): ReaderScreensaverRequest? {
     val currentPage = page ?: return null
     if (viewportWidthPx <= 0 || viewportHeightPx <= 0) return null
@@ -92,6 +97,8 @@ internal fun ReaderUiState.toScreensaverRequest(
         systemBarBottomInsetPx = systemBarBottomInsetPx.coerceAtLeast(0f),
         contentPaddingLeftPx = contentPaddingLeftPx.coerceAtLeast(0f),
         contentPaddingRightPx = contentPaddingRightPx.coerceAtLeast(0f),
+        headerSizePx = headerSizePx,
+        footerSizePx = footerSizePx,
     )
 }
 
@@ -222,6 +229,8 @@ internal object ReaderScreensaverFingerprint {
         digest.float(request.systemBarBottomInsetPx)
         digest.float(request.contentPaddingLeftPx)
         digest.float(request.contentPaddingRightPx)
+        digest.text(request.headerSizePx?.toString() ?: "")
+        digest.text(request.footerSizePx?.toString() ?: "")
 
         digest.int(if (settings.screensaverEnabled) 1 else 0)
         digest.int(settings.bookScreenSaverStyle)

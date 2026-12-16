@@ -70,6 +70,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.appcompat.content.res.AppCompatResources
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -78,6 +79,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import io.legado.app.eink.app.hubPagingKeyEvent
 import io.legado.app.eink.app.hubWheelPagingEvent
 import io.legado.app.eink.contract.EInkEngineRegistry
+import io.legado.app.eink.R
 import io.legado.app.eink.contract.EInkHostActivity
 import io.legado.app.eink.contract.MarkingNoteUpdate
 import io.legado.app.eink.contract.PageBookmarkToggle
@@ -256,6 +258,8 @@ fun ReaderRoute(
         systemBarBottomInsetPx = contentPadding.bottom.toFloat(),
         contentPaddingLeftPx = contentPadding.left.toFloat(),
         contentPaddingRightPx = contentPadding.right.toFloat(),
+        headerSizePx = tipTypefaces.headerSizePx,
+        footerSizePx = tipTypefaces.footerSizePx,
     )
     val latestScreensaverRequest by rememberUpdatedState(screensaverRequest)
 
@@ -2109,9 +2113,14 @@ private fun ReaderHeader(
     rowRightPx: Float,
 ) {
     val density = LocalDensity.current.density
+    val context = LocalContext.current
     val dividerColor = EInkTheme.colorScheme.outline.toArgb()
     val tipColor = EInkTheme.colorScheme.onSurfaceVariant.toArgb()
-    val tipTypeface = EInkEngineRegistry.readerEngine.headerFooterTypefaces().header
+    val tipTypefaces = EInkEngineRegistry.readerEngine.headerFooterTypefaces()
+    val tipTypeface = tipTypefaces.header
+    val batteryOutline = remember(context) {
+        AppCompatResources.getDrawable(context, R.drawable.eink_ic_battery)?.constantState
+    }
     val style = state.style
     val dividerExtent =
         if (style.headerDivider == true) ReaderTipRowGeometry.DIVIDER_THICKNESS_DP * density else 0f
@@ -2124,6 +2133,7 @@ private fun ReaderHeader(
         val paint = tipRowPaint(
             typeface = tipTypeface,
             configuredSizeSp = style.headerSize,
+            configuredSizePx = tipTypefaces.headerSizePx,
             availablePx = availablePx,
             density = density,
             colorArgb = tipColor,
@@ -2133,12 +2143,15 @@ private fun ReaderHeader(
         drawTipRow(
             canvas = native,
             paint = paint,
+            canvasWidthPx = size.width,
             rowLeftPx = rowLeftPx,
             rowRightPx = rowRightPx,
             baselineY = baseline,
-            leftText = state.headerLeftText,
-            middleText = state.headerMiddleText,
-            rightText = state.headerRightText,
+            leftSlot = state.headerLeftSlot,
+            middleSlot = state.headerMiddleSlot,
+            rightSlot = state.headerRightSlot,
+            density = density,
+            batteryOutline = batteryOutline,
         )
         if (style.headerDivider == true) {
             val dividerY = ReaderTipRowGeometry.extent(
@@ -2176,10 +2189,15 @@ private fun ReaderFooter(
     rowRightPx: Float,
 ) {
     val density = LocalDensity.current.density
+    val context = LocalContext.current
     val dividerColor = EInkTheme.colorScheme.outline.toArgb()
     val tipColor = EInkTheme.colorScheme.onSurfaceVariant.toArgb()
     val barColor = EInkTheme.colorScheme.primary
-    val tipTypeface = EInkEngineRegistry.readerEngine.headerFooterTypefaces().footer
+    val tipTypefaces = EInkEngineRegistry.readerEngine.headerFooterTypefaces()
+    val tipTypeface = tipTypefaces.footer
+    val batteryOutline = remember(context) {
+        AppCompatResources.getDrawable(context, R.drawable.eink_ic_battery)?.constantState
+    }
     val style = state.style
     val dividerExtent =
         if (style.footerDivider == true) ReaderTipRowGeometry.DIVIDER_THICKNESS_DP * density else 0f
@@ -2195,6 +2213,7 @@ private fun ReaderFooter(
         val paint = tipRowPaint(
             typeface = tipTypeface,
             configuredSizeSp = style.footerSize,
+            configuredSizePx = tipTypefaces.footerSizePx,
             availablePx = availablePx,
             density = density,
             colorArgb = tipColor,
@@ -2230,12 +2249,15 @@ private fun ReaderFooter(
         drawTipRow(
             canvas = native,
             paint = paint,
+            canvasWidthPx = size.width,
             rowLeftPx = rowLeftPx,
             rowRightPx = rowRightPx,
             baselineY = baseline,
-            leftText = state.footerLeftText,
-            middleText = state.footerMiddleText,
-            rightText = state.footerRightText,
+            leftSlot = state.footerLeftSlot,
+            middleSlot = state.footerMiddleSlot,
+            rightSlot = state.footerRightSlot,
+            density = density,
+            batteryOutline = batteryOutline,
         )
     }
 }

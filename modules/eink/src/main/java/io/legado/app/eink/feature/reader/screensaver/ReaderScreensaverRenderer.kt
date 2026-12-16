@@ -5,11 +5,12 @@ import android.graphics.Canvas
 import android.graphics.Matrix
 import android.graphics.Paint
 import android.graphics.RectF
+import io.legado.app.eink.contract.ReaderTipSlot
 import io.legado.app.eink.feature.reader.ReaderPageRenderStyle
 import io.legado.app.eink.feature.reader.ReaderPageSnapshotPainter
 import io.legado.app.eink.feature.reader.ReaderTipRowGeometry
 import io.legado.app.eink.feature.reader.drawTipDivider
-import io.legado.app.eink.feature.reader.drawTipRowLeftRight
+import io.legado.app.eink.feature.reader.drawTipRow
 import io.legado.app.eink.feature.reader.tipRowPaint
 
 /**
@@ -212,19 +213,25 @@ internal class ReaderScreensaverRenderer {
         val paint = tipRowPaint(
             typeface = request.headerTypeface,
             configuredSizeSp = request.style.headerSize,
+            configuredSizePx = request.headerSizePx,
             availablePx = availableHeight,
             density = density,
             colorArgb = request.colors.tipArgb,
         )
         val baseline = centeredBaseline(0f, availableHeight, paint)
-        val available = (right - left).coerceAtLeast(0f)
-        val title = android.text.TextUtils.ellipsize(
-            request.bookName,
-            paint,
-            available,
-            android.text.TextUtils.TruncateAt.END,
+        drawTipRow(
+            canvas = canvas,
+            paint = paint,
+            canvasWidthPx = sourceWidth.toFloat(),
+            rowLeftPx = left,
+            rowRightPx = right,
+            baselineY = baseline,
+            leftSlot = ReaderTipSlot(request.bookName),
+            middleSlot = null,
+            rightSlot = null,
+            density = density,
+            batteryOutline = null,
         )
-        canvas.drawText(title, 0, title.length, left, baseline, paint)
     }
 
     /** 页眉带书名：与 live 页眉同一份几何/字号/字体/边距/分割线。 */
@@ -244,6 +251,7 @@ internal class ReaderScreensaverRenderer {
         val paint = tipRowPaint(
             typeface = request.headerTypeface,
             configuredSizeSp = style.headerSize,
+            configuredSizePx = request.headerSizePx,
             availablePx = (extentPx - paddingTopPx - paddingBottomPx - dividerExtent)
                 .coerceAtLeast(1f),
             density = density,
@@ -253,15 +261,19 @@ internal class ReaderScreensaverRenderer {
         val rowLeft = request.contentPaddingLeftPx + style.headerPaddingLeft * density
         val rowRight = sourceWidth - request.contentPaddingRightPx -
             style.headerPaddingRight * density
-        drawTipRowLeftRight(
+        drawTipRow(
             canvas = canvas,
             paint = paint,
+            canvasWidthPx = sourceWidth.toFloat(),
             rowLeftPx = rowLeft,
             rowRightPx = rowRight,
             baselineY = bandTop +
                 ReaderTipRowGeometry.headerBaseline(paddingTopPx, metrics.ascent),
-            leftText = request.bookName,
-            rightText = "",
+            leftSlot = ReaderTipSlot(request.bookName),
+            middleSlot = null,
+            rightSlot = null,
+            density = density,
+            batteryOutline = null,
         )
         if (style.headerDivider == true) {
             drawTipDivider(
@@ -309,6 +321,7 @@ internal class ReaderScreensaverRenderer {
         val paint = tipRowPaint(
             typeface = request.footerTypeface,
             configuredSizeSp = style.footerSize,
+            configuredSizePx = request.footerSizePx,
             availablePx = (extentPx - paddingTopPx - paddingBottomPx -
                 dividerExtent).coerceAtLeast(1f),
             density = density,
@@ -328,9 +341,10 @@ internal class ReaderScreensaverRenderer {
                 colorArgb = request.colors.tipArgb,
             )
         }
-        drawTipRowLeftRight(
+        drawTipRow(
             canvas = canvas,
             paint = paint,
+            canvasWidthPx = sourceWidth.toFloat(),
             rowLeftPx = rowLeft,
             rowRightPx = rowRight,
             baselineY = footerTop + ReaderTipRowGeometry.footerBaseline(
@@ -338,8 +352,11 @@ internal class ReaderScreensaverRenderer {
                 paddingBottomPx = paddingBottomPx,
                 fontBottomPx = metrics.descent,
             ),
-            leftText = request.chapterTitle,
-            rightText = request.pageAndTotal,
+            leftSlot = ReaderTipSlot(request.chapterTitle),
+            middleSlot = null,
+            rightSlot = ReaderTipSlot(request.pageAndTotal),
+            density = density,
+            batteryOutline = null,
         )
     }
 

@@ -11,7 +11,9 @@ import io.legado.app.eink.contract.ReaderHeaderFooterVisibility
 import io.legado.app.eink.contract.ReaderPageSnapshot
 import io.legado.app.eink.contract.ReaderPrepareResult
 import io.legado.app.eink.contract.ReaderTextStyle
-import io.legado.app.eink.contract.ReaderTipSlotTexts
+import io.legado.app.eink.contract.ReaderTipSlot
+import io.legado.app.eink.contract.ReaderTipSlots
+import io.legado.app.eink.contract.ReaderTipVisual
 import io.legado.app.eink.contract.SessionShelfOpResult
 import io.legado.app.eink.contract.StartCacheResult
 import kotlinx.coroutines.Dispatchers
@@ -26,9 +28,9 @@ import org.junit.Before
 import org.junit.Test
 
 /**
- * 槽位文本流灌回归：引擎 headerFooterTipTexts 非 null 时 uiState.tipSlots
+ * 槽位流灌回归：引擎 headerFooterTipSlots 非 null 时 uiState.tipSlots
  * 如实承载（完整模式槽位配置遵从）；旧宿主默认 null 时回落字段照旧
- * （headerTime 仍由时钟对表路径写入，渲染层回落硬装配）。
+ * （headerTime 仍由时钟对表路径写入，渲染层回落默认装配）。
  *
  * 端口注入经反射替换注册表 _readerEngine/_globalSettings（同
  * ReaderHeaderClockResumeTest）；Main 换 StandardTestDispatcher，
@@ -52,26 +54,31 @@ class ReaderTipSlotsFlowTest {
     }
 
     @Test
-    fun `引擎槽位文本写入 uiState`() {
-        engine.tipSlotTexts = ReaderTipSlotTexts(
-            headerLeft = "书名", headerMiddle = "", headerRight = "10:05",
-            footerLeft = "章节", footerMiddle = "60%", footerRight = "4/15",
+    fun `引擎槽位写入 uiState`() {
+        engine.tipSlots = ReaderTipSlots(
+            headerLeft = ReaderTipSlot("书名"),
+            headerMiddle = null,
+            headerRight = ReaderTipSlot("", ReaderTipVisual.BATTERY_OUTER, 85),
+            footerLeft = ReaderTipSlot("章节"),
+            footerMiddle = ReaderTipSlot("60%"),
+            footerRight = ReaderTipSlot("4/15"),
         )
         val vm = ReaderViewModel(Application())
         vm.onActivityResumed()
         testDispatcher.scheduler.runCurrent()
         val slots = vm.uiState.value.tipSlots
-        assertEquals("书名", slots?.headerLeft)
-        assertEquals("", slots?.headerMiddle)
-        assertEquals("10:05", slots?.headerRight)
-        assertEquals("章节", slots?.footerLeft)
-        assertEquals("60%", slots?.footerMiddle)
-        assertEquals("4/15", slots?.footerRight)
+        assertEquals("书名", slots?.headerLeft?.text)
+        assertNull(slots?.headerMiddle)
+        assertEquals(ReaderTipVisual.BATTERY_OUTER, slots?.headerRight?.visual)
+        assertEquals(85, slots?.headerRight?.batteryPercent)
+        assertEquals("章节", slots?.footerLeft?.text)
+        assertEquals("60%", slots?.footerMiddle?.text)
+        assertEquals("4/15", slots?.footerRight?.text)
     }
 
     @Test
     fun `旧宿主 null 回落且时间字段照旧`() {
-        engine.tipSlotTexts = null
+        engine.tipSlots = null
         val vm = ReaderViewModel(Application())
         vm.onActivityResumed()
         testDispatcher.scheduler.runCurrent()
@@ -83,9 +90,11 @@ class ReaderTipSlotsFlowTest {
     fun `uiState 槽位选择器回落映射`() {
         // 直接构造 UiState 锁定选择器：tipSlots 优先、null 回落硬装配
         val withSlots = ReaderUiState(
-            tipSlots = ReaderTipSlotTexts(
-                headerLeft = "L", headerMiddle = "M", headerRight = "R",
-                footerLeft = "FL", footerMiddle = "FM", footerRight = "FR",
+            tipSlots = ReaderTipSlots(
+                headerLeft = ReaderTipSlot("L"), headerMiddle = ReaderTipSlot("M"),
+                headerRight = ReaderTipSlot("R"),
+                footerLeft = ReaderTipSlot("FL"), footerMiddle = ReaderTipSlot("FM"),
+                footerRight = ReaderTipSlot("FR"),
             ),
         )
         assertEquals("L", withSlots.headerLeftText)
@@ -105,6 +114,8 @@ class ReaderTipSlotsFlowTest {
         assertEquals("10:00", legacy.headerLeftText)
         assertEquals("", legacy.headerMiddleText)
         assertEquals("85%", legacy.headerRightText)
+        assertEquals(ReaderTipVisual.BATTERY_OUTER, legacy.headerRightSlot?.visual)
+        assertEquals(85, legacy.headerRightSlot?.batteryPercent)
         assertEquals("章节", legacy.footerLeftText)
         assertEquals("", legacy.footerMiddleText)
         assertEquals("12.3%", legacy.footerRightText)
@@ -136,9 +147,9 @@ class ReaderTipSlotsFlowTest {
         override var recentFontPathsEncoding = ""
     }
 
-    /** 槽位文本可控的最小引擎桩（成员清单同 ReaderHeaderClockResumeTest.HeaderClockEngine）。 */
+    /** 槽位可控的最小引擎桩（成员清单同 ReaderHeaderClockResumeTest.HeaderClockEngine）。 */
     private class TipSlotsEngine : ReaderEngine {
-        var tipSlotTexts: ReaderTipSlotTexts? = null
+        var tipSlots: ReaderTipSlots? = null
 
         override fun applyStyle(style: ReaderTextStyle) = Unit
         override fun currentStyle(): ReaderTextStyle = ReaderTextStyle()
@@ -190,6 +201,6 @@ class ReaderTipSlotsFlowTest {
         override fun headerFooterVisibility(): ReaderHeaderFooterVisibility =
             ReaderHeaderFooterVisibility(headerVisible = true, footerVisible = true)
         override fun formatTimeNow(): String = "10:00"
-        override fun headerFooterTipTexts(): ReaderTipSlotTexts? = tipSlotTexts
+        override fun headerFooterTipSlots(): ReaderTipSlots? = tipSlots
     }
 }
