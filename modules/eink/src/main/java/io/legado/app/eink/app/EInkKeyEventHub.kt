@@ -42,8 +42,8 @@ class EInkKeyEventHub {
 /**
  * 按键事件 → 翻页判定（阅读页与分页列表共用）：读取音量开关与自定义
  * 键集（宿主快照桥接，实时生效）与页内模态在场状态后委托 designsystem
- * 纯函数语义（pagingKeyEvent，见其 KDoc）。自定义键优先于音量键且
- * 不受音量开关控制。
+ * 纯函数语义（pagingKeyEvent，见其 KDoc）。自定义键优先于标准翻页键
+ * 与音量键且不受音量开关控制；标准翻页键同样不受音量开关控制。
  */
 internal fun hubPagingKeyEvent(
     event: KeyEvent,

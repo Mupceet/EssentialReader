@@ -4,6 +4,13 @@ import android.view.KeyEvent.ACTION_DOWN
 import android.view.KeyEvent.ACTION_MULTIPLE
 import android.view.KeyEvent.ACTION_UP
 import android.view.KeyEvent.KEYCODE_A
+import android.view.KeyEvent.KEYCODE_DPAD_DOWN
+import android.view.KeyEvent.KEYCODE_DPAD_LEFT
+import android.view.KeyEvent.KEYCODE_DPAD_RIGHT
+import android.view.KeyEvent.KEYCODE_DPAD_UP
+import android.view.KeyEvent.KEYCODE_PAGE_DOWN
+import android.view.KeyEvent.KEYCODE_PAGE_UP
+import android.view.KeyEvent.KEYCODE_SPACE
 import android.view.KeyEvent.KEYCODE_VOLUME_DOWN
 import android.view.KeyEvent.KEYCODE_VOLUME_UP
 import org.junit.Assert.assertEquals
@@ -125,5 +132,78 @@ class PageTurnKeyEventTest {
     fun `音量开关关闭时音量键放行但自定义键仍生效`() {
         assertEquals(Triple(false, 0, 0), event(keyCode = KEYCODE_VOLUME_UP, volumePagingEnabled = false))
         assertEquals(Triple(true, 1, 0), event(keyCode = 92, volumePagingEnabled = false, prevKeyCodes = setOf(92)))
+    }
+
+    // —— 标准翻页键（对齐完整模式 ReadBookController 的上一页/下一页键码）——
+
+    @Test
+    fun `上翻页键首按翻上一页并消费`() {
+        assertEquals(Triple(true, 1, 0), event(keyCode = KEYCODE_PAGE_UP))
+        assertEquals(Triple(true, 1, 0), event(keyCode = KEYCODE_DPAD_UP))
+        assertEquals(Triple(true, 1, 0), event(keyCode = KEYCODE_DPAD_LEFT))
+    }
+
+    @Test
+    fun `下翻页键首按翻下一页并消费`() {
+        assertEquals(Triple(true, 0, 1), event(keyCode = KEYCODE_PAGE_DOWN))
+        assertEquals(Triple(true, 0, 1), event(keyCode = KEYCODE_DPAD_DOWN))
+        assertEquals(Triple(true, 0, 1), event(keyCode = KEYCODE_DPAD_RIGHT))
+        assertEquals(Triple(true, 0, 1), event(keyCode = KEYCODE_SPACE))
+    }
+
+    @Test
+    fun `标准翻页键不受音量开关控制`() {
+        listOf(KEYCODE_PAGE_UP, KEYCODE_DPAD_UP, KEYCODE_DPAD_LEFT).forEach {
+            assertEquals(Triple(true, 1, 0), event(keyCode = it, volumePagingEnabled = false))
+        }
+        listOf(KEYCODE_PAGE_DOWN, KEYCODE_DPAD_DOWN, KEYCODE_DPAD_RIGHT, KEYCODE_SPACE).forEach {
+            assertEquals(Triple(true, 0, 1), event(keyCode = it, volumePagingEnabled = false))
+        }
+    }
+
+    @Test
+    fun `标准翻页键长按重复不翻但仍消费`() {
+        listOf(
+            KEYCODE_PAGE_UP,
+            KEYCODE_PAGE_DOWN,
+            KEYCODE_DPAD_UP,
+            KEYCODE_DPAD_DOWN,
+            KEYCODE_SPACE,
+        ).forEach {
+            assertEquals(Triple(true, 0, 0), event(keyCode = it, repeatCount = 2))
+        }
+    }
+
+    @Test
+    fun `标准翻页键抬起吞掉`() {
+        listOf(
+            KEYCODE_PAGE_UP,
+            KEYCODE_PAGE_DOWN,
+            KEYCODE_DPAD_LEFT,
+            KEYCODE_DPAD_RIGHT,
+            KEYCODE_SPACE,
+        ).forEach {
+            assertEquals(Triple(true, 0, 0), event(action = ACTION_UP, keyCode = it))
+        }
+    }
+
+    @Test
+    fun `自定义键优先于标准翻页键`() {
+        // 对齐完整模式 ReadBookController 判定优先级：自定义键先于标准翻页键
+        assertEquals(
+            Triple(true, 0, 1),
+            event(keyCode = KEYCODE_PAGE_UP, nextKeyCodes = setOf(KEYCODE_PAGE_UP)),
+        )
+        assertEquals(
+            Triple(true, 0, 1),
+            event(keyCode = KEYCODE_DPAD_UP, nextKeyCodes = setOf(KEYCODE_DPAD_UP)),
+        )
+    }
+
+    @Test
+    fun `模态在场标准翻页键放行`() {
+        listOf(KEYCODE_PAGE_DOWN, KEYCODE_DPAD_DOWN, KEYCODE_SPACE).forEach {
+            assertEquals(Triple(false, 0, 0), event(keyCode = it, modalPresent = true))
+        }
     }
 }

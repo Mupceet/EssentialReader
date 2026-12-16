@@ -10,13 +10,13 @@ import io.legado.app.eink.designsystem.pager.EInkPageSwipe
 
 /**
  * 分页区域统一输入（app 层组装）：滑动翻页手势（designsystem
- * [EInkPageSwipe] 直通）+ 翻页按键（音量键/自定义键，[EInkKeyEventHub] 栈顶
+ * [EInkPageSwipe] 直通）+ 翻页按键（标准翻页键/音量键/自定义键，[EInkKeyEventHub] 栈顶
  * 注册，事件时实时读设置）+ 滚轮翻页（[EInkWheelHub] 栈顶注册，实时读
  * GlobalSettings.mouseWheelPage，200ms 冷却去抖）。
  *
  * 按键语义与阅读页共用 [hubPagingKeyEvent]（designsystem 纯函数
- * 语义）：音量开关关闭或页内模态弹框在场时音量键放行系统（自定义键
- * 不受音量开关控制）；首按翻页、长按重复不翻；翻页到头由各分页器
+ * 语义）：音量开关关闭或页内模态弹框在场时音量键放行系统（标准翻页键
+ * 与自定义键不受音量开关控制）；首按翻页、长按重复不翻；翻页到头由各分页器
  * canPage 守卫（不动作、仍消费）。
  *
  * [onSwipeLeft]/[onSwipeRight]（可选）：横向主导滑动切走（如目录页

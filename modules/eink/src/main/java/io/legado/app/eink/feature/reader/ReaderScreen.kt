@@ -729,7 +729,7 @@ fun ReaderRoute(
         }
     }
 
-    // 翻页按键（音量键/自定义键）与滚轮（对齐 View 版 ReadBookController
+    // 翻页按键（标准翻页键/音量键/自定义键）与滚轮（对齐 View 版 ReadBookController
     // 判定优先级与滚轮方向）：语义与分页列表共用 hubPagingKeyEvent /
     // hubWheelPagingEvent（首按翻页、长按重复不翻、抬起吞掉；滚轮 200ms
     // 冷却）；页内模态弹框（边距调整/想法等）在场时放行系统。开关关闭
