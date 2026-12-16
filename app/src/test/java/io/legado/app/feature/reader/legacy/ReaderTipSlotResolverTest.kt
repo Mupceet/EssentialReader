@@ -2,15 +2,15 @@ package io.legado.app.feature.reader.legacy
 
 import io.legado.app.constant.ReadTipType
 import io.legado.app.feature.reader.core.model.ReaderTipValueContext
-import io.legado.app.feature.reader.core.model.ReaderTipValueType
+import io.legado.app.feature.reader.core.model.ReaderTipVisual
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Test
 
 /**
- * 槽位文本解析器语义锚定：视觉型降级（电量图形→NN%、时间+图形电量→
- * HH:mm NN%、箭头→纯章节标题）、同型多槽只取首个、tipNone/空模板槽
- * 留空、六槽组装。上下文构建（本地化整书页数文案）在
- * ReaderTipSlotResolverContextTest（Robolectric）。
+ * 槽位解析器语义锚定：图形槽保留视觉类型（不再文本化降级）、同型多槽
+ * 只取首个、tipNone/空模板槽留空、文本型直通。上下文构建（本地化整书
+ * 页数文案）在 ReaderTipSlotResolverContextTest（Robolectric）。
  */
 class ReaderTipSlotResolverTest {
 
@@ -27,65 +27,89 @@ class ReaderTipSlotResolverTest {
     )
 
     @Test
-    fun `视觉型电量降级为百分比文本`() {
-        listOf(
-            ReadTipType.tipBattery,
-            ReadTipType.tipBatteryInside,
-            ReadTipType.tipBatteryIcon,
-            ReadTipType.tipBatteryClassic,
-        ).forEach { type ->
-            assertEquals(ReaderTipValueType.BATTERY, ReaderTipSlotResolver.textTypeOf(type))
-            assertEquals("85%", ReaderTipSlotResolver.textFor(type, context, ""))
-        }
+    fun `电量图形槽保留视觉类型与电量`() {
+        val outer = ReaderTipSlotResolver.resolveSlot(ReadTipType.tipBattery, context)!!
+        assertEquals("", outer.text)
+        assertEquals(ReaderTipVisual.BATTERY_OUTER, outer.visual)
+        assertEquals(85, outer.batteryPercent)
+
+        val inside = ReaderTipSlotResolver.resolveSlot(ReadTipType.tipBatteryInside, context)!!
+        assertEquals("", inside.text)
+        assertEquals(ReaderTipVisual.BATTERY_INNER, inside.visual)
+
+        val icon = ReaderTipSlotResolver.resolveSlot(ReadTipType.tipBatteryIcon, context)!!
+        assertEquals("", icon.text)
+        assertEquals(ReaderTipVisual.BATTERY_ICON, icon.visual)
+
+        val classic = ReaderTipSlotResolver.resolveSlot(ReadTipType.tipBatteryClassic, context)!!
+        assertEquals("", classic.text)
+        assertEquals(ReaderTipVisual.BATTERY_CLASSIC, classic.visual)
+        assertEquals(85, classic.batteryPercent)
     }
 
     @Test
-    fun `时间加图形电量降级为时间加百分比文本`() {
-        listOf(ReadTipType.tipTimeBattery, ReadTipType.tipTimeBatteryClassic).forEach { type ->
-            assertEquals(ReaderTipValueType.TIME_BATTERY, ReaderTipSlotResolver.textTypeOf(type))
-            assertEquals("10:05 85%", ReaderTipSlotResolver.textFor(type, context, ""))
-        }
+    fun `时间加图形电量为时间文本加图形类型`() {
+        val slot = ReaderTipSlotResolver.resolveSlot(ReadTipType.tipTimeBattery, context)!!
+        assertEquals("10:05", slot.text)
+        assertEquals(ReaderTipVisual.BATTERY_INNER, slot.visual)
+        assertEquals(85, slot.batteryPercent)
+
+        val classic = ReaderTipSlotResolver.resolveSlot(ReadTipType.tipTimeBatteryClassic, context)!!
+        assertEquals("10:05", classic.text)
+        assertEquals(ReaderTipVisual.BATTERY_CLASSIC, classic.visual)
+        assertEquals(85, classic.batteryPercent)
     }
 
     @Test
-    fun `箭头槽位文本即纯章节标题`() {
+    fun `箭头槽为章节标题文本加箭头类型`() {
         listOf(
             ReadTipType.tipChapterTitleArrow,
             ReadTipType.tipChapterTitleArrowClassic,
         ).forEach { type ->
-            assertEquals("章节", ReaderTipSlotResolver.textFor(type, context, ""))
+            val slot = ReaderTipSlotResolver.resolveSlot(type, context)!!
+            assertEquals("章节", slot.text)
+            assertEquals(ReaderTipVisual.ARROW, slot.visual)
         }
     }
 
     @Test
     fun `文本型直通`() {
-        assertEquals("10:05", ReaderTipSlotResolver.textFor(ReadTipType.tipTime, context, ""))
-        assertEquals("章节", ReaderTipSlotResolver.textFor(ReadTipType.tipChapterTitle, context, ""))
-        assertEquals("书名", ReaderTipSlotResolver.textFor(ReadTipType.tipBookName, context, ""))
-        assertEquals("4/15  23.4%", ReaderTipSlotResolver.textFor(ReadTipType.tipPageAndTotal, context, ""))
-        assertEquals("3/10", ReaderTipSlotResolver.textFor(ReadTipType.tipTotalProgress1, context, ""))
+        fun text(type: Int) = ReaderTipSlotResolver.resolveSlot(type, context)!!.text
+        assertEquals("10:05", text(ReadTipType.tipTime))
+        assertEquals("章节", text(ReadTipType.tipChapterTitle))
+        assertEquals("书名", text(ReadTipType.tipBookName))
+        assertEquals("4/15  23.4%", text(ReadTipType.tipPageAndTotal))
+        assertEquals("3/10", text(ReadTipType.tipTotalProgress1))
         // 电量百分比本就是文本型
-        assertEquals("85%", ReaderTipSlotResolver.textFor(ReadTipType.tipBatteryPercentage, context, ""))
-        assertEquals("10:05 85%", ReaderTipSlotResolver.textFor(ReadTipType.tipTimeBatteryPercentage, context, ""))
+        assertEquals("85%", text(ReadTipType.tipBatteryPercentage))
+        assertEquals("10:05 85%", text(ReadTipType.tipTimeBatteryPercentage))
+        assertEquals(
+            ReaderTipVisual.TEXT,
+            ReaderTipSlotResolver.resolveSlot(ReadTipType.tipBatteryPercentage, context)!!.visual,
+        )
     }
 
     @Test
     fun `自定义模板解析`() {
         assertEquals(
             "书名 章节",
-            ReaderTipSlotResolver.textFor(ReadTipType.tipCustom, context, "{BookName} {ChapterTitle}"),
+            ReaderTipSlotResolver.resolveSlot(
+                ReadTipType.tipCustom,
+                context,
+                "{BookName} {ChapterTitle}",
+            )!!.text,
         )
     }
 
     @Test
     fun `tipNone 与空模板留空`() {
-        assertEquals("", ReaderTipSlotResolver.textFor(ReadTipType.tipNone, context, ""))
-        assertEquals("", ReaderTipSlotResolver.textFor(ReadTipType.tipCustom, context, ""))
+        assertNull(ReaderTipSlotResolver.resolveSlot(ReadTipType.tipNone, context))
+        assertNull(ReaderTipSlotResolver.resolveSlot(ReadTipType.tipCustom, context, ""))
     }
 
     @Test
     fun `同型多槽只取首个`() {
-        val texts = ReaderTipSlotResolver.bandTexts(
+        val slots = ReaderTipSlotResolver.resolveBand(
             context,
             listOf(
                 ReadTipType.tipTime to "",
@@ -93,42 +117,34 @@ class ReaderTipSlotResolverTest {
                 ReadTipType.tipBookName to "",
             ),
         )
-        assertEquals(listOf("10:05", "", "书名"), texts)
+        assertEquals(listOf("10:05", null, "书名"), slots.map { it?.text })
     }
 
     @Test
     fun `同型不同模板不算重复`() {
-        val texts = ReaderTipSlotResolver.bandTexts(
+        val slots = ReaderTipSlotResolver.resolveBand(
             context,
             listOf(
                 ReadTipType.tipCustom to "{BookName}",
                 ReadTipType.tipCustom to "{ChapterTitle}",
             ),
         )
-        assertEquals(listOf("书名", "章节"), texts)
+        assertEquals(listOf("书名", "章节"), slots.map { it?.text })
     }
 
     @Test
-    fun `六槽组装按配置位归位`() {
-        val texts = ReaderTipSlotResolver.sixSlotTexts(
+    fun `重复配置的图形槽也只有首个绘制`() {
+        val slots = ReaderTipSlotResolver.resolveBand(
             context,
-            header = listOf(
-                ReadTipType.tipTime to "",
-                ReadTipType.tipNone to "",
+            listOf(
                 ReadTipType.tipBattery to "",
-            ),
-            footer = listOf(
-                ReadTipType.tipChapterTitle to "",
-                ReadTipType.tipBookName to "",
-                ReadTipType.tipPageAndTotal to "",
+                ReadTipType.tipBattery to "",
+                ReadTipType.tipTime to "",
             ),
         )
-        assertEquals("10:05", texts.headerLeft)
-        assertEquals("", texts.headerMiddle)
-        assertEquals("85%", texts.headerRight)
-        assertEquals("章节", texts.footerLeft)
-        assertEquals("书名", texts.footerMiddle)
-        assertEquals("4/15  23.4%", texts.footerRight)
+        assertEquals(ReaderTipVisual.BATTERY_OUTER, slots[0]?.visual)
+        assertNull(slots[1])
+        assertEquals("10:05", slots[2]?.text)
     }
 
     @Test

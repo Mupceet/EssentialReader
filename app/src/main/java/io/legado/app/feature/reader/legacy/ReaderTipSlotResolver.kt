@@ -5,32 +5,26 @@ import io.legado.app.constant.ReadTipType
 import io.legado.app.feature.reader.core.model.ReaderTipValueContext
 import io.legado.app.feature.reader.core.model.ReaderTipValueFormatter
 import io.legado.app.feature.reader.core.model.ReaderTipValueType
+import io.legado.app.feature.reader.core.model.ReaderTipVisual
 import io.legado.app.model.ReadBook
 import splitties.init.appCtx
 import java.text.DecimalFormat
 
 /**
- * 页眉/页脚信息槽位共享解析器：完整模式装饰工厂与 E-Ink 桥共用一份，
- * 取值规则（[ReaderTipValueFormatter]）、同型多槽只取首个、空文本留空
- * 只有一处实现。
- *
- * 文本化降级（E-Ink 路径用，完整模式工厂保留图形槽）：电量图形 4 种 →
- * `NN%`；时间+图形电量 2 种 → `HH:mm NN%`；箭头 2 种的文本本就是纯
- * 章节标题（[ReaderTipValueType.CHAPTER_TITLE_ARROW] 的 format 输出）。
+ * 页眉/页脚信息槽位共享解析器：完整模式装饰工厂与 E-Ink 桥共用一份。
+ * 解析产物同时携带文本与视觉类型（电量图形/箭头保持原样，不再文本化
+ * 降级）；同型多槽只取首个、空文本文本槽留空。
  */
 object ReaderTipSlotResolver {
 
-    /** 六槽最终文本（宿主侧内部形态；E-Ink 桥再映射为契约 ReaderTipSlotTexts）。 */
-    data class TipSlotTexts(
-        val headerLeft: String,
-        val headerMiddle: String,
-        val headerRight: String,
-        val footerLeft: String,
-        val footerMiddle: String,
-        val footerRight: String,
+    /** 单个槽位的最终渲染模型（所属条带与对齐由槽位下标决定）。 */
+    data class ResolvedTipSlot(
+        val text: String,
+        val visual: ReaderTipVisual = ReaderTipVisual.TEXT,
+        val batteryPercent: Int = 0,
     )
 
-    /** ReadTipType → 值类型（自 LegacyReaderPageDecorationFactory 平移，行为不变）。 */
+    /** ReadTipType → 文本取值类型。 */
     fun type(type: Int): ReaderTipValueType = when (type) {
         ReadTipType.tipNone -> ReaderTipValueType.NONE
         ReadTipType.tipChapterTitle -> ReaderTipValueType.CHAPTER_TITLE
@@ -56,54 +50,76 @@ object ReaderTipSlotResolver {
         else -> ReaderTipValueType.NONE
     }
 
-    /** 文本化取值时的类型映射：图形型降级，文本型直通。 */
-    fun textTypeOf(type: Int): ReaderTipValueType = when (type) {
-        ReadTipType.tipBattery,
-        ReadTipType.tipBatteryInside,
-        ReadTipType.tipBatteryIcon,
-        ReadTipType.tipBatteryClassic -> ReaderTipValueType.BATTERY
-        ReadTipType.tipTimeBattery,
-        ReadTipType.tipTimeBatteryClassic -> ReaderTipValueType.TIME_BATTERY
-        else -> type(type)
-    }
-
-    /** 单槽最终文本；tipNone/空模板留空。 */
-    fun textFor(type: Int, context: ReaderTipValueContext, customTemplate: String): String =
-        if (type == ReadTipType.tipNone) {
-            ""
-        } else {
-            ReaderTipValueFormatter.format(textTypeOf(type), context, customTemplate)
+    /**
+     * 单槽解析；null = 不绘制。图形槽保留视觉类型与电量，文本槽给格式化
+     * 文本；tipNone/空文本文本槽返回 null。
+     */
+    fun resolveSlot(
+        type: Int,
+        context: ReaderTipValueContext,
+        customTemplate: String = "",
+    ): ResolvedTipSlot? = when (type) {
+        ReadTipType.tipNone -> null
+        ReadTipType.tipBattery -> ResolvedTipSlot(
+            text = "",
+            visual = ReaderTipVisual.BATTERY_OUTER,
+            batteryPercent = context.batteryPercent,
+        )
+        ReadTipType.tipBatteryInside -> ResolvedTipSlot(
+            text = "",
+            visual = ReaderTipVisual.BATTERY_INNER,
+            batteryPercent = context.batteryPercent,
+        )
+        ReadTipType.tipBatteryIcon -> ResolvedTipSlot(
+            text = "",
+            visual = ReaderTipVisual.BATTERY_ICON,
+            batteryPercent = context.batteryPercent,
+        )
+        ReadTipType.tipBatteryClassic -> ResolvedTipSlot(
+            text = "",
+            visual = ReaderTipVisual.BATTERY_CLASSIC,
+            batteryPercent = context.batteryPercent,
+        )
+        ReadTipType.tipTimeBattery -> ResolvedTipSlot(
+            text = context.time,
+            visual = ReaderTipVisual.BATTERY_INNER,
+            batteryPercent = context.batteryPercent,
+        )
+        ReadTipType.tipTimeBatteryClassic -> ResolvedTipSlot(
+            text = context.time,
+            visual = ReaderTipVisual.BATTERY_CLASSIC,
+            batteryPercent = context.batteryPercent,
+        )
+        ReadTipType.tipChapterTitleArrow,
+        ReadTipType.tipChapterTitleArrowClassic -> ResolvedTipSlot(
+            text = context.chapterTitle,
+            visual = ReaderTipVisual.ARROW,
+            batteryPercent = context.batteryPercent,
+        )
+        else -> {
+            val text = ReaderTipValueFormatter.format(type(type), context, customTemplate)
+            if (text.isEmpty()) null else ResolvedTipSlot(text = text)
         }
+    }
 
     /**
-     * 一个条带（页眉或页脚）按配置位产出槽位文本：同（类型+模板）多槽只取
-     * 首个、其余留空——对照完整模式工厂 tips() 的 seen 去重语义；空串 =
-     * 该槽不绘制。
+     * 一个条带（页眉或页脚）按配置位产出槽位：同（类型+模板）多槽只取
+     * 首个、其余为 null——对照完整模式工厂 tips() 的 seen 去重语义；
+     * 返回值固定 3 项，下标对应 左/中/右。
      */
-    fun bandTexts(context: ReaderTipValueContext, slots: List<Pair<Int, String>>): List<String> {
-        val seen = mutableSetOf<Pair<Int, String>>()
-        return slots.map { (type, template) ->
-            if (!seen.add(type to template)) "" else textFor(type, context, template)
-        }
-    }
-
-    /** 六槽组装（header/footer 各按 左/中/右 顺序传入槽位配置）。 */
-    fun sixSlotTexts(
+    fun resolveBand(
         context: ReaderTipValueContext,
-        header: List<Pair<Int, String>>,
-        footer: List<Pair<Int, String>>,
-    ): TipSlotTexts {
-        val headerTexts = bandTexts(context, header)
-        val footerTexts = bandTexts(context, footer)
-        fun at(texts: List<String>, index: Int): String = texts.getOrElse(index) { "" }
-        return TipSlotTexts(
-            headerLeft = at(headerTexts, 0),
-            headerMiddle = at(headerTexts, 1),
-            headerRight = at(headerTexts, 2),
-            footerLeft = at(footerTexts, 0),
-            footerMiddle = at(footerTexts, 1),
-            footerRight = at(footerTexts, 2),
-        )
+        slots: List<Pair<Int, String>>,
+    ): List<ResolvedTipSlot?> {
+        val seen = mutableSetOf<Pair<Int, String>>()
+        return List(slots.size) { index ->
+            val config = slots[index]
+            if (!seen.add(config)) {
+                null
+            } else {
+                resolveSlot(config.first, context, config.second)
+            }
+        }
     }
 
     /**
@@ -128,11 +144,11 @@ object ReaderTipSlotResolver {
     }
 
     /**
-     * 槽位取值上下文（自工厂 create() 内联块平移，行为不变）：时间由调用方
-     * 传入现值（完整模式工厂保留「空则现取」兜底，E-Ink 桥恒传现值）、
-     * 电量钳 0..100、章数至少 1、页数未知给 `-`、整书页数文案本地化并带
-     * `- / -` 兜底。整书页数状态取 [ReadBook.getWholeBookPageState]（两模式
-     * 共用同一份全局分页状态）。
+     * 槽位取值上下文（完整模式 create 与 E-Ink 桥共用）：时间由调用方传入
+     * 现值（完整模式工厂保留「空则现取」兜底，E-Ink 桥恒传现值）、电量钳
+     * 0..100、章数至少 1、页数未知给 `-`、整书页数文案本地化并带 `- / -`
+     * 兜底。整书页数状态取 [ReadBook.getWholeBookPageState]（两模式共用
+     * 同一份全局分页状态）。
      */
     fun buildContext(
         bookName: String,

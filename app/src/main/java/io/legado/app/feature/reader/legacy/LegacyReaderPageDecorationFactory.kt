@@ -4,7 +4,6 @@ import android.graphics.Paint
 import androidx.core.content.ContextCompat
 import io.legado.app.R
 import io.legado.app.constant.AppConst.timeFormat
-import io.legado.app.constant.ReadTipType
 import io.legado.app.domain.gateway.ReadSettingsGateway
 import io.legado.app.feature.reader.core.model.ReaderBookmarkBadge
 import io.legado.app.feature.reader.core.model.ReaderBookmarkBadgePosition
@@ -15,9 +14,6 @@ import io.legado.app.feature.reader.core.model.ReaderTipAlignment
 import io.legado.app.feature.reader.core.model.ReaderTipRow
 import io.legado.app.feature.reader.core.model.ReaderTipRowLayout
 import io.legado.app.feature.reader.core.model.ReaderTipValueContext
-import io.legado.app.feature.reader.core.model.ReaderTipValueFormatter
-import io.legado.app.feature.reader.core.model.ReaderTipValueType
-import io.legado.app.feature.reader.core.model.ReaderTipVisual
 import io.legado.app.feature.reader.core.model.resolveReaderTipColor
 import io.legado.app.feature.reader.platform.ReaderAndroidPaintFactory
 import io.legado.app.help.config.ReadBookConfig
@@ -112,8 +108,6 @@ object LegacyReaderPageDecorationFactory : KoinComponent {
         contentPaddingBottomPx: Int = 0,
     ): ReaderPageDecoration {
         val settings = readSettings.currentSettings
-        // 上下文与六槽取值规则在 ReaderTipSlotResolver 与 E-Ink 桥共享一份；
-        // 「时间空则现取」兜底是完整模式调用侧的兼容细节，留在本处
         val context = ReaderTipSlotResolver.buildContext(
             bookName = ReadBook.book?.name.orEmpty(),
             chapterTitle = page.chapterTitle,
@@ -206,66 +200,34 @@ object LegacyReaderPageDecorationFactory : KoinComponent {
         )
     }
 
+    private val alignments = listOf(
+        ReaderTipAlignment.START,
+        ReaderTipAlignment.CENTER,
+        ReaderTipAlignment.END,
+    )
+
     /**
      * 同一类型（含自定义模板）配到多个槽位时，只有**首个**槽位取值，其余留空——对照旧
-     * `PageView.getTipView` 只给第一个命中的 View 赋值。
+     * `PageView.getTipView` 只给第一个命中的 View 赋值。解析规则在
+     * [ReaderTipSlotResolver] 与 E-Ink 桥共享，图形槽保持视觉类型不降级。
      */
     private fun tips(
         context: ReaderTipValueContext,
         left: Pair<Int, String>,
         middle: Pair<Int, String>,
         right: Pair<Int, String>,
-    ): List<ReaderPageTip> {
-        val configured = listOf(left, middle, right)
-        val alignments = listOf(
-            ReaderTipAlignment.START,
-            ReaderTipAlignment.CENTER,
-            ReaderTipAlignment.END,
-        )
-        val seen = mutableSetOf<Pair<Int, String>>()
-        return configured.mapIndexedNotNull { index, config ->
-            if (!seen.add(config)) return@mapIndexedNotNull null
-            tip(config, context, alignments[index])
-        }.filter { it.text.isNotEmpty() || it.visual != ReaderTipVisual.TEXT }
-    }
-
-    private fun tip(
-        config: Pair<Int, String>,
-        context: ReaderTipValueContext,
-        alignment: ReaderTipAlignment,
-    ): ReaderPageTip {
-        val visual = when (config.first) {
-            ReadTipType.tipBattery -> ReaderTipVisual.BATTERY_OUTER
-            ReadTipType.tipBatteryInside,
-            ReadTipType.tipTimeBattery -> ReaderTipVisual.BATTERY_INNER
-            ReadTipType.tipBatteryIcon -> ReaderTipVisual.BATTERY_ICON
-            ReadTipType.tipBatteryClassic,
-            ReadTipType.tipTimeBatteryClassic -> ReaderTipVisual.BATTERY_CLASSIC
-            ReadTipType.tipChapterTitleArrow,
-            ReadTipType.tipChapterTitleArrowClassic -> ReaderTipVisual.ARROW
-            else -> ReaderTipVisual.TEXT
-        }
-        val text = when (config.first) {
-            ReadTipType.tipBattery,
-            ReadTipType.tipBatteryInside,
-            ReadTipType.tipBatteryIcon,
-            ReadTipType.tipBatteryClassic -> ""
-            ReadTipType.tipTimeBattery,
-            ReadTipType.tipTimeBatteryClassic -> context.time
-            else -> value(config, context)
-        }
-        return ReaderPageTip(
-            text = text,
-            alignment = alignment,
-            visual = visual,
-            batteryPercent = context.batteryPercent,
-        )
-    }
-
-    private fun value(config: Pair<Int, String>, context: ReaderTipValueContext): String =
-        ReaderTipValueFormatter.format(type(config.first), context, config.second)
-
-    private fun type(type: Int): ReaderTipValueType = ReaderTipSlotResolver.type(type)
+    ): List<ReaderPageTip> =
+        ReaderTipSlotResolver.resolveBand(context, listOf(left, middle, right))
+            .mapIndexedNotNull { index, slot ->
+                slot?.let {
+                    ReaderPageTip(
+                        text = it.text,
+                        alignment = alignments[index],
+                        visual = it.visual,
+                        batteryPercent = it.batteryPercent,
+                    )
+                }
+            }
 
     private fun headerVisible(): Boolean = when (ReadBookConfig.headerMode) {
         1 -> true

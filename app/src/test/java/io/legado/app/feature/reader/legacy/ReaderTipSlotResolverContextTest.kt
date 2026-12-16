@@ -41,7 +41,10 @@ class ReaderTipSlotResolverContextTest {
         )
         assertEquals(ReaderTipValueFormatter.UNKNOWN_PAGE_COUNT, context.pageCountText)
         assertEquals("40.0%", context.readProgress)
-        assertEquals("1/-", ReaderTipSlotResolver.textFor(ReadTipType.tipPage, context, ""))
+        assertEquals(
+            "1/-",
+            ReaderTipSlotResolver.resolveSlot(ReadTipType.tipPage, context)!!.text,
+        )
     }
 
     @Test
@@ -58,7 +61,7 @@ class ReaderTipSlotResolverContextTest {
         )
         assertEquals(
             appCtx.getString(R.string.whole_book_page_unavailable),
-            ReaderTipSlotResolver.textFor(ReadTipType.tipWholeBookPage, context, ""),
+            ReaderTipSlotResolver.resolveSlot(ReadTipType.tipWholeBookPage, context)!!.text,
         )
     }
 

@@ -33,8 +33,10 @@ import io.legado.app.eink.contract.ReaderSourceInfo
 import io.legado.app.eink.contract.ReaderStyleCatalog
 import io.legado.app.eink.contract.ReaderSyncTrigger
 import io.legado.app.eink.contract.ReaderTextStyle
-import io.legado.app.eink.contract.ReaderTipSlotTexts
+import io.legado.app.eink.contract.ReaderTipSlot
+import io.legado.app.eink.contract.ReaderTipSlots
 import io.legado.app.eink.contract.ReaderTipTypefaces
+import io.legado.app.eink.contract.ReaderTipVisual as ContractReaderTipVisual
 import io.legado.app.eink.contract.SessionShelfOpResult
 import io.legado.app.eink.contract.StartCacheResult
 import io.legado.app.exception.NoStackTraceException
@@ -55,6 +57,7 @@ import io.legado.app.model.localBook.LocalBook
 import io.legado.app.model.webBook.WebBook
 import io.legado.app.feature.reader.legacy.LegacyReaderPageDecorationFactory
 import io.legado.app.feature.reader.legacy.ReaderTipSlotResolver
+import io.legado.app.feature.reader.core.model.ReaderTipVisual as HostReaderTipVisual
 import io.legado.app.model.analyzeRule.AnalyzeRule
 import io.legado.app.model.analyzeRule.AnalyzeRule.Companion.setChapter
 import io.legado.app.model.analyzeRule.AnalyzeRule.Companion.setCoroutineContext
@@ -66,6 +69,7 @@ import io.legado.app.ui.widget.dialog.BottomWebViewDialog
 import io.legado.app.utils.isAbsUrl
 import io.legado.app.utils.isTrue
 import io.legado.app.utils.showDialogFragment
+import io.legado.app.utils.spToPx
 import org.koin.core.component.KoinComponent
 import org.koin.core.component.inject
 import splitties.init.appCtx
@@ -876,7 +880,7 @@ internal object ReaderEngineImpl : ReaderEngine, KoinComponent {
             footerVisible = ReadBookConfig.footerMode != 1,
         )
 
-    override fun headerFooterTipTexts(): ReaderTipSlotTexts {
+    override fun headerFooterTipSlots(): ReaderTipSlots {
         // 当前页上下文：快照未就绪（排版窗口）时章标题空、页数 0——槽位
         // 文本按完整模式同一规则取值（页数未知给 `-`、进度按章计）
         val context = ReaderTipSlotResolver.buildContext(
@@ -889,28 +893,40 @@ internal object ReaderEngineImpl : ReaderEngine, KoinComponent {
             time = timeFormat.format(Date()),
             batteryPercent = currentBatteryPercent(),
         )
-        val texts = ReaderTipSlotResolver.sixSlotTexts(
+        val header = ReaderTipSlotResolver.resolveBand(
             context,
-            header = listOf(
+            slots = listOf(
                 ReadBookConfig.tipHeaderLeft to ReadBookConfig.customTipHeaderLeft,
                 ReadBookConfig.tipHeaderMiddle to ReadBookConfig.customTipHeaderMiddle,
                 ReadBookConfig.tipHeaderRight to ReadBookConfig.customTipHeaderRight,
             ),
-            footer = listOf(
+        )
+        val footer = ReaderTipSlotResolver.resolveBand(
+            context,
+            slots = listOf(
                 ReadBookConfig.tipFooterLeft to ReadBookConfig.customTipFooterLeft,
                 ReadBookConfig.tipFooterMiddle to ReadBookConfig.customTipFooterMiddle,
                 ReadBookConfig.tipFooterRight to ReadBookConfig.customTipFooterRight,
             ),
         )
-        return ReaderTipSlotTexts(
-            headerLeft = texts.headerLeft,
-            headerMiddle = texts.headerMiddle,
-            headerRight = texts.headerRight,
-            footerLeft = texts.footerLeft,
-            footerMiddle = texts.footerMiddle,
-            footerRight = texts.footerRight,
+        return ReaderTipSlots(
+            headerLeft = header.getOrNull(0).toContractSlot(),
+            headerMiddle = header.getOrNull(1).toContractSlot(),
+            headerRight = header.getOrNull(2).toContractSlot(),
+            footerLeft = footer.getOrNull(0).toContractSlot(),
+            footerMiddle = footer.getOrNull(1).toContractSlot(),
+            footerRight = footer.getOrNull(2).toContractSlot(),
         )
     }
+
+    private fun ReaderTipSlotResolver.ResolvedTipSlot?.toContractSlot(): ReaderTipSlot? =
+        this?.let {
+            ReaderTipSlot(
+                text = it.text,
+                visual = tipVisualToContract(it.visual),
+                batteryPercent = it.batteryPercent,
+            )
+        }
 
     /** 电量查询（与模块 updateTipInfo 同一机制：sticky BATTERY_CHANGED 查询注册）。 */
     private fun currentBatteryPercent(): Int {
@@ -942,7 +958,20 @@ internal object ReaderEngineImpl : ReaderEngine, KoinComponent {
             is TipFont.Preset -> presetTypeface(font.index)
             null -> null
         }
-        return ReaderTipTypefaces(header = load(header), footer = load(footer))
+        // 字号与完整模式装饰工厂同源换算（sp→px，含字体缩放）后整值跨桥，
+        // 模块不再自行 sp × density；extent 也由同一像素值度量。
+        val headerSizePx = config.headerFontSize.toFloat().spToPx()
+        val footerSizePx = (if (config.applyHeaderStyle) {
+            config.headerFontSize
+        } else {
+            config.footerFontSize
+        }).toFloat().spToPx()
+        return ReaderTipTypefaces(
+            header = load(header),
+            footer = load(footer),
+            headerSizePx = headerSizePx,
+            footerSizePx = footerSizePx,
+        )
     }
 
     override fun styleCatalog(): ReaderStyleCatalog = HostStyleCatalog.create()
@@ -1037,4 +1066,19 @@ internal object ReaderEngineImpl : ReaderEngine, KoinComponent {
             chapterPager.onChapterInputChanged()
         }
     }
+}
+
+/**
+ * 宿主槽位视觉 → 模块契约视觉：经典电池不在墨水屏绘制（避免 number.ttf），
+ * 统一替换为框内电量（`BATTERY_INNER`），时间+经典电量保留时间文本。
+ */
+internal fun tipVisualToContract(
+    visual: HostReaderTipVisual,
+): ContractReaderTipVisual = when (visual) {
+    HostReaderTipVisual.TEXT -> ContractReaderTipVisual.TEXT
+    HostReaderTipVisual.BATTERY_OUTER -> ContractReaderTipVisual.BATTERY_OUTER
+    HostReaderTipVisual.BATTERY_INNER -> ContractReaderTipVisual.BATTERY_INNER
+    HostReaderTipVisual.BATTERY_ICON -> ContractReaderTipVisual.BATTERY_ICON
+    HostReaderTipVisual.BATTERY_CLASSIC -> ContractReaderTipVisual.BATTERY_INNER
+    HostReaderTipVisual.ARROW -> ContractReaderTipVisual.ARROW
 }
