@@ -29,6 +29,8 @@ internal data class ReaderPageRenderStyle(
     val highlightColorArgb: Int,
     val badgeColorArgb: Int,
     val imageAntiAlias: Boolean,
+    /** 状态栏未隐藏时的顶部高度，书签丝带据此延长（px）。 */
+    val bookmarkBadgeTopInsetPx: Float = 0f,
 )
 
 /**
@@ -63,15 +65,18 @@ internal data class ReaderBookmarkRibbonGeometry(
 private const val BOOKMARK_RIBBON_WIDTH_DP = 16f
 private const val BOOKMARK_RIBBON_HEIGHT_DP = 40f
 private const val BOOKMARK_RIBBON_NOTCH_DP = 5f
-private const val BOOKMARK_RIBBON_END_GAP_DP = 6f
+private const val BOOKMARK_RIBBON_END_GAP_DP = 16f
 
 /**
  * 角标贴屏幕顶（页眉透明覆盖其上），宽高比对齐参考样式：
  * 当前 16dp × 40dp，缺口 5dp；live 与屏保共用同一几何。
+ * [topInsetPx] 为顶部被系统状态栏占据的高度：未隐藏状态栏时丝带
+ * 按该高度延长，状态栏不透明时其下方仍能看到完整 40dp。
  */
 internal fun readerBookmarkRibbonGeometry(
     viewportWidthPx: Int,
     density: Float,
+    topInsetPx: Float = 0f,
 ): ReaderBookmarkRibbonGeometry {
     val widthPx = BOOKMARK_RIBBON_WIDTH_DP * density
     val rightPx = viewportWidthPx - BOOKMARK_RIBBON_END_GAP_DP * density
@@ -79,7 +84,7 @@ internal fun readerBookmarkRibbonGeometry(
         leftPx = rightPx - widthPx,
         topPx = 0f,
         widthPx = widthPx,
-        heightPx = BOOKMARK_RIBBON_HEIGHT_DP * density,
+        heightPx = BOOKMARK_RIBBON_HEIGHT_DP * density + topInsetPx,
         notchPx = BOOKMARK_RIBBON_NOTCH_DP * density,
     )
 }
@@ -183,7 +188,11 @@ internal class ReaderPageSnapshotPainter {
         }
 
         if (snapshot.bookmarkBadge) {
-            val ribbonGeometry = readerBookmarkRibbonGeometry(style.widthPx, style.density)
+            val ribbonGeometry = readerBookmarkRibbonGeometry(
+                viewportWidthPx = style.widthPx,
+                density = style.density,
+                topInsetPx = style.bookmarkBadgeTopInsetPx,
+            )
             val ribbon = Path().apply {
                 val left = ribbonGeometry.leftPx
                 val top = ribbonGeometry.topPx

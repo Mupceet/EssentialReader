@@ -3,9 +3,11 @@ package io.legado.app.eink.contract
 import android.app.Activity
 import android.content.Context
 import android.content.res.Configuration
+import android.graphics.Color
 import android.os.Bundle
 import android.view.KeyEvent
 import android.view.MotionEvent
+import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.appcompat.app.AppCompatActivity
@@ -178,7 +180,11 @@ abstract class EInkHostActivity : AppCompatActivity() {
      */
     final override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        enableEdgeToEdge()
+        // 标准透明状态栏声明；个别墨水屏固件仍会铺底，阅读页书签
+        // 另行按状态栏高度延长，不依赖这里的透明是否真正生效
+        enableEdgeToEdge(
+            statusBarStyle = SystemBarStyle.auto(Color.TRANSPARENT, Color.TRANSPARENT),
+        )
         // 系统深浅 State 以入口时的实际配置初始化（首次渲染即正确，
         // 不等首次配置回调）
         systemDarkTheme.value = resolveEInkDarkTheme(resources.configuration.uiMode)

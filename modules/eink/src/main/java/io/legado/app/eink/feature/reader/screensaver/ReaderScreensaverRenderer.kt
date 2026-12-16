@@ -104,6 +104,7 @@ internal class ReaderScreensaverRenderer {
                 highlightColorArgb = request.colors.highlightArgb,
                 badgeColorArgb = request.colors.badgeArgb,
                 imageAntiAlias = request.imageAntiAlias,
+                bookmarkBadgeTopInsetPx = request.systemBarTopInsetPx,
             ),
         )
         canvas.restore()

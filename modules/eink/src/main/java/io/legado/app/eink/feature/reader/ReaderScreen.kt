@@ -1837,6 +1837,9 @@ internal fun ReaderScreen(
                 page = state.page,
                 pageVersion = state.pageVersion,
                 modifier = Modifier.fillMaxSize(),
+                // 状态栏未隐藏时 contentPadding.top 为状态栏高度（隐藏时为 0）：
+                // 丝带按此延长，系统状态栏不透明时也不会遮住角标
+                bookmarkBadgeTopInsetPx = contentPaddingPx.top.toFloat(),
             )
             // 选区覆盖层：灰色选中带垫在页画布下方（zIndex 由覆盖层自管），
             // 把手/指针独占在正文上方；操作条以 zIndex(2f) 组合在本层之上
