@@ -37,7 +37,12 @@ internal class EInkAppUpdateViewModel : ViewModel() {
     var download by mutableStateOf<UpdateDownloadState>(UpdateDownloadState.Idle)
         internal set
 
+    /** 更新后首次启动的当前版本更新日志（null = 无/已消费）。 */
+    var startupUpdateLog by mutableStateOf<String?>(null)
+        internal set
+
     private var downloadJob: Job? = null
+    private var startupUpdateLogRequested = false
 
     /**
      * 启动自动检查：经端口询问宿主门控（「其他设置」启动检查开关 +
@@ -61,6 +66,31 @@ internal class EInkAppUpdateViewModel : ViewModel() {
                 updateCheck = UpdateCheckState.Idle
             }
         }
+    }
+
+    /**
+     * 询问宿主是否处于更新后首次启动并取回当前版本日志；仅取回非空
+     * 文本时置状态，由根层弹框展示。请求在本 VM 生命周期只发一次
+     * （Activity recreate 不重复消费版本标记）。
+     */
+    fun loadStartupUpdateLog(engine: AppUpdateEngine) {
+        if (startupUpdateLogRequested) return
+        startupUpdateLogRequested = true
+        viewModelScope.launch {
+            val note = try {
+                engine.consumeVersionUpdateLog()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                null
+            }
+            if (!note.isNullOrBlank()) startupUpdateLog = note
+        }
+    }
+
+    /** 收起更新日志弹框。 */
+    fun dismissStartupUpdateLog() {
+        startupUpdateLog = null
     }
 
     /**

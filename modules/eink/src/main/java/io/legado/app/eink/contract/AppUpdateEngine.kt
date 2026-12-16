@@ -17,7 +17,7 @@ import kotlinx.coroutines.flow.StateFlow
  * 「我的」页入口行（本端口已注册才渲染）
  *    └─ 点击 ─► checkUpdate()
  *         ├─ null            ─► toast「已是最新版本」
- *         ├─ AppUpdateInfo   ─► E-Ink 纯文本更新弹层
+ *         ├─ AppUpdateInfo   ─► E-Ink 更新弹层（受控 Markdown 子集格式渲染）
  *         │                      └─「立即更新」─► startDownload()
  *         │                           └─ collect downloadProgress ─► 弹层内进度条
  *         └─ 抛异常          ─► toast 异常 message（宿主提供面向用户的文案）
@@ -26,6 +26,7 @@ import kotlinx.coroutines.flow.StateFlow
  *    └─ shouldAutoCheckOnStart() ─ true ─► checkUpdate()
  *         ├─ null / 抛异常   ─► 静默（对齐宿主自动检查口径，不打扰）
  *         └─ AppUpdateInfo   ─► 同一更新弹层（根层渲染，任意屏幕之上）
+ *    └─ consumeVersionUpdateLog() ─ 非 null ─► 更新日志弹框（预览同款）
  * ```
  *
  * ## 为什么可选（而非注册空实现）
@@ -71,6 +72,19 @@ interface AppUpdateEngine {
     suspend fun checkUpdate(): AppUpdateInfo?
 
     /**
+     * 更新后首次启动读取并消费当前版本的更新日志。
+     *
+     * 版本变更标记与日志内容由宿主独占：本仓实现与完整模式「版本更新
+     * 日志」共用同一版本记录（LocalConfig.versionCode），任一模式先
+     * 进入消费后另一模式不再展示；日志读取内置 updateLog.md，不依赖
+     * 网络。默认实现返回 null（旧宿主无该能力，不展示）。
+     *
+     * @return 当前版本更新日志 markdown；非更新后首次启动、日志缺失
+     *   或为空时返回 null。
+     */
+    suspend fun consumeVersionUpdateLog(): String? = null
+
+    /**
      * 启动更新包下载。宿主以自有管线承接（本仓参照实现：
      * DownloadService 系统下载器 + 进度通知 + 完成后调起系统安装器）。
      * fire-and-forget：模块经 [downloadProgress] 观测进度做应用内补充
@@ -100,14 +114,14 @@ interface AppUpdateEngine {
  * 跨界更新信息快照：宿主把自有更新检查结果映射而来。
  *
  * 义务对齐其它 UiModel：全基元不可变、不携带宿主实体。
- * [note] 保留发布说明源文本（通常为 markdown），模块自行做纯文本化
- * 呈现（[io.legado.app.eink.feature.home.releaseNoteToPlainText]），
- * 不要求宿主预清洗。
+ * [note] 保留发布说明源文本（通常为 markdown），模块按受支持子集做
+ * 格式渲染（标题/列表/分隔线/粗体/链接，见
+ * [io.legado.app.eink.feature.home.ReleaseNotesContent]），不要求宿主预清洗。
  */
 data class AppUpdateInfo(
     /** 新版本名（与发布 tag 一致，如 `3.26.17-beta.1`）。 */
     val versionName: String,
-    /** 发布说明源文本（markdown），模块纯文本化展示。 */
+    /** 发布说明源文本（markdown），模块按受支持子集做格式渲染。 */
     val note: String,
     /** 更新包下载直链（宿主下载管线消费，模块不解读）。 */
     val downloadUrl: String,

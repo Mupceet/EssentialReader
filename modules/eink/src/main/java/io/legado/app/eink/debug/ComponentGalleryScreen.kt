@@ -26,6 +26,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
@@ -56,6 +57,7 @@ import io.legado.app.eink.designsystem.theme.EInkShapes
 import io.legado.app.eink.designsystem.theme.EInkSpacing
 import io.legado.app.eink.designsystem.theme.EInkTheme
 import io.legado.app.eink.feature.common.EInkBookCover
+import io.legado.app.eink.feature.home.ReleaseNotesDialog
 import kotlinx.coroutines.launch
 
 /**
@@ -70,7 +72,7 @@ import kotlinx.coroutines.launch
  * 翻页手势（EInkPagerInput：滑动+音量键）与真实屏幕同款接线，含 PageTurn 意图上报。
  */
 /** 对话框样例的形态枚举：弹框本体须组合在页根（见 [ComponentGalleryRoute]），样例行只持触发钮。 */
-private enum class GalleryDialog { Confirm, ConfirmDisabled, ConfirmNeutral, PanelStyle }
+private enum class GalleryDialog { Confirm, ConfirmDisabled, ConfirmNeutral, PanelStyle, ReleaseNotes }
 
 @Composable
 fun ComponentGalleryRoute(
@@ -138,6 +140,10 @@ fun ComponentGalleryRoute(
                 item(key = "feature-cover") {
                     SectionHeader("Feature · 封面占位（bookshelf 层）")
                     CoverSample()
+                }
+                item(key = "feature-release-notes") {
+                    SectionHeader("Feature · 更新日志（内置 updateLog.md）")
+                    ReleaseNotesSample(onOpen = { openDialog = GalleryDialog.ReleaseNotes })
                     Spacer(modifier = Modifier.height(EInkSpacing.xxl))
                 }
             }
@@ -198,6 +204,16 @@ fun ComponentGalleryRoute(
                         style = EInkTheme.typography.bodyMedium
                     )
                 }
+
+            GalleryDialog.ReleaseNotes -> {
+                val markdown = rememberUpdateLogMarkdown()
+                ReleaseNotesDialog(
+                    markdown = markdown.ifBlank {
+                        "未找到内置 $UpdateLogAsset（仅宿主 app 合并资源时可用）"
+                    },
+                    onDismiss = { openDialog = null },
+                )
+            }
 
             null -> Unit
         }
@@ -797,6 +813,36 @@ private fun CoverSample() {
     }
 }
 
+/** 内置更新日志示例入口：点击后由页根弹框展示真实 release note。 */
+@Composable
+private fun ReleaseNotesSample(onOpen: () -> Unit) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = EInkSpacing.m, vertical = EInkSpacing.s)
+    ) {
+        SampleTriggerButton(
+            text = "打开更新日志",
+            onClick = onOpen,
+            modifier = Modifier.weight(1f),
+        )
+    }
+}
+
+/**
+ * 读取宿主合并后的 assets/updateLog.md。独立构建（无宿主 app）时资源
+ * 不存在，返回空串交由弹框显示缺失说明而不是空白。
+ */
+@Composable
+private fun rememberUpdateLogMarkdown(): String {
+    val context = LocalContext.current
+    return remember(context) {
+        runCatching {
+            context.assets.open(UpdateLogAsset).bufferedReader().use { it.readText() }
+        }.getOrDefault("")
+    }
+}
+
 // ---------------------------------------------------------------------
 // 局部常量
 // ---------------------------------------------------------------------
@@ -810,3 +856,4 @@ private val SearchActionHeight = 44.dp
 private val SearchActionIconSize = 24.dp
 private val PagerDemoHeight = 240.dp
 private const val PagerDemoItemCount = 60
+private const val UpdateLogAsset = "updateLog.md"

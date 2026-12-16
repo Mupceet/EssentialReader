@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
@@ -55,8 +56,10 @@ import io.legado.app.eink.feature.changesource.ChangeSourceRoute
 import io.legado.app.eink.feature.home.FontSettingsRoute
 import io.legado.app.eink.feature.home.HomeRoute
 import io.legado.app.eink.feature.home.PagingSettingsRoute
+import io.legado.app.eink.feature.home.ReleaseNotesContent
+import io.legado.app.eink.feature.home.ReleaseNotesDialog
+import io.legado.app.eink.feature.home.ReleaseNotesMaxHeight
 import io.legado.app.eink.feature.home.WebDavSyncRoute
-import io.legado.app.eink.feature.home.releaseNoteToPlainText
 import io.legado.app.eink.feature.reader.ReaderRoute
 import io.legado.app.eink.feature.search.SearchRoute
 import io.legado.app.eink.feature.toc.TocRoute
@@ -88,7 +91,10 @@ fun EInkApp(
     // 闸由端口实现侧裁决；Activity recreate 重跑本效应时闸已消耗，
     // 直接跳过，进行中的检查由 VM 状态承接
     LaunchedEffect(Unit) {
-        EInkEngineRegistry.appUpdateEngine?.let(updateViewModel::autoCheckOnStart)
+        EInkEngineRegistry.appUpdateEngine?.let { engine ->
+            updateViewModel.autoCheckOnStart(engine)
+            updateViewModel.loadStartupUpdateLog(engine)
+        }
     }
 
     // 云端备份启动检查状态的 Activity 级 VM（与 updateViewModel 同作用域）：
@@ -328,6 +334,7 @@ fun EInkApp(
     // 权限，通知进度不可见
     val appUpdateEngine = EInkEngineRegistry.appUpdateEngine
     val availableUpdate = updateViewModel.updateCheck as? UpdateCheckState.Available
+    val updateDialogVisible = availableUpdate != null && appUpdateEngine != null
     if (availableUpdate != null && appUpdateEngine != null) {
         val downloadingUpdate = updateViewModel.download as? UpdateDownloadState.Downloading
         val failed = downloadingUpdate?.progress?.state == AppDownloadState.FAILED
@@ -356,15 +363,30 @@ fun EInkApp(
                 // 长说明限制高度内滚动，面板不随说明无限增高
                 Column(
                     modifier = Modifier
-                        .heightIn(max = 320.dp)
+                        .heightIn(max = ReleaseNotesMaxHeight)
+                        .padding(top = EInkSpacing.m)
                         .verticalScroll(rememberScrollState())
                 ) {
-                    EInkText(
-                        text = releaseNoteToPlainText(availableUpdate.info.note),
-                        style = EInkTheme.typography.bodyMedium,
+                    ReleaseNotesContent(
+                        markdown = availableUpdate.info.note,
+                        modifier = Modifier.fillMaxWidth(),
                     )
                 }
             }
+        )
+    }
+
+    // 更新后首次启动的当前版本日志：与预览页共用 ReleaseNotesDialog；
+    // 排序对齐完整模式启动链——更新提示先于版本日志，且等待自动更新
+    // 检查落定，避免检查结果晚到与日志弹框叠层。
+    val startupUpdateLog = updateViewModel.startupUpdateLog
+    val startupUpdateLogVisible = startupUpdateLog != null &&
+        !updateDialogVisible &&
+        updateViewModel.updateCheck !is UpdateCheckState.Checking
+    if (startupUpdateLogVisible) {
+        ReleaseNotesDialog(
+            markdown = startupUpdateLog.orEmpty(),
+            onDismiss = updateViewModel::dismissStartupUpdateLog,
         )
     }
 
@@ -373,7 +395,9 @@ fun EInkApp(
     // 不动导航与当前阅读会话
     val backupSyncEngine = EInkEngineRegistry.backupSyncEngine
     val backupPrompt = backupSyncViewModel.prompt
-    if (backupPrompt != null && backupSyncEngine != null) {
+    if (backupPrompt != null && backupSyncEngine != null &&
+        !updateDialogVisible && startupUpdateLog == null
+    ) {
         val busy = backupPrompt is BackupSyncPromptState.Restoring
         val failed = backupPrompt as? BackupSyncPromptState.Failed
         EInkDialog(

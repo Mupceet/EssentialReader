@@ -4,6 +4,7 @@ import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -68,6 +69,74 @@ fun EInkText(
     minLines: Int = 1,
     style: TextStyle = EInkTheme.typography.bodyMedium
 ) {
+    BasicText(
+        text = text,
+        modifier = modifier,
+        style = einkTextStyle(
+            style = style,
+            color = color,
+            fontSize = fontSize,
+            fontWeight = fontWeight,
+            fontFamily = fontFamily,
+            textAlign = textAlign,
+            textDecoration = textDecoration
+        ),
+        overflow = overflow,
+        softWrap = softWrap,
+        maxLines = maxLines,
+        minLines = minLines
+    )
+}
+
+/**
+ * [EInkText] for an [AnnotatedString] carrying inline styling (bold spans,
+ * clickable links). The base style keeps the same 14sp floor as the String
+ * overload; span-level overrides are the caller's responsibility.
+ */
+@Composable
+fun EInkText(
+    text: AnnotatedString,
+    modifier: Modifier = Modifier,
+    color: Color = EInkTheme.colorScheme.onSurface,
+    fontSize: TextUnit = TextUnit.Unspecified,
+    fontWeight: FontWeight? = null,
+    fontFamily: FontFamily? = null,
+    textAlign: TextAlign? = null,
+    textDecoration: TextDecoration? = null,
+    overflow: TextOverflow = TextOverflow.Clip,
+    softWrap: Boolean = true,
+    maxLines: Int = Int.MAX_VALUE,
+    minLines: Int = 1,
+    style: TextStyle = EInkTheme.typography.bodyMedium
+) {
+    BasicText(
+        text = text,
+        modifier = modifier,
+        style = einkTextStyle(
+            style = style,
+            color = color,
+            fontSize = fontSize,
+            fontWeight = fontWeight,
+            fontFamily = fontFamily,
+            textAlign = textAlign,
+            textDecoration = textDecoration
+        ),
+        overflow = overflow,
+        softWrap = softWrap,
+        maxLines = maxLines,
+        minLines = minLines
+    )
+}
+
+private fun einkTextStyle(
+    style: TextStyle,
+    color: Color,
+    fontSize: TextUnit,
+    fontWeight: FontWeight?,
+    fontFamily: FontFamily?,
+    textAlign: TextAlign?,
+    textDecoration: TextDecoration?
+): TextStyle {
     // Three-way minimum font size fallback with correct TextUnit.Unspecified handling.
     val enforcedFontSize: TextUnit = when {
         // 1. Explicit param wins when specified.
@@ -80,22 +149,12 @@ fun EInkText(
         else -> MIN_FONT_SIZE
     }
 
-    val finalStyle = style.copy(
+    return style.copy(
         color = color,
         fontSize = enforcedFontSize,
         fontWeight = fontWeight ?: style.fontWeight,
         fontFamily = fontFamily ?: style.fontFamily,
         textAlign = textAlign ?: style.textAlign,
         textDecoration = textDecoration ?: style.textDecoration
-    )
-
-    BasicText(
-        text = text,
-        modifier = modifier,
-        style = finalStyle,
-        overflow = overflow,
-        softWrap = softWrap,
-        maxLines = maxLines,
-        minLines = minLines
     )
 }
