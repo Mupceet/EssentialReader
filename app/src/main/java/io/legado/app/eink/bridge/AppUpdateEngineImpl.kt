@@ -1,11 +1,13 @@
 package io.legado.app.eink.bridge
 
+import io.legado.app.constant.AppConst
 import io.legado.app.domain.gateway.OtherSettingsGateway
 import io.legado.app.eink.contract.AppDownloadProgress
 import io.legado.app.eink.contract.AppDownloadState
 import io.legado.app.eink.contract.AppUpdateEngine
 import io.legado.app.eink.contract.AppUpdateInfo
 import io.legado.app.exception.NoStackTraceException
+import io.legado.app.help.config.LocalConfig
 import io.legado.app.help.update.AppUpdate
 import io.legado.app.help.update.UpToDateException
 import io.legado.app.model.Download
@@ -65,6 +67,16 @@ object AppUpdateEngineImpl : AppUpdateEngine {
         } catch (e: UpToDateException) {
             null
         }
+    }
+
+    override suspend fun consumeVersionUpdateLog(): String? {
+        val appInfo = AppConst.appInfo
+        if (LocalConfig.versionCode == appInfo.versionCode) return null
+        // 与完整模式共用版本标记：先进入任一模式消费后，另一模式不再重复展示
+        LocalConfig.versionCode = appInfo.versionCode
+        return runCatching {
+            appCtx.assets.open("updateLog.md").readBytes().decodeToString()
+        }.getOrNull()?.takeIf { it.isNotBlank() }
     }
 
     override fun startDownload(update: AppUpdateInfo) {
