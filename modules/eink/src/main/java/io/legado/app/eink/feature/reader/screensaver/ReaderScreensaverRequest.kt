@@ -10,7 +10,6 @@ internal data class ReaderScreensaverColors(
     val backgroundArgb: Int,
     val textArgb: Int,
     val highlightArgb: Int,
-    val badgeArgb: Int,
     val tipArgb: Int,
 )
 
@@ -218,7 +217,6 @@ internal object ReaderScreensaverFingerprint {
         digest.int(request.colors.backgroundArgb)
         digest.int(request.colors.textArgb)
         digest.int(request.colors.highlightArgb)
-        digest.int(request.colors.badgeArgb)
         digest.int(request.colors.tipArgb)
         digest.int(System.identityHashCode(request.headerTypeface))
         digest.int(System.identityHashCode(request.footerTypeface))

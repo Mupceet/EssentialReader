@@ -246,7 +246,6 @@ fun ReaderRoute(
             backgroundArgb = colorScheme.background.toArgb(),
             textArgb = colorScheme.onBackground.toArgb(),
             highlightArgb = colorScheme.secondaryContainer.toArgb(),
-            badgeArgb = colorScheme.selectionContainer.toArgb(),
             tipArgb = colorScheme.onSurfaceVariant.toArgb(),
         ),
         headerTypeface = tipTypefaces.header,
@@ -1473,6 +1472,11 @@ internal fun ReaderScreen(
         // 点击分区同样跨手势实时读：蒙层退出更新分区时不重启手势检测器
         // （同上不以之为 pointerInput key，避免中途打断在途拖拽）
         val currentTapZones by rememberUpdatedState(state.tapZones)
+        // 页角书签点击热区：能力/状态栏避让高度/回调都跨手势实时读，
+        // 不因它们变化重启点击检测器
+        val currentPageBookmarkEnabled by rememberUpdatedState(pageBookmarkEnabled)
+        val currentBookmarkTopInset by rememberUpdatedState(contentPaddingPx.top)
+        val currentOnTogglePageBookmark by rememberUpdatedState(onTogglePageBookmark)
         // 下拉添加书签开关同法实时读：其它设置面板中途切换时在途手势
         // 不重启，下一手势即按新值参与书签认领
         val currentPullDownBookmark by rememberUpdatedState(state.pullDownBookmark)
@@ -1551,6 +1555,24 @@ internal fun ReaderScreen(
                                     return@detectTapGestures
                                 }
                                 ReaderTapDispatch.ZONE_OR_MARKING_HIT -> Unit
+                            }
+                            // 右上角折角书签热区：有书签时点按移除、无书签时点按添加，
+                            // 优先于点击分区与正文标记/图片命中（折角绘制在它们之上）。
+                            // 仅阅读态生效：操作条/选区/浮条展开时前面的分支已先行返回。
+                            if (
+                                currentPageBookmarkEnabled &&
+                                currentError == null &&
+                                currentPage != null &&
+                                readerBookmarkFoldHit(
+                                    x = offset.x,
+                                    y = offset.y,
+                                    viewportWidthPx = size.width,
+                                    density = densityFactor,
+                                    topInsetPx = currentBookmarkTopInset.toFloat(),
+                                )
+                            ) {
+                                currentOnTogglePageBookmark()
+                                return@detectTapGestures
                             }
                             // 分区行为（九宫格简化版，完整模式「点击区域」
                             // 的子集）：按格分发 菜单/下一页/上一页——标记
@@ -1842,7 +1864,7 @@ internal fun ReaderScreen(
                 pageVersion = state.pageVersion,
                 modifier = Modifier.fillMaxSize(),
                 // 状态栏未隐藏时 contentPadding.top 为状态栏高度（隐藏时为 0）：
-                // 丝带按此延长，系统状态栏不透明时也不会遮住角标
+                // 折角整体下移该高度，系统状态栏不透明时也不会遮住角标
                 bookmarkBadgeTopInsetPx = contentPaddingPx.top.toFloat(),
             )
             // 选区覆盖层：灰色选中带垫在页画布下方（zIndex 由覆盖层自管），
@@ -2152,6 +2174,9 @@ private fun ReaderHeader(
             rightSlot = state.headerRightSlot,
             density = density,
             batteryOutline = batteryOutline,
+            // 书签折角显示时隐藏页眉右上角内容；右槽宽度仍占位，
+            // 左/中槽的位置不随翻页在有、无书签页面间跳动
+            suppressRightSlotDraw = state.page?.bookmarkBadge == true,
         )
         if (style.headerDivider == true) {
             val dividerY = ReaderTipRowGeometry.extent(

@@ -16,14 +16,14 @@ import io.legado.app.eink.designsystem.theme.EInkTheme
  *
  * The same [ReaderPageSnapshotPainter] is used by the iReader lock-screen
  * renderer, so body text, images, highlights, underlines, and the bookmark
- * ribbon cannot drift between the visible page and the generated `.rmb`.
+ * fold cannot drift between the visible page and the generated `.rmb`.
  *
  * [pageVersion] forces a draw when the engine replaces content behind the same
  * snapshot object. Snapshot coordinates are window coordinates (the canvas is
- * full-screen); the bookmark ribbon is anchored at the window top so the
- * transparent header band draws its content over the ribbon. When the system
- * status bar is shown, [bookmarkBadgeTopInsetPx] extends the ribbon below it
- * so the badge stays visible even if the status bar is opaque.
+ * full-screen); the bookmark fold sits in the window's top-right corner, with
+ * the transparent header band drawing its content over it. When the system
+ * status bar is shown, [bookmarkBadgeTopInsetPx] moves the fold down by the
+ * status bar height so the fold keeps its shape and stays visible.
  */
 @Composable
 internal fun ReaderPageSnapshotCanvas(
@@ -34,8 +34,8 @@ internal fun ReaderPageSnapshotCanvas(
 ) {
     val scheme = EInkTheme.colorScheme
     val textColorArgb = scheme.onBackground.toArgb()
+    val backgroundColorArgb = scheme.background.toArgb()
     val highlightColorArgb = scheme.secondaryContainer.toArgb()
-    val badgeColorArgb = scheme.selectionContainer.toArgb()
     val imageAntiAlias = EInkEngineRegistry.globalSettings.useAntiAlias
     val painter = remember { ReaderPageSnapshotPainter() }
 
@@ -50,8 +50,8 @@ internal fun ReaderPageSnapshotCanvas(
                     heightPx = size.height.toInt(),
                     density = density,
                     textColorArgb = textColorArgb,
+                    backgroundColorArgb = backgroundColorArgb,
                     highlightColorArgb = highlightColorArgb,
-                    badgeColorArgb = badgeColorArgb,
                     imageAntiAlias = imageAntiAlias,
                     bookmarkBadgeTopInsetPx = bookmarkBadgeTopInsetPx,
                 ),

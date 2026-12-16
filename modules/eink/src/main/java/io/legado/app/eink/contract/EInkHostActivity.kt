@@ -181,7 +181,7 @@ abstract class EInkHostActivity : AppCompatActivity() {
     final override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         // 标准透明状态栏声明；个别墨水屏固件仍会铺底，阅读页书签
-        // 另行按状态栏高度延长，不依赖这里的透明是否真正生效
+        // 折角另行按状态栏高度下移，不依赖这里的透明是否真正生效
         enableEdgeToEdge(
             statusBarStyle = SystemBarStyle.auto(Color.TRANSPARENT, Color.TRANSPARENT),
         )

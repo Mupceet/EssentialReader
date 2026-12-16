@@ -255,7 +255,6 @@ class ReaderScreensaverFingerprintTest {
                 backgroundArgb = 0xffffffff.toInt(),
                 textArgb = 0xff000000.toInt(),
                 highlightArgb = 0xffcccccc.toInt(),
-                badgeArgb = 0xffaaaaaa.toInt(),
                 tipArgb = 0xff222222.toInt(),
             ),
             headerTypeface = null,

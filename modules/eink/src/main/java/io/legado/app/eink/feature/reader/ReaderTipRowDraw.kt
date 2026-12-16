@@ -140,6 +140,8 @@ private fun ReaderTipSlot?.isDrawn(): ReaderTipSlot? = this?.takeIf {
  * @param canvasWidthPx 整张画布宽度（中槽居中基准，宿主同源）
  * @param rowLeftPx 行左缘（条带内左边距，含内容边距左）
  * @param rowRightPx 行右缘（条带宽 − 右边距，含内容边距右）
+ * @param suppressRightSlotDraw 右槽仍参与 barrier 占位，但跳过绘制——书签
+ * 角标显示时隐藏页眉右上角内容，同时保持左/中槽位置不跳动
  */
 internal fun drawTipRow(
     canvas: Canvas,
@@ -153,6 +155,7 @@ internal fun drawTipRow(
     rightSlot: ReaderTipSlot?,
     density: Float,
     batteryOutline: Drawable.ConstantState?,
+    suppressRightSlotDraw: Boolean = false,
 ) {
     val left = leftSlot.isDrawn()
     val middle = middleSlot.isDrawn()
@@ -194,7 +197,7 @@ internal fun drawTipRow(
             batteryOutline = batteryOutline,
         )
     }
-    right?.let {
+    if (!suppressRightSlotDraw) right?.let {
         val x = if (it.visual == ReaderTipVisual.TEXT) {
             rowRightPx
         } else {
