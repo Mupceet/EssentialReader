@@ -57,8 +57,8 @@ import kotlinx.coroutines.launch
  *  └─ setContent ─► EInkTheme(深浅 State, uiFontFamily()) { EInkRoot }
  *                        └─ EInkApp 初始栈：[书架] 或 [书架, 阅读页]
  *
- * 系统按键 ─► onKeyDown/onKeyUp ─► keyEventHub.dispatch ─► 活跃屏幕处理器
- *                                              └─ 未消费 ─► 系统默认行为
+ * 系统按键 ─► dispatchKeyEvent ─► keyEventHub.dispatch ─► 活跃屏幕处理器
+ *                                   └─ 未消费 ─► 默认分发（Compose 树 → 系统）
  * 「退出到完整模式」─► onExitToFullMode(context)   ← 宿主钩子②
  * ```
  *
@@ -269,26 +269,22 @@ abstract class EInkHostActivity : AppCompatActivity() {
     }
 
     /**
-     * 系统按键（按下）优先交给活跃屏幕的处理器
-     * （[io.legado.app.eink.app.EInkKeyEventHub]，如阅读页音量键翻页）；
-     * 无人消费时交还系统默认行为（音量调节等）。
+     * 按键分发入口：翻页键（标准翻页键/音量键/自定义键）**先于 Compose 树**
+     * 交给活跃屏幕的处理器（[io.legado.app.eink.app.EInkKeyEventHub]，见其
+     * KDoc）。系统默认顺序是先分发给 View/Compose 树、树不消费才到
+     * Activity.onKeyDown——带滚动容器的分页列表（书架等）会在 Compose 内部
+     * 消费 PageUp/PageDown/方向键的按下，枢纽排在末端就永远收不到，表现为
+     * 「阅读页能翻、书架不能翻」。
+     *
+     * 枢纽消费（true）则不再下传；未消费交回默认分发——返回键、输入框文字
+     * 键、弹框内的方向导航（弹框在场时处理器不消费）照常。空格不是翻页键，
+     * 输入框里敲空格不受影响。
      */
-    final override fun onKeyDown(keyCode: Int, event: KeyEvent?): Boolean {
-        if (event != null && EInkEngineRegistry.keyEventHub.dispatch(event)) {
+    final override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        if (EInkEngineRegistry.keyEventHub.dispatch(event)) {
             return true
         }
-        return super.onKeyDown(keyCode, event)
-    }
-
-    /**
-     * 系统按键（抬起）与按下同路分发（长按重复键在处理器内防抖，
-     * 见阅读页音量键实现）。
-     */
-    final override fun onKeyUp(keyCode: Int, event: KeyEvent?): Boolean {
-        if (event != null && EInkEngineRegistry.keyEventHub.dispatch(event)) {
-            return true
-        }
-        return super.onKeyUp(keyCode, event)
+        return super.dispatchKeyEvent(event)
     }
 
     /**

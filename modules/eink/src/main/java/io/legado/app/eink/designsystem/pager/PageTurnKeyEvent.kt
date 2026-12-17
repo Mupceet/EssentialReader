@@ -8,7 +8,6 @@ import android.view.KeyEvent.KEYCODE_DPAD_RIGHT
 import android.view.KeyEvent.KEYCODE_DPAD_UP
 import android.view.KeyEvent.KEYCODE_PAGE_DOWN
 import android.view.KeyEvent.KEYCODE_PAGE_UP
-import android.view.KeyEvent.KEYCODE_SPACE
 import android.view.KeyEvent.KEYCODE_VOLUME_DOWN
 import android.view.KeyEvent.KEYCODE_VOLUME_UP
 
@@ -25,9 +24,11 @@ import android.view.KeyEvent.KEYCODE_VOLUME_UP
  *    开关，自定义键优先于音量键判定（音量键被录为自定义键时按自定义
  *    方向生效，与完整模式一致）；
  *  - 标准翻页键（与完整模式阅读器 ReadBookController 的上一页/下一页
- *    键码对齐）：PageUp/方向上/方向左 上一页，PageDown/方向下/方向右/
- *    空格 下一页；不受音量开关控制，判定优先级在自定义键之后。完整
- *    模式阅读器的媒体上一曲/下一曲是切章语义，不纳入翻页；
+ *    键码对齐，**不含空格**）：PageUp/方向上/方向左 上一页，PageDown/
+ *    方向下/方向右 下一页；不受音量开关控制，判定优先级在自定义键之后。
+ *    翻页键先于 Compose 树交给枢纽，空格若算翻页键，输入框里敲空格会
+ *    变成翻页，故不纳入。完整模式阅读器的媒体上一曲/下一曲是切章语义，
+ *    不纳入翻页；
  *  - 音量+ 上一页、音量- 下一页（受 [volumePagingEnabled] 控制），
  *    仅首按（repeatCount == 0）翻页，长按重复不翻（自定义键同款首按
  *    语义）；
@@ -69,8 +70,7 @@ internal fun pagingKeyEvent(
         keyCode == KEYCODE_DPAD_LEFT
     val isStandardNext = keyCode == KEYCODE_PAGE_DOWN ||
         keyCode == KEYCODE_DPAD_DOWN ||
-        keyCode == KEYCODE_DPAD_RIGHT ||
-        keyCode == KEYCODE_SPACE
+        keyCode == KEYCODE_DPAD_RIGHT
     if (isStandardPrev || isStandardNext) {
         return when (action) {
             ACTION_DOWN -> {

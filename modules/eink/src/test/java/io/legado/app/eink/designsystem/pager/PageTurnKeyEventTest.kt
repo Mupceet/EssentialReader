@@ -148,7 +148,6 @@ class PageTurnKeyEventTest {
         assertEquals(Triple(true, 0, 1), event(keyCode = KEYCODE_PAGE_DOWN))
         assertEquals(Triple(true, 0, 1), event(keyCode = KEYCODE_DPAD_DOWN))
         assertEquals(Triple(true, 0, 1), event(keyCode = KEYCODE_DPAD_RIGHT))
-        assertEquals(Triple(true, 0, 1), event(keyCode = KEYCODE_SPACE))
     }
 
     @Test
@@ -156,7 +155,7 @@ class PageTurnKeyEventTest {
         listOf(KEYCODE_PAGE_UP, KEYCODE_DPAD_UP, KEYCODE_DPAD_LEFT).forEach {
             assertEquals(Triple(true, 1, 0), event(keyCode = it, volumePagingEnabled = false))
         }
-        listOf(KEYCODE_PAGE_DOWN, KEYCODE_DPAD_DOWN, KEYCODE_DPAD_RIGHT, KEYCODE_SPACE).forEach {
+        listOf(KEYCODE_PAGE_DOWN, KEYCODE_DPAD_DOWN, KEYCODE_DPAD_RIGHT).forEach {
             assertEquals(Triple(true, 0, 1), event(keyCode = it, volumePagingEnabled = false))
         }
     }
@@ -168,7 +167,6 @@ class PageTurnKeyEventTest {
             KEYCODE_PAGE_DOWN,
             KEYCODE_DPAD_UP,
             KEYCODE_DPAD_DOWN,
-            KEYCODE_SPACE,
         ).forEach {
             assertEquals(Triple(true, 0, 0), event(keyCode = it, repeatCount = 2))
         }
@@ -181,7 +179,6 @@ class PageTurnKeyEventTest {
             KEYCODE_PAGE_DOWN,
             KEYCODE_DPAD_LEFT,
             KEYCODE_DPAD_RIGHT,
-            KEYCODE_SPACE,
         ).forEach {
             assertEquals(Triple(true, 0, 0), event(action = ACTION_UP, keyCode = it))
         }
@@ -202,8 +199,16 @@ class PageTurnKeyEventTest {
 
     @Test
     fun `模态在场标准翻页键放行`() {
-        listOf(KEYCODE_PAGE_DOWN, KEYCODE_DPAD_DOWN, KEYCODE_SPACE).forEach {
+        listOf(KEYCODE_PAGE_DOWN, KEYCODE_DPAD_DOWN).forEach {
             assertEquals(Triple(false, 0, 0), event(keyCode = it, modalPresent = true))
         }
+    }
+
+    @Test
+    fun `空格不是翻页键`() {
+        // 翻页键先于 Compose 树交给枢纽：空格若仍是翻页键，输入框里敲空格
+        // 会变成翻页。按下与抬起一律放行。
+        assertEquals(Triple(false, 0, 0), event(keyCode = KEYCODE_SPACE))
+        assertEquals(Triple(false, 0, 0), event(action = ACTION_UP, keyCode = KEYCODE_SPACE))
     }
 }
