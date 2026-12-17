@@ -80,4 +80,28 @@ class ReaderInPageNoteTextTest {
         val over = source("<p id='n1'>" + "字".repeat(501) + "</p>")
         assertNull(ReaderInPageNoteText.extract(over, "n1", over.anchorPositions.getValue("n1")))
     }
+
+    @Test
+    fun `注释内图片占位符不展示`() {
+        val current = source("<p id='n1'>见图<img src='a.png'/>所示</p>")
+        assertEquals(
+            "见图所示",
+            ReaderInPageNoteText.extract(current, "n1", current.anchorPositions.getValue("n1")),
+        )
+    }
+
+    @Test
+    fun `纯图片注释按无正文处理`() {
+        val current = source("<p id='n1'><img src='a.png'/></p>")
+        assertNull(ReaderInPageNoteText.extract(current, "n1", current.anchorPositions.getValue("n1")))
+    }
+
+    @Test
+    fun `段中行内锚点从锚点起取文`() {
+        val current = source("<p>甲<a id='fn1'></a>释文</p>")
+        assertEquals(
+            "释文",
+            ReaderInPageNoteText.extract(current, "fn1", current.anchorPositions.getValue("fn1")),
+        )
+    }
 }
