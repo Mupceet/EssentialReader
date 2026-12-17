@@ -99,6 +99,13 @@ data class ReaderChapterSource(
     /** Stored BGM ordinals identify input paragraphs, including a whole rich-text block. */
     val paragraphs: List<ReaderSourceParagraph> = emptyList(),
     val anchorPositions: Map<String, Int> = emptyMap(),
+    /**
+     * 落在注释块标签元素上的锚点 → 该元素在 [semanticContent] 内的闭区间
+     * （页内注释弹框取文；完整模式跳转不消费）。
+     */
+    val anchorBlocks: Map<String, IntRange> = emptyMap(),
+    /** 落在行内元素上的锚点 id：注释正文取「锚点起到所在段末」。 */
+    val inlineAnchors: Set<String> = emptySet(),
 ) {
     /** Rebuild presentation-only titles without changing body anchors or reloading content. */
     fun withTitleVisibility(

@@ -41,11 +41,32 @@ internal object JsoupReaderPresentationParser {
     private class ListLevel(val ordered: Boolean, var next: Int, val step: Int)
     private class ListItem(val label: String?, var emitted: Boolean = false)
 
+    /**
+     * 注释块标签：带 id/name 的这类元素，自身源码范围就是注释正文范围（页内
+     * 注释弹框取文）。div/section 可能是整章容器——超长由取文侧的长度上限
+     * 兜住，按跳转处理。
+     */
+    private val noteBlockTags = setOf(
+        "p", "li", "dd", "dt", "aside", "blockquote", "figcaption", "td", "th", "div", "section",
+    )
+
+    /**
+     * 非注释元素标签：锚点落在标题、列表容器、图片等元素上不是注释（章内
+     * 目录、分节锚点），不记录取文范围，按跳转处理。
+     */
+    private val nonNoteAnchorTags = setOf(
+        "h1", "h2", "h3", "h4", "h5", "h6", "pre", "table", "thead", "tbody", "tfoot", "tr",
+        "ul", "ol", "dl", "figure", "nav", "article", "main", "body", "html", "center", "hr",
+        "br", "img", "image",
+    )
+
     fun project(body: Element, html: String): ReaderLocalPresentation {
         val spans = mutableListOf<ReaderLocalPresentation.Span>()
         val paragraphs = mutableListOf<ReaderLocalPresentation.Paragraph>()
         val rules = mutableListOf<Int>()
         val anchors = linkedMapOf<String, Int>()
+        val anchorBlocks = linkedMapOf<String, IntRange>()
+        val inlineAnchors = linkedSetOf<String>()
         val images = mutableListOf<ReaderLocalPresentation.Image>()
         val rubies = mutableListOf<ReaderLocalPresentation.Ruby>()
         var first = -1
@@ -100,6 +121,19 @@ internal object JsoupReaderPresentationParser {
             if (range.isTracked) {
                 for (id in listOf(node.id(), node.attr("name")).filter { it.isNotBlank() }) {
                     anchors.putIfAbsent(id, range.start().pos())
+                    // sourceRange 的 end 只到开始标签末尾；元素自身的结束位置要取结束标签的 endSourceRange
+                    val endTag = node.endSourceRange()
+                    when {
+                        // 结束位置未被跟踪（隐式闭合，如没有 </li> 的列表项）时
+                        // 退化成行内锚点规则：取锚点起到所在段末
+                        tag in noteBlockTags && endTag.isTracked() ->
+                            anchorBlocks.putIfAbsent(id, range.start().pos() until endTag.end().pos())
+
+                        // 非注释元素：只留跳转位置，不记取文范围
+                        tag in nonNoteAnchorTags -> Unit
+
+                        else -> inlineAnchors += id
+                    }
                 }
             }
             when (tag) {
@@ -210,7 +244,10 @@ internal object JsoupReaderPresentationParser {
         val bodyInline = descendInline(body, "body", InlineCtx())
         body.childNodes().forEach { walk(it, bodyInline, context) }
         flush()
-        return ReaderLocalPresentation(html, spans, paragraphs, rules, anchors, images = images, rubies = rubies)
+        return ReaderLocalPresentation(
+            html, spans, paragraphs, rules, anchors, images = images, rubies = rubies,
+            anchorBlocks = anchorBlocks, inlineAnchors = inlineAnchors,
+        )
     }
 
     private data class BlockGeo(
