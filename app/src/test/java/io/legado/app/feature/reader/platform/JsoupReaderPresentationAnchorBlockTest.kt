@@ -55,6 +55,24 @@ class JsoupReaderPresentationAnchorBlockTest {
     }
 
     @Test
+    fun `隐式闭合的注释块锚点不会两头落空`() {
+        // 没有 </li>：jsoup 对隐式闭合元素给不给结束位置取决于闭合方式，两种情况下
+        // 注释块锚点都必须落在可取文的分类里（元素范围或行内锚点），不能两头落空
+        val current = source("<ol><li id='fn1'>注释甲<li id='fn2'>注释乙</ol>")
+        for (id in listOf("fn1", "fn2")) {
+            val block = current.anchorBlocks[id]
+            val inline = id in current.inlineAnchors
+            assertTrue("$id 既无元素范围也未登记为行内锚点", block != null || inline)
+            if (block != null) {
+                val covered = current.semanticContent.substring(block.first, block.last + 1)
+                assertTrue("$id 的元素范围未覆盖自身文本：$covered", covered.contains(if (id == "fn1") "注释甲" else "注释乙"))
+            }
+            // 跳转位置照旧存在（完整模式跳转依赖，行为不变）
+            assertTrue(current.anchorPositions.containsKey(id))
+        }
+    }
+
+    @Test
     fun `标题锚点不当作注释`() {
         val current = source("<h2 id='s1'>标题</h2><p>正文</p>")
         assertFalse(current.anchorBlocks.containsKey("s1"))
