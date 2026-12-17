@@ -14,6 +14,7 @@
 
 - 可见性：`headerMode`（0 随状态栏/1 显示/2 隐藏）、`footerMode`（0 显示/1 隐藏）——桥 `ReaderEngineImpl.headerFooterVisibility()` 与 extent 工厂 `LegacyReaderPageDecorationFactory.header/footerExtentPx()` 按配置解析（不可见时 extent=0，分页不留带）。
 - 内容：完整模式六槽配置经共享解析器产出每槽 `(text, visual, batteryPercent)`；同型多槽只取首个、空文本文本槽不绘制。
+- 整书页数（`tipWholeBookPage` / `tipWholeBookPageAndProgress` / 自定义模板的 `{FullPageIndex}`、`{FullPageSize}`）：槽位文本读 `ReadBook.getWholeBookPageState`，两模式共用同一份估算协调器。估算的发起由 `ReaderChapterPager.syncPaginationEnvironment()` 承担——视口被接受与样式变更时，先把生效的分页输入发布为 ReadBook 分页环境、再请求估算，同完整模式 `ReadBookController` 的两处触发点。缺这一步时墨水屏冷启动估算永不发起（请求在分页环境为空时静默返回），槽位恒显「全文 - / -」，要进过一次完整模式才恢复（2026-12-17 修复，回归测试 `ReaderChapterPagerWholeBookPageTest`）。
 - 字体：`headerFooterTypefaces()` 跨桥宿主的 `Typeface` 解析结果。
 - 字号：宿主按完整模式同款 `spToPx()`（与正文分页同口径，含字体缩放）解析出 `headerSizePx` / `footerSizePx`，随 `ReaderTipTypefaces` 跨桥；模块直接使用像素值，不再自行 sp × density。
 - 上下边距、分割线、左右边距：与宿主同源（`ReaderTextStyle` / extent / 边框绘制）。

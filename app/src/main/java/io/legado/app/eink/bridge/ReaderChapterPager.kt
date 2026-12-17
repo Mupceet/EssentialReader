@@ -67,7 +67,9 @@ internal data class ReaderPageMeta(
  *  1. 消费 [ReadBook] 当前章节输入 + E-Ink 视口 + 排版样式分页（IO）；
  *  2. 把页起点回填 ReadBook 分页快照——durPageIndex/moveToNextPage/
  *     skipToPage 等页面导航全部从快照派生，不回填则页导航停摆；
- *  3. 通知引擎页面就绪，由引擎触发阅读页重读快照。
+ *  3. 通知引擎页面就绪，由引擎触发阅读页重读快照；
+ *  4. 把生效的分页输入发布为 ReadBook 分页环境并按需发起整书页数估算
+ *     （页眉页脚「全书页数」的数据源，见 [syncPaginationEnvironment]）。
  *
  * 分页产物按「章节身份 + 视口 + 排版样式标量」为键缓存，并维护
  * 当前章 ±1 的三章窗口（对齐完整模式 directReaderPages 的内存档位）：
@@ -130,7 +132,7 @@ internal class ReaderChapterPager(
     val currentChapterPageSize: Int
         get() = chapters[ReadBook.durChapterIndex]?.pages?.size ?: 0
 
-    /** E-Ink 画布视口就绪/变化（等价旧 ChapterProvider.upViewSize；画布全屏 + 内容边距）。 */
+    /** E-Ink 画布视口就绪/变化（等价旧 ChapterProvider.upViewSize；画布全屏 + 内容边距）。视口被接受时先同步分页环境（[syncPaginationEnvironment]）再重排。 */
     fun updateViewport(
         width: Int,
         height: Int,
@@ -152,6 +154,7 @@ internal class ReaderChapterPager(
         viewportWidth = width
         viewportHeight = height
         this.contentPadding = contentPadding
+        syncPaginationEnvironment()
         requestPagination()
     }
 
@@ -181,7 +184,40 @@ internal class ReaderChapterPager(
 
     /** 排版样式变更（等价旧 ChapterProvider.upStyle 失效重排）。 */
     fun onStyleChanged() {
+        syncPaginationEnvironment()
         requestPagination()
+    }
+
+    /**
+     * 把本协调器生效的分页输入（已接受的视口 + 内容边距 + 当前排版样式）
+     * 发布为 ReadBook 分页环境，并按需发起整书页数估算。完整模式由
+     * ReadBookController 在视口变化（onComposeReaderViewportChanged）与排版
+     * 配置变更（handleEffect 的 UpdateReaderConfig）两处做同一件事；E-Ink
+     * 不宿主那套渲染层，由本类同位承担。
+     *
+     * 分页环境是估算的前置：ReadBook.requestWholeBookPageEstimate 在它为空
+     * 时静默返回。进书（upData/resetData）虽会请求估算，但墨水屏冷启动时
+     * 分页环境从未发布，估算永不发出，页眉页脚「全书页数」恒为 `- / -`；
+     * 要进过一次完整模式（其分页环境进程级、不清除）后才"自愈"。
+     *
+     * 只在分页输入真正变化处调用（视口被接受/样式变更），且必须先于
+     * [requestPagination]：分页请求捕获的代际要与估算一致，否则随后回填
+     * 的实排页数被 correctChapter 的代际守卫丢弃。[updateViewport] 忽略的
+     * 视口微漂移不会走到这里（分页沿用旧视口，估算同理不动）。视口未就绪
+     * 时不发布：零尺寸环境对估算无意义。
+     */
+    private fun syncPaginationEnvironment() {
+        if (!hasViewport) return
+        ReadBook.publishReaderPaginationEnvironment(
+            widthPx = viewportWidth,
+            heightPx = viewportHeight,
+            style = LegacyReaderPaginationStyleFactory.create(),
+            contentPaddingLeftPx = contentPadding.left,
+            contentPaddingTopPx = contentPadding.top,
+            contentPaddingRightPx = contentPadding.right,
+            contentPaddingBottomPx = contentPadding.bottom,
+        )
+        ReadBook.requestWholeBookPageEstimate()
     }
 
     /**
