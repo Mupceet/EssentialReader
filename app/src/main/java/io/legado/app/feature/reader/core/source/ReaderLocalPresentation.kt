@@ -17,6 +17,10 @@ data class ReaderLocalPresentation(
     val chapterStartAnchors: Set<String> = emptySet(),
     val images: List<Image> = emptyList(),
     val rubies: List<Ruby> = emptyList(),
+    /** 注释块标签元素上的锚点 → 元素在 [content] 内的源码范围（闭区间，HTML 源坐标）。 */
+    val anchorBlocks: Map<String, IntRange> = emptyMap(),
+    /** 行内元素上的锚点 id（范围不固定，取文时按所在段推算）。 */
+    val inlineAnchors: Set<String> = emptySet(),
 ) {
     data class Span(val start: Int, val endExclusive: Int, val style: ReaderInlineSourceStyle)
     data class Image(val start: Int, val endExclusive: Int, val presentation: ReaderLocalImagePresentation)
@@ -92,8 +96,14 @@ data class ReaderLocalPresentation(
                 ?.takeIf { ReaderSemanticLocation.isValidOffset(text, it.first) && ReaderSemanticLocation.isValidOffset(text, it.last + 1) }
                 ?.let { Ruby(it.first, it.last + 1, ruby.text) }
         }.sortedBy { it.start }
+        // 块内文本被替换规则删改时会碎成多段：取首段起点到末段终点，段间空隙随正文一起消失
+        val mappedAnchorBlocks = anchorBlocks.mapNotNull { (id, block) ->
+            val pieces = projection.ranges(block.first, block.last + 1)
+            if (pieces.isEmpty()) null else id to (pieces.first().first..pieces.last().last)
+        }.toMap()
         return copy(content = text, spans = merged, paragraphs = mappedParagraphs, images = mappedImages,
-            rubies = mappedRubies, rules = rules.mapNotNull { projection.boundary(it, keepDeleted = true) }, anchors = mappedAnchors)
+            rubies = mappedRubies, rules = rules.mapNotNull { projection.boundary(it, keepDeleted = true) },
+            anchors = mappedAnchors, anchorBlocks = mappedAnchorBlocks)
     }
 
     internal fun applyTo(source: ReaderChapterSource): ReaderChapterSource {
@@ -184,6 +194,7 @@ data class ReaderLocalPresentation(
             result += block
         }
         while (next != null) addDecoration()
-        return source.copy(blocks = result, anchorPositions = anchors)
+        return source.copy(blocks = result, anchorPositions = anchors, anchorBlocks = anchorBlocks,
+            inlineAnchors = inlineAnchors)
     }
 }
