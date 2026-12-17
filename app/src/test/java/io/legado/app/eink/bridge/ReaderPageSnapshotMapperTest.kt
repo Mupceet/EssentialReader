@@ -4,6 +4,7 @@ import android.app.Application
 import android.graphics.Bitmap
 import android.graphics.Paint
 import android.graphics.Typeface
+import io.legado.app.constant.BookType
 import io.legado.app.data.entities.Book
 import io.legado.app.eink.contract.ReaderDecorationRun
 import io.legado.app.eink.contract.ReaderPaintSpec
@@ -90,6 +91,7 @@ class ReaderPageSnapshotMapperTest {
         markingId: String? = null,
         underlineWidthPx: Float = 1f,
         underlineOffsetPx: Float = 2f,
+        link: String? = null,
     ) = ReaderElement.Text(
         bounds = ReaderRect(x, top, x + 20f, top + height),
         baselinePx = baselinePx,
@@ -117,6 +119,7 @@ class ReaderPageSnapshotMapperTest {
         emphasized = emphasized,
         markingId = markingId,
         chapterPosition = chapterPosition,
+        link = link,
     )
 
     private fun imageElement(
@@ -126,10 +129,12 @@ class ReaderPageSnapshotMapperTest {
         bottom: Float,
         src: String = "img.png",
         action: String? = null,
+        link: String? = null,
     ) = ReaderElement.Image(
         bounds = ReaderRect(left, top, right, bottom),
         source = src,
         action = action,
+        link = link,
     )
 
     private fun mapElements(
@@ -1002,5 +1007,66 @@ class ReaderPageSnapshotMapperTest {
     @Test
     fun `无 Rule 元素的页不产生页级横线`() {
         assertEquals(0, mapElements(textElement(0f, 0f, "文")).ruleLines.size)
+    }
+
+    // ==== 页内注释链接折 run（ReaderLinkRun 非 data class，断言逐字段比较）====
+
+    // 页内注释只对本地书成立：映射器只看会话书的 isLocal——isLocal 要求 type 带
+    // BookType.local 位（真实本地书由 importSingleFile 写入 local or text），裸
+    // Book() 只带 text 位不算本地书，故本地书用例须用 localBook()
+    private fun localBook() = Book(type = BookType.local or BookType.text)
+
+    private fun networkBook() = Book(origin = "https://example.com")
+
+    @Test
+    fun `相邻同链接文本段合并为一个链接 run`() {
+        val snapshot = mapElements(
+            textElement(0f, 100f, "注", link = "#fn1"),
+            textElement(20f, 100f, "释", link = "#fn1"),
+            textElement(40f, 100f, "文", link = null),
+            sessionBook = localBook(),
+        )
+        val line = snapshot.lines.single()
+        assertEquals(1, line.links.size)
+        assertEquals(0, line.links[0].start)
+        assertEquals(2, line.links[0].end)
+        assertEquals("#fn1", line.links[0].link)
+    }
+
+    @Test
+    fun `不同链接分段成 run 且无链接段不成 run`() {
+        val snapshot = mapElements(
+            textElement(0f, 100f, "甲", link = "#a"),
+            textElement(20f, 100f, "乙", link = "#b"),
+            textElement(40f, 100f, "丙"),
+            sessionBook = localBook(),
+        )
+        val line = snapshot.lines.single()
+        assertEquals(2, line.links.size)
+        assertEquals(0, line.links[0].start)
+        assertEquals(1, line.links[0].end)
+        assertEquals("#a", line.links[0].link)
+        assertEquals(1, line.links[1].start)
+        assertEquals(2, line.links[1].end)
+        assertEquals("#b", line.links[1].link)
+    }
+
+    @Test
+    fun `图片槽位透传链接`() {
+        val snapshot = mapElements(imageElement(0f, 100f, 100f, 140f, link = "#fn1"), sessionBook = localBook())
+        assertEquals("#fn1", snapshot.images.single().link)
+    }
+
+    @Test
+    fun `非本地书与无会话书的链接不下发`() {
+        val elements = arrayOf(
+            textElement(0f, 100f, "注", link = "#fn1"),
+            imageElement(0f, 200f, 100f, 300f, link = "#fn1"),
+        )
+        for (book in listOf(null, networkBook())) {
+            val snapshot = mapElements(*elements, sessionBook = book)
+            assertTrue(snapshot.lines.single().links.isEmpty())
+            assertNull(snapshot.images.single().link)
+        }
     }
 }
