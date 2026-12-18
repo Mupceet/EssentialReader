@@ -96,7 +96,7 @@ data class ReaderUiState(
     val sourceInfo: ReaderSourceInfo? = null,
     /** 书源信息行开关（「其它设置」，E-InK 自有偏好与宿主共享存储）。 */
     val sourceInfoBarEnabled: Boolean = false,
-    /** 阅读区竖直下拉添加书签开关（E-InK 自有偏好，默认关；关闭时下拉手势只吞并不动作）。 */
+    /** 阅读区竖直下拉添加书签开关（转发完整模式同键阅读设置，默认关；关闭时下拉手势只吞并不动作）。 */
     val pullDownBookmark: Boolean = false,
     /**
      * 水波纹翻页档位（E-InK 自有偏好，默认关）：开启档位下前进/后退

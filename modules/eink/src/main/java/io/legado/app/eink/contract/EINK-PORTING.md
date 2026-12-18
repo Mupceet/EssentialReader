@@ -374,10 +374,10 @@ Koin / 无 AppConfigStore。模块构建适配当时为手工改 build.gradle.kt
   自动升版、模块代码运行于宿主版本。需要模块使用更新 API 时走 toml
   头部的升档协议，不在宿主侧适配。
 - **SharedPreferences**：模块零自有存储——全部设置经 GlobalSettings
-  端口。E-Ink 自有偏好（`readerTapZonesEncoding` 端口字符串整键原样
-  存取（9 位编码，编解码在模块侧）、`pullDownBookmark`、
-  `pageTurnRippleMode`、`recentFontPathsEncoding`）以
-  `einkReaderTapZones` / `einkReaderPullDownBookmark` 等键落宿主侧
+  端口。`pullDownBookmark` 转发宿主阅读设置（与完整模式同键共享），
+  不落自有 prefs。E-Ink 自有偏好（`readerTapZonesEncoding` 端口字符串
+  整键原样存取（9 位编码，编解码在模块侧）、`pageTurnRippleMode`、
+  `recentFontPathsEncoding`）以 `einkReaderTapZones` 等键落宿主侧
   **专属** prefs 文件（墨本主线为 `eink_preferences`，键名历史继承）。
   勿落宿主默认 prefs 文件——被 DataStore MIGRATE_ALL_KEYS 迁移接管的默认
   文件进程启动即被整文件清空，自有键会随每次重启反复重置。自有键随
@@ -385,7 +385,7 @@ Koin / 无 AppConfigStore。模块构建适配当时为手工改 build.gradle.kt
   源/副本）异机必悬空，跨设备恢复跳过、同机恢复应用（参照墨本主线
   `EinkLegacyPrefsStore.exportAll/importAll` 与宿主 deviceLocalPreferenceKeys
   同语义）。
-- **宿主弹层挂接**：端口实现需要弹宿主 DialogFragment（段评半屏
+- **宿主弹层挂接**：端口实现需要弹宿主 DialogFragment（段评
   WebView 等）时，事务宿主与生命周期作用域取自「当前在前的 E-Ink 宿主
   Activity」——参照墨本主线 EInkBridge.attachHostActivity（入口
   onStart/onStop 挂载/卸载），退后台后相关分派静默放弃。宿主无此类

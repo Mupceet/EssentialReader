@@ -18,7 +18,7 @@ package io.legado.app.eink.contract
  *
  * 收录 E-Ink VM 编排与「我的」页/阅读菜单真正读写的键——含转发宿主
  * 设置的键（与完整模式共享同一存储）与 E-Ink 自有偏好（如
- * [readerTapZonesEncoding]、[pullDownBookmark]）。嵌入式宿主与完整模式共享
+ * [readerTapZonesEncoding]）。嵌入式宿主与完整模式共享
  * 存储（自有偏好键落宿主侧自有 prefs 文件），插件宿主可用自有 DataStore。
  *
  * 写入语义分档（宿主实现须遵守，模块 UI 按档位做乐观更新）：
@@ -145,12 +145,13 @@ interface GlobalSettings {
         set(value) {}
 
     /**
-     * 阅读区竖直下拉添加书签（E-Ink 自有界面偏好，完整模式无对应设置）。
+     * 阅读区竖直下拉添加书签（转发宿主阅读设置 swipeToAddBookmark，与
+     * 完整模式同键共享；默认关）。
      *
-     * 可写（其它设置面板开关，默认关）：关闭时竖直下拉不认领书签
-     * （手势仍被统一仲裁吞并以压掉点按，不产生动作）；读取在阅读 VM
-     * 构造时一次，写入即时生效（UiState 同步）且同步落盘。嵌入式宿主
-     * 实现以自有键 `einkReaderPullDownBookmark` 存宿主侧自有 prefs 文件。
+     * 可写（其它设置面板开关）：关闭时竖直下拉不认领书签（手势仍被统一
+     * 仲裁吞并以压掉点按，不产生动作）；读取在阅读 VM 构造时一次，写入
+     * 即时生效（UiState 同步乐观更新，宿主异步落盘）。宿主实现须读写
+     * 完整模式同一设置键，使两侧配置互通。
      */
     var pullDownBookmark: Boolean
 
@@ -174,7 +175,7 @@ interface GlobalSettings {
      * 消费在阅读 VM 翻页时实时读 UiState 快照（切换乐观更新），无
      * 一致性窗口。嵌入式宿主以自有键 `einkPageTurnRippleMode`
      * （存储值 "off"/"slow"/"standard"/"fast"）存宿主侧自有 prefs
-     * 文件（同 [pullDownBookmark] 的存储位约定）。
+     * 文件（同 [readerTapZonesEncoding] 的存储位约定）。
      *
      * 默认实现（旧宿主）getter 恒返回 OFF、写入丢弃：行为不回退，
      * 设置不持久化（档位行本就不渲染）。

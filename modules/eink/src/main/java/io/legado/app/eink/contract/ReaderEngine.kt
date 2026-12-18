@@ -646,7 +646,8 @@ interface ReaderEngine {
      * 分派图片点击动作：[action] 为宿主图片选项 `click` 键的书源 JS、
      * [source] 为该图来源原样字符串（[ReaderImageSlot.action]/[ReaderImageSlot.source]
      * 透传）。模块在点按命中带动作脚本的图片槽位时调用（段评气泡 →
-     * 书源 JS 调 `java.showBrowser` → 宿主弹半屏 WebView 评论页是典型用法）。
+     * 书源 JS 调 `java.showBrowser` → 宿主弹 WebView 评论页是典型用法，
+     * 弹窗高度遵循宿主段评弹窗设置）。
      *
      * 脚本求值、宿主「点击图片方式」设置语义与弹层展示全部在宿主侧
      * 完成（Rhino 与书源上下文不跨桥）；主线程调用，宿主内部转异步。
