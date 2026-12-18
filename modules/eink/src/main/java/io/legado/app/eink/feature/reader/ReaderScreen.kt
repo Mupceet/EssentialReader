@@ -2037,8 +2037,9 @@ internal fun ReaderScreen(
                     anchor = inPageNoteAnchor,
                     canvasWidthPx = canvasWidthPx.toFloat(),
                     canvasHeightPx = canvasHeightPx.toFloat(),
-                    // 弹框正文随阅读字体（正文排版画笔的 typeface）
+                    // 浮层正文随阅读页的字体与字号（正文排版画笔的 typeface / textSizePx）
                     contentFontFamily = state.page?.contentSpec?.typeface?.let { FontFamily(it) },
+                    contentTextSizePx = state.page?.contentSpec?.textSizePx,
                     modifier = Modifier.zIndex(2f),
                 )
             }

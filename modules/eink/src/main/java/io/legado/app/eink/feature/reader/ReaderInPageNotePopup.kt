@@ -20,6 +20,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import io.legado.app.eink.contract.ReaderEngine.ReaderInPageNoteResult
 import io.legado.app.eink.designsystem.content.EInkText
 import io.legado.app.eink.designsystem.interaction.einkClickable
@@ -47,6 +48,12 @@ private val PopupGap = 8.dp
 
 /** 浮层内容内边距（dp）。 */
 private val PopupPadding = 12.dp
+
+/** 浮层正文字号比正文小六档（字号一档 = 1sp，即正文字号滑条 ±1 的步进）。 */
+private val PopupFontSizeStepsSmaller = 6.sp
+
+/** 浮层行高倍数（相对浮层自身字号）：与正文默认行距同款 1.2 倍行高。 */
+private const val PopupLineHeightFactor = 1.2f
 
 /** 浮层高度上限占画布高的比例：上限内放不下才滚动，链接周围始终留正文可见。 */
 private const val MaxPopupHeightFraction = 0.45f
@@ -104,6 +111,11 @@ internal data class InPageNotePlacement(
  * 摆位经 [inPageNotePlacement]：包裹框定死位置与高度上限，卡片在框内按侧别
  * 贴锚点对齐（上方贴底、下方贴顶）。整卡消费点击：点卡片内空白不穿透成
  * 「收浮层」。
+ *
+ * 正文字体与字号都随阅读页（宿主正文画笔的 typeface / textSizePx 跨桥），字号
+ * 比正文**小六档**（正文调大浮层跟着变大但不盖过正文）——字号写死会在正文
+ * 调大后显得突兀。行高按浮层字号同比例放大；任一为 null（宿主默认字体 / 页
+ * 快照未就绪）回落主题排版。
  */
 @Composable
 internal fun ReaderInPageNotePopup(
@@ -112,6 +124,7 @@ internal fun ReaderInPageNotePopup(
     canvasWidthPx: Float,
     canvasHeightPx: Float,
     contentFontFamily: FontFamily?,
+    contentTextSizePx: Float?,
     modifier: Modifier = Modifier,
 ) {
     // 只在可展示正文时组合：加载态不渲染（避免先小卡再长高的两段刷新），
@@ -149,11 +162,20 @@ internal fun ReaderInPageNotePopup(
                 .padding(PopupPadding)
                 .verticalScroll(rememberScrollState()),
         ) {
-            // 正文用阅读字体（宿主排版画笔的 typeface 跨桥）：真机反馈弹框
-            // 字体与阅读页不一致。null（宿主默认字体）回落主题排版
+            // 正文随阅读页：字体与字号取宿主正文画笔（typeface / textSizePx 跨桥），
+            // 字号比正文小六档（真机反馈逐轮收敛：同号 → 四档 → 六档）。行高按
+            // 浮层字号同比例放大；null（宿主默认字体 / 页快照未就绪）回落主题排版
+            val contentStyle = contentTextSizePx?.let { textSizePx ->
+                val popupSizeSp =
+                    with(density) { (textSizePx.toSp().value - PopupFontSizeStepsSmaller.value).sp }
+                EInkTheme.typography.bodyMedium.copy(
+                    fontSize = popupSizeSp,
+                    lineHeight = popupSizeSp * PopupLineHeightFactor,
+                )
+            } ?: EInkTheme.typography.bodyMedium
             EInkText(
                 text = shown.text,
-                style = EInkTheme.typography.bodyMedium,
+                style = contentStyle,
                 fontFamily = contentFontFamily,
             )
         }
