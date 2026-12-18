@@ -34,7 +34,7 @@ import org.koin.core.component.inject
 import splitties.init.appCtx
 
 /**
- * E-InK 自有偏好（readerTapZonesEncoding/pullDownBookmark）的存储位。
+ * E-InK 自有偏好（readerTapZonesEncoding 等）的存储位。
  *
  * 历史存储位是宿主默认 prefs 文件（`<packageName>_preferences`），而该
  * 文件正是 DataStore「settings」的 MIGRATE_ALL_KEYS 迁移源
@@ -51,8 +51,8 @@ internal object EinkLegacyPrefsStore {
     /** readerTapZonesEncoding 的自有键（9 位编码整键，格式见模块侧）。 */
     const val KEY_TAP_ZONES = "einkReaderTapZones"
 
-    /** pullDownBookmark 的自有键（默认关）。 */
-    const val KEY_PULL_DOWN_BOOKMARK = "einkReaderPullDownBookmark"
+    /** 旧「下拉添加书签」自有键：仅在启动时一次性迁往宿主 swipeToAddBookmark。 */
+    const val LEGACY_KEY_PULL_DOWN_BOOKMARK = "einkReaderPullDownBookmark"
 
     /** 水波纹翻页档位的自有键（"off"/"slow"/"standard"/"fast"，默认 off；
      * 仅宿主探测到掌阅 EPDC 能力时档位行可见）。 */
@@ -170,7 +170,7 @@ object EInkBridge {
 
     /**
      * 当前在前的 E-Ink 宿主 Activity（EinkMainActivity onStart/onStop 挂载）。
-     * 端口实现弹出宿主 UI 层（段评半屏 WebView 等 DialogFragment）的事务
+     * 端口实现弹出宿主 UI 层（段评 WebView 等 DialogFragment）的事务
      * 宿主与生命周期作用域来源；无前台活动时（退后台/已销毁）相关分派
      * 静默放弃。
      */
@@ -213,6 +213,8 @@ object EInkBridge {
         GlobalSettingsImpl.syncUseDefaultCover()
         // 操作栏文本标签开关同为快照状态缓存：与 eink 自有偏好对齐
         GlobalSettingsImpl.syncOperationBarLabels()
+        // 旧 E-Ink「下拉添加书签」键迁入宿主阅读设置（与完整模式同键）
+        GlobalSettingsImpl.migrateLegacyPullDownBookmark()
     }
 }
 
@@ -230,22 +232,23 @@ internal val einkSettingsWriteScope =
  * DownloadCacheSettingsGateway（与旧 AppConfig 门面同键同默认值的
  * 快照）；autoRefreshBook/defaultToRead（「我的」页可写）经
  * OtherSettingsGateway、volumeKeyPage、hideStatusBar
- * 与 chineseConverterType（后三者为阅读界面其它设置开关、转发宿主阅读
+ * 与 chineseConverterType、pullDownBookmark（阅读界面其它设置开关，转发宿主阅读
  * 设置键，与完整模式共享同一存储；chineseConverterType 由宿主内容处理
- * 管线逐章消费）经 ReadSettingsGateway；showReviewBubbles 与完整模式
+ * 管线逐章消费；pullDownBookmark 即完整模式「下滑添加书签」，默认关）
+ * 经 ReadSettingsGateway；showReviewBubbles 与完整模式
  * 排版工厂共用同一设置项；
  * changeSourceCheckAuthor 经 ChangeSourceSettingsGateway；
  * useDefaultCover（「我的」页可写）为本对象持有的 Compose 快照状态 +
  * CoverSettingsGateway 异步落盘——组合内读取订阅变化，切换后开关行与
- * 书架/详情可见封面立即重组；readerTapZonesEncoding、pullDownBookmark
- * （均为阅读菜单设置、E-InK 自有偏好、完整模式无对应设置；
+ * 书架/详情可见封面立即重组；readerTapZonesEncoding
+ * （阅读菜单设置、E-InK 自有偏好、完整模式无对应设置；
  * readerTapZonesEncoding 不转发完整模式 clickAction* 键：值域只有三动作，
  * 转发会让两侧配置互相覆盖）同走
  * EinkLegacyPrefsStore 专属 prefs 文件不经设置网关（默认 prefs 文件是
  * DataStore 迁移源、启动即被整文件清空，不可作存储位）：readerTapZonesEncoding
- * （9 位编码整键原样存取，编码语义在模块侧）、recentFontPathsEncoding
- * （换行分隔 path 列表原样存取，编码语义在模块侧）与 pullDownBookmark
- * （下拉添加书签，默认关）为自有键；syncReadingProgress（「我的」页
+ * （9 位编码整键原样存取，编码语义在模块侧）与 recentFontPathsEncoding
+ * （换行分隔 path 列表原样存取，编码语义在模块侧）为自有键；
+ * syncReadingProgress（「我的」页
  * 可写）经 BackupSettingsGateway 转发宿主「同步阅读进度」主键，写时
  * 带宿主设置页同款父子联动。
  *
@@ -292,14 +295,38 @@ private object GlobalSettingsImpl : GlobalSettings, KoinComponent {
         )
     }
 
+    /**
+     * 一次性迁移：旧 E-Ink 自带「下拉添加书签」键迁入宿主阅读设置
+     * swipeToAddBookmark（与完整模式同键）。旧键只增开宿主开关、不回写
+     * 关闭（避免覆盖完整模式侧已有配置）；落盘后删除旧键，此后以宿主
+     * 设置为唯一来源。
+     */
+    fun migrateLegacyPullDownBookmark() {
+        val prefs = EinkLegacyPrefsStore.prefs()
+        val key = EinkLegacyPrefsStore.LEGACY_KEY_PULL_DOWN_BOOKMARK
+        if (!prefs.contains(key)) return
+        val enabled = prefs.getBoolean(key, false)
+        if (!enabled) {
+            prefs.edit().remove(key).apply()
+            return
+        }
+        einkSettingsWriteScope.launch {
+            readSettingsGateway.update { current ->
+                if (current.swipeToAddBookmark) current else current.copy(swipeToAddBookmark = true)
+            }
+            prefs.edit().remove(key).apply()
+        }
+    }
+
     /** E-InK 自有偏好的存储位（[EinkLegacyPrefsStore] 专属文件，历史键名不变）。 */
     private val einkLegacyPrefs by lazy { EinkLegacyPrefsStore.prefs() }
 
     override var pullDownBookmark: Boolean
-        get() = einkLegacyPrefs.getBoolean(EinkLegacyPrefsStore.KEY_PULL_DOWN_BOOKMARK, false)
+        get() = readSettingsGateway.currentSettings.swipeToAddBookmark
         set(value) {
-            einkLegacyPrefs.edit()
-                .putBoolean(EinkLegacyPrefsStore.KEY_PULL_DOWN_BOOKMARK, value).apply()
+            einkSettingsWriteScope.launch {
+                readSettingsGateway.update { it.copy(swipeToAddBookmark = value) }
+            }
         }
 
     override var readerSourceInfoBar: Boolean

@@ -75,4 +75,15 @@ class ParagraphBubbleSourceTest {
             ),
         )
     }
+
+    @Test
+    fun paragraphCommentHeightOnlyAppliesToParagraphCommentImages() {
+        val comment = """https://example.com/comment.png,{"style":"TEXT","type":"cmt"}"""
+        assertEquals(70, ParagraphBubbleSource.paragraphCommentHeightPercent(70, comment))
+        assertEquals(0, ParagraphBubbleSource.paragraphCommentHeightPercent(0, comment))
+        assertEquals(
+            0,
+            ParagraphBubbleSource.paragraphCommentHeightPercent(70, "https://example.com/plain.png"),
+        )
+    }
 }

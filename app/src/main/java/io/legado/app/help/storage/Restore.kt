@@ -440,7 +440,7 @@ object Restore : KoinComponent {
                 AppLog.put("恢复配置 XML 出错\n${e.localizedMessage}", e)
             }
         }
-        // E-InK 自有偏好：品味键（点击分区/下拉书签/水波纹档位）跨设备也恢复；
+        // E-InK 自有偏好：品味键（点击分区/水波纹档位）跨设备也恢复；
         // 路径类键（最近字体/字体反显记录）仅同机恢复，见 EinkLegacyPrefsStore.importAll
         File(path, Backup.EINK_PREFERENCES_FILE_NAME).takeIf { it.exists() }?.runCatching {
             GSON.fromJsonObject<Map<String, Any?>>(readText()).getOrNull()

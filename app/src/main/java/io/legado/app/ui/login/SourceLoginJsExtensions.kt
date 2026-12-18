@@ -29,14 +29,6 @@ class SourceLoginJsExtensions(
     private val bookType: Int = 0,
     callback: Callback? = null,
     private val browserHeightPercent: Int = 0,
-    /**
-     * [showBrowser] 弹框强制全屏呈现（墨水屏模式用）：默认 false 保持
-     * 完整模式的半屏面板 + 上拉交互；true 时无论书源 JS 传入什么
-     * config，都强制全屏展开、关闭背景 dim、下滑直接关闭（见
-     * [forcedFullscreenBrowserConfig]——墨水屏上 dim 层残影脏、拖拽
-     * 手势不可靠，半屏收起态是两个痛点源头）。
-     */
-    private val forceFullscreenBrowser: Boolean = false
 ) : RssJsExtensions(activity, source) {
     private val callbackRef: WeakReference<Callback> = WeakReference(callback)
     interface Callback {
@@ -115,10 +107,8 @@ class SourceLoginJsExtensions(
                 url,
                 html,
                 preloadJs,
-                if (forceFullscreenBrowser) forcedFullscreenBrowserConfig(config) else config,
+                config,
                 browserHeightPercent,
-                // 墨水屏：与强制全屏同路径去过渡动画（窗口零动画 + 预置全屏态）
-                noTransition = forceFullscreenBrowser
             )
         )
     }
@@ -126,7 +116,8 @@ class SourceLoginJsExtensions(
 }
 
 /**
- * 墨水屏全屏呈现的浏览器弹框强制配置（[SourceLoginJsExtensions.forceFullscreenBrowser]）。
+ * 墨水屏章节付费页全屏呈现的浏览器弹框强制配置
+ * （[io.legado.app.eink.bridge.ReaderEngineImpl.requestChapterPay] 使用）。
  *
  * 在书源 JS 传入的 config 基础上强制覆盖以下键（键名与
  * `BottomWebViewDialog.Config` 的 Gson 字段一一对应）：

@@ -270,7 +270,7 @@ object Backup {
                     .writeText(GSON.toJson(it))
             }
         }
-        // E-InK 自有偏好（eink_preferences 专属文件）：多为品味键（点击分区/下拉书签/
+        // E-InK 自有偏好（eink_preferences 专属文件）：多为品味键（点击分区/
         // 水波纹档位），重装恢复诉求成立，随包导出；空文件不导出（完整模式设备互备
         // 不清空对方 E-InK 偏好）
         EinkLegacyPrefsStore.exportAll().takeIf { it.isNotEmpty() }?.let { einkPrefs ->

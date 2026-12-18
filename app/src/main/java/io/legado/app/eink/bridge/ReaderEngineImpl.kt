@@ -53,6 +53,7 @@ import io.legado.app.help.config.ReadBookConfig
 import io.legado.app.help.readaloud.cast.CastAssignmentStore
 import io.legado.app.help.scanFontFiles
 import io.legado.app.model.CacheBook
+import io.legado.app.model.ParagraphBubbleSource
 import io.legado.app.model.ReadBook
 import io.legado.app.model.cache.CacheDownloadRequest
 import io.legado.app.model.cache.ChapterSelection
@@ -714,12 +715,15 @@ internal object ReaderEngineImpl : ReaderEngine, KoinComponent {
      * 完整模式 `ReadBookController.clickImg` 的执行环境——书源 JS 上下文
      * 里求值图片选项的 `click` 脚本，注入 java（[SourceLoginJsExtensions]）/
      * book / chapter / result 绑定；脚本通常调 `java.showBrowser` 弹
-     * [io.legado.app.ui.widget.dialog.BottomWebViewDialog]（段评半屏评论页）。
+     * [io.legado.app.ui.widget.dialog.BottomWebViewDialog]（段评 WebView
+     * 评论页，弹窗高度遵循宿主段评弹窗设置）。
      *
      * 「点击图片方式」设置语义：禁用（3）不分派；仅在线书（2）对本地书
      * 不分派；其余按单次点击分派——图片查看器（1）与双击触发（4）在
      * E-Ink 无对应交互（模块无图片查看器、无图点双击手势），降级为单次
-     * 点击分派脚本，弹层内容不因此变化。
+     * 点击分派脚本，弹层内容不因此变化。段评气泡弹窗高度沿用完整模式
+     * 同键设置（[io.legado.app.domain.model.settings.ReadSettings.paragraphCommentHeightPercent]），
+     * 不再强制全屏或覆盖书源弹窗配置。
      */
     override fun dispatchImageAction(action: String, source: String) {
         val now = System.currentTimeMillis()
@@ -734,11 +738,12 @@ internal object ReaderEngineImpl : ReaderEngine, KoinComponent {
         activity.lifecycleScope.launch(Dispatchers.IO) {
             try {
                 val bookSource = ReadBook.bookSource ?: return@launch
-                // 墨水屏呈现：showBrowser 弹框强制全屏展开、无 dim、下滑直接
-                // 关闭（完整模式 ReadBookController 路径保持默认半屏面板）
+                val heightPercent =
+                    readSettingsRepository.currentSettings.paragraphCommentHeightPercent
                 val java = SourceLoginJsExtensions(
                     activity, bookSource, BookType.text,
-                    forceFullscreenBrowser = true,
+                    browserHeightPercent =
+                        ParagraphBubbleSource.paragraphCommentHeightPercent(heightPercent, source),
                 )
                 val book = ReadBook.book ?: return@launch
                 val chapter = appDb.bookChapterDao.getChapter(
@@ -813,9 +818,9 @@ internal object ReaderEngineImpl : ReaderEngine, KoinComponent {
      * 复刻完整模式 ReadBookViewModel.confirmPayAction 与漫画侧
      * MangaReaderActionRepository.payCurrentChapter——书源 JS 上下文里
      * 求值 payAction（绑定 book/chapter）：
-     *  - 返回 URL：经 [BottomWebViewDialog] 打开付费页（墨水屏强制全屏
-     *    呈现 + 翻页控制条，与段评 showBrowser 同呈现口径），Cookie 随
-     *    sourceKey 绑定书源；
+     *  - 返回 URL：经 [BottomWebViewDialog] 打开付费页（墨水屏章节付费页
+     *    强制全屏呈现 + 翻页控制条；段评 showBrowser 不走该定制，弹窗高度
+     *    沿用宿主段评设置），Cookie 随 sourceKey 绑定书源；
      *  - 返回 true：清当前章缓存 → 重拉目录替换入库 →
      *    [ReadBook.onChapterListUpdated] 刷新会话并自动重载当前章
      *    （内容更新经既有回调推送模块）。

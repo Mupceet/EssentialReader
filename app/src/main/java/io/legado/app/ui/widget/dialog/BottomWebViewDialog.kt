@@ -471,7 +471,7 @@ class BottomWebViewDialog() : BottomSheetDialogFragment(R.layout.dialog_web_view
             }
         }
 
-        // 墨水屏翻页控制条（eink 分派路径强制开启；书源 config 亦可 opt-in）
+        // 墨水屏翻页控制条（章节付费页路径强制开启；书源 config 亦可 opt-in）
         config.pageControls?.let { enabled ->
             pageControlsEnabled = enabled
             binding.pageControlsBar.visibility = if (enabled) View.VISIBLE else View.GONE
@@ -876,9 +876,9 @@ class BottomWebViewDialog() : BottomSheetDialogFragment(R.layout.dialog_web_view
         var scrollNoDraggable: Boolean? = null,
 
         /**
-         * 墨水屏翻页控制条（eink 分派路径经
-         * `forcedFullscreenBrowserConfig` 强制开启；书源 config 亦可
-         * opt-in）：底部悬浮「上一页 / 关闭 / 下一页」三键。WebView
+         * 墨水屏翻页控制条（章节付费页经 `forcedFullscreenBrowserConfig`
+         * 强制开启；书源 config 亦可 opt-in）：底部悬浮「上一页 / 关闭 /
+         * 下一页」三键。WebView
          * 触摸滚动在墨水屏上不可靠，改按钮按视口一半步进滚动
          * （50% 重叠保持上下文连续、无动画），关闭键直接 dismiss。
          */

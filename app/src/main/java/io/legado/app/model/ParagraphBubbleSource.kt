@@ -96,6 +96,14 @@ object ParagraphBubbleSource {
         return hasParagraphCommentMetadata(options)
     }
 
+    /**
+     * 段评弹窗高度百分比：宿主设置非 0 且图片确认为段评气泡时才应用，
+     * 其余返回 0（跟随书源提供的弹窗高度/默认）。完整模式与 E-Ink 图片
+     * 动作分派共用同一判据。
+     */
+    fun paragraphCommentHeightPercent(configuredPercent: Int, src: String): Int =
+        if (configuredPercent != 0 && isParagraphComment(src)) configuredPercent else 0
+
     private fun parseUncached(value: String): Spec? {
         if (value.startsWith(SCHEME_PREFIX, ignoreCase = true)) return parseBubbleScheme(value)
         if (value.startsWith(NATIVE_PREFIX, ignoreCase = true)) return parseNative(value)

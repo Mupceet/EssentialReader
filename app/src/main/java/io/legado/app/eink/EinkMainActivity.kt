@@ -56,7 +56,7 @@ class EInkMainActivity : EInkHostActivity() {
     override fun onInstallEngines() = EInkBridge.install()
 
     /**
-     * 挂载为端口弹层的宿主 Activity（段评半屏 WebView 等宿主 DialogFragment
+     * 挂载为端口弹层的宿主 Activity（段评 WebView 等宿主 DialogFragment
      * 的事务宿主与生命周期作用域；见 EInkBridge.attachHostActivity）。
      * 基类 onCreate 为 final 编排，onStart/onStop 是可用的生命周期挂点。
      */

@@ -2134,11 +2134,8 @@ class ReadBookController(
                 val heightPercent = readSettingsGateway.currentSettings.paragraphCommentHeightPercent
                 val java = SourceLoginJsExtensions(
                     activity, source, BookType.text,
-                    browserHeightPercent = if (heightPercent != 0 && ParagraphBubbleSource.isParagraphComment(src)) {
-                        heightPercent
-                    } else {
-                        0
-                    },
+                    browserHeightPercent =
+                        ParagraphBubbleSource.paragraphCommentHeightPercent(heightPercent, src),
                 )
                 val book = ReadBook.book ?: return@launch
                 val chapter =
