@@ -247,7 +247,15 @@ afterEvaluate {
     //         iReader 品牌判据与屏保能力门控合并为 platform 级共用）；非
     //         破坏——纯新增公共对象与入口基类生命周期间接挂点，未注册/未
     //         挂载行为不变，旧宿主零改动；
-                version = "0.8.4"
+    // 0.8.5 = 页内注释跨桥（非破坏——新增字段/成员均带默认）：
+    //         ReaderPageLine 增 links（行内书内链接 run，宿主映射器合并相邻
+    //         同链接段）、ReaderImageSlot 增 link（带链接小图，null = 不参与
+    //         点按命中）、ReaderEngine 增 loadInPageNote（suspend，三态 sealed
+    //         ReaderInPageNoteResult：Shown / JumpOnly / NotFound；默认 NotFound
+    //         = 旧宿主点按链接无响应的诚实降级）。模块侧点按分发插入链接命中
+    //         （带链接图片 → 已有标记 → 文本链接 → 分区）、链接文本画细下划线、
+    //         EInkDialog 底部弹框就地展示注释正文；
+                version = "0.8.5"
             }
         }
     }

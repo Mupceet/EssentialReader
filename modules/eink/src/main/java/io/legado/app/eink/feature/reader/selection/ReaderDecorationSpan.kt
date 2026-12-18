@@ -1,6 +1,7 @@
 package io.legado.app.eink.feature.reader.selection
 
 import io.legado.app.eink.contract.ReaderDecorationRun
+import io.legado.app.eink.contract.ReaderLinkRun
 import io.legado.app.eink.contract.ReaderPageLine
 
 /**
@@ -32,9 +33,28 @@ fun decorationSpanX(
     line: ReaderPageLine,
     run: ReaderDecorationRun,
     measureChunk: (chunkIndex: Int, text: String) -> Float,
+): Pair<Float, Float>? = rangeSpanX(line, run.start, run.end, measureChunk)
+
+/**
+ * 行内半开区间 [start, end) → x 跨度：装饰 run 与链接 run 共用同一把尺
+ * （[inkRange] 剔段首缩进、[charStartX]/[charEndX] 取真实字形边缘）。
+ * 越界或空区间返回 null。
+ */
+internal fun rangeSpanX(
+    line: ReaderPageLine,
+    start: Int,
+    end: Int,
+    measureChunk: (chunkIndex: Int, text: String) -> Float,
 ): Pair<Float, Float>? {
     val text = lineText(line)
-    if (run.start < 0 || run.end > text.length || run.start >= run.end) return null
-    val (from, to) = inkRange(text, run.start, run.end) ?: return null
+    if (start < 0 || end > text.length || start >= end) return null
+    val (from, to) = inkRange(text, start, end) ?: return null
     return charStartX(line, from, measureChunk) to charEndX(line, to, measureChunk)
 }
+
+/** 链接 run → x 跨度（0.8.5 链接下划线绘制用，尺同装饰 run）。 */
+fun linkSpanX(
+    line: ReaderPageLine,
+    link: ReaderLinkRun,
+    measureChunk: (chunkIndex: Int, text: String) -> Float,
+): Pair<Float, Float>? = rangeSpanX(line, link.start, link.end, measureChunk)

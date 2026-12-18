@@ -137,6 +137,12 @@ class ReaderPageLine(
      * 只按值建画笔，不做字体加载与差值推断。
      */
     val chunkOverrides: List<ReaderChunkPaintOverride?> = emptyList(),
+
+    /**
+     * 本行的书内链接段（缺省空，旧宿主无链接）。区间为行内拼接文本的
+     * UTF-16 半开区间，口径同 [decorations]；宿主映射器已合并相邻同链接段。
+     */
+    val links: List<ReaderLinkRun> = emptyList(),
 )
 
 /**
@@ -185,6 +191,13 @@ class ReaderImageSlot(
      * 槽位不参与点按命中）。
      */
     val action: String? = null,
+
+    /**
+     * 图片携带的书内链接（宿主排版元素 link 透传；null/空 = 无链接语义，
+     * 槽位不参与链接点按命中）。典型用法是外层 `<a href>` 包住的小图
+     * （注释图标）。
+     */
+    val link: String? = null,
 )
 
 /**
@@ -314,6 +327,22 @@ class ReaderDecorationRun(
 
     /** 下划线/删除线/荧光带颜色（宿主灰度换算后；null = 模块主题文字色）。 */
     val underlineColorArgb: Int? = null,
+)
+
+/**
+ * 行内一段书内链接（0.8.5 起）。区间为行内拼接文本的 UTF-16 半开区间
+ * [start, end)；[link] 是宿主排版元素 link 的原样字符串（相对/绝对书内
+ * 链接，解析在宿主侧）。
+ *
+ * 宿主映射义务：同行相邻且 link 全等的段合并为一个 run；无链接的段不成
+ * run。模块给链接文本画下划线提示可点，点按命中经
+ * [ReaderEngine.loadInPageNote] 就地取注释正文。
+ */
+@Stable
+class ReaderLinkRun(
+    val start: Int,
+    val end: Int,
+    val link: String,
 )
 
 /**

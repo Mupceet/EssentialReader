@@ -27,22 +27,31 @@ enum class ReaderTapDispatch {
     /** 点按标记浮条在场（无选区）：点浮条外收浮条，吞掉本次点按。 */
     DISMISS_MARKING_BAR,
 
+    /**
+     * 页内注释浮层在场（0.8.5）：点浮层外收浮层，吞掉本次点按——与收浮条
+     * 同一语义，注释阅读中点按不翻页、不唤菜单。
+     */
+    DISMISS_IN_PAGE_NOTE,
+
     /** 无浮层：点按先查标记命中，未命中/标记失效静默回落分区行为。 */
     ZONE_OR_MARKING_HIT,
 }
 
 /**
  * 点按分派：操作条展开优先收起；其次浮层/残留选区（选区优先于标记浮条
- * ——两者不会同时在场，选区建立时标记浮条随行关闭）；都没有才走分区行为。
+ * ——两者不会同时在场，选区建立时标记浮条随行关闭；注释浮层同理，选区/
+ * 浮条在场时不可能是它打开的）；都没有才走分区行为。
  */
 fun readerTapDispatch(
     controlsVisible: Boolean,
     hasSelection: Boolean,
     hasMarkingBar: Boolean,
+    hasInPageNote: Boolean = false,
 ): ReaderTapDispatch = when {
     controlsVisible -> ReaderTapDispatch.COLLAPSE_CONTROLS
     hasSelection -> ReaderTapDispatch.DISMISS_SELECTION
     hasMarkingBar -> ReaderTapDispatch.DISMISS_MARKING_BAR
+    hasInPageNote -> ReaderTapDispatch.DISMISS_IN_PAGE_NOTE
     else -> ReaderTapDispatch.ZONE_OR_MARKING_HIT
 }
 
@@ -63,6 +72,22 @@ fun imageActionSlotAt(
     y: Float,
 ): ReaderImageSlot? = page.images.firstOrNull { slot ->
     slot.action != null &&
+        x >= slot.x0 && x <= slot.x1 &&
+        y >= slot.lineTop && y <= slot.lineBottom
+}
+
+/**
+ * 点按命中的带书内链接图片槽位（0.8.5 页内注释；外层 `<a href>` 包住的小图
+ * 是典型用法）。命中规则与 [imageActionSlotAt] 同（行盒矩形），但判据是
+ * link 非空；无链接的图片不参与命中。调用方拿到槽位后把 link 原样上抛，
+ * 解析与展示不在本层。
+ */
+fun imageLinkSlotAt(
+    page: ReaderPageSnapshot,
+    x: Float,
+    y: Float,
+): ReaderImageSlot? = page.images.firstOrNull { slot ->
+    !slot.link.isNullOrBlank() &&
         x >= slot.x0 && x <= slot.x1 &&
         y >= slot.lineTop && y <= slot.lineBottom
 }

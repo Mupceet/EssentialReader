@@ -651,6 +651,45 @@ interface ReaderEngine {
      */
     fun dispatchImageAction(action: String, source: String) {}
 
+    // ---- 页内注释（书内链接就地展示，可选能力，默认不支持）----
+
+    /** [ReaderEngine.loadInPageNote] 的结果（三态，禁用 nullable）。 */
+    sealed interface ReaderInPageNoteResult {
+
+        /**
+         * 目标可定位且有可展示的注释正文（宿主已按自身长度上限判定，超限
+         * 的不归此分支）。[chapterIndex]/[chapterPos] 供「跳转到注释位置」
+         * 经 [jumpToPosition] 使用。
+         */
+        data class Shown(
+            val text: String,
+            val chapterIndex: Int,
+            val chapterPos: Int,
+        ) : ReaderInPageNoteResult
+
+        /**
+         * 目标可定位但无可展示正文（指向标题/整章、正文为图或超过宿主长度
+         * 上限）——调用方按跳转处理。
+         */
+        data class JumpOnly(val chapterIndex: Int, val chapterPos: Int) : ReaderInPageNoteResult
+
+        /** 目标无法定位（非书内链接、锚点缺失、无会话）——调用方不响应，与无此能力一致。 */
+        data object NotFound : ReaderInPageNoteResult
+    }
+
+    /**
+     * 解析书内链接并取注释正文：[link] 为 [ReaderPageLine.links] /
+     * [ReaderImageSlot.link] 透传的链接串原样回传。
+     *
+     * suspend：在调用方协程上下文执行，宿主内部自行调度 IO（目标章节正文
+     * 可能需现读现处理），不抛异常。
+     *
+     * 默认实现 = [ReaderInPageNoteResult.NotFound]——旧宿主上点按书内链接
+     * 无响应（诚实降级：快照已带链接但宿主不解析）。
+     */
+    suspend fun loadInPageNote(link: String): ReaderInPageNoteResult =
+        ReaderInPageNoteResult.NotFound
+
     // ---- 会话书源信息（可选能力，默认无）----
 
     /**

@@ -126,6 +126,12 @@
 - **`ReaderPageSnapshot.kt`** — 排版产物页快照：宿主把引擎排版结果映射
   而来（渲染侧唯一职责），模块自持画布绘制。坐标原样拷贝、构建后
   不可变、画笔规格只含测量耦合参数。
+- **页内注释（0.8.5 起）** — `ReaderPageSnapshot` 新增 `ReaderPageLine.links`
+  （行内书内链接 run，映射义务：同行相邻同链接段合并）与 `ReaderImageSlot.link`
+  （带链接小图）；`ReaderEngine` 新增带默认实现的 `loadInPageNote(link)`
+  （suspend，三态 `ReaderInPageNoteResult`：Shown / JumpOnly / NotFound）。旧宿主
+  零改动即降级（快照无链接、返回 NotFound，点按书内链接无响应）；要启用须在
+  映射器透传排版元素的 link 并实现「定位目标 + 取注释正文」（见各成员 KDoc）。
 
 ## 5. 通用约定
 
@@ -145,7 +151,7 @@
   | 端口能力声明 = false | 段评气泡（`supportsReviewBubbles`）；书签/笔记两特性粒度（`supportsMarkings`/`supportsBookmarks`，各管阅读内+目录页两表面） | 仅隐藏该能力入口，端口其余功能保留 |
   | 列表式能力声明 | 应用字体系统预设档（`supportedAppFontPresets`，档位值集即能力；0 = 系统默认恒在） | 未声明的预设档不渲染 |
   | 会话级动态门控 | 章节付费（`hasPayAction`）、书源信息行（`sessionSourceInfo` 返回 null） | 入口/信息段按当前会话状态显隐（能力随书籍/书源变化，非装配期恒定） |
-  | 端口成员默认空实现 | 云端进度同步、图片动作分派、进书预取、字体端口成员等 | 行为缺席但无死路径（点按图片无响应 = 完整模式「禁用」口径） |
+  | 端口成员默认空实现 | 云端进度同步、图片动作分派、进书预取、字体端口成员、页内注释（`loadInPageNote`）等 | 行为缺席但无死路径（点按图片无响应 = 完整模式「禁用」口径；点按书内链接无响应） |
   | `styleCatalog()` 返回 null | 排版协商目录 | 回落内置 17 参数基线，协商扩展参数设置行隐藏 |
   | 目录参数级声明 | 逐排版参数（`available=false` / `Locked` / `Presets`） | 设置行隐藏 / 置灰锁定值 / 仅预设按钮组 |
 

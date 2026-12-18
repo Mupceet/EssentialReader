@@ -65,11 +65,13 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.zIndex
 import androidx.appcompat.content.res.AppCompatResources
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
@@ -103,14 +105,18 @@ import io.legado.app.eink.feature.reader.selection.ReaderThoughtDialog
 import io.legado.app.eink.feature.reader.selection.buildSelection
 import io.legado.app.eink.feature.reader.selection.captureSegment
 import io.legado.app.eink.feature.reader.selection.chapterPositionOf
+import io.legado.app.eink.feature.reader.selection.charEndX
+import io.legado.app.eink.feature.reader.selection.charStartX
 import io.legado.app.eink.feature.reader.selection.draggingEndpointIsStart
 import io.legado.app.eink.feature.reader.selection.findDecorationAt
+import io.legado.app.eink.feature.reader.selection.findLinkAt
 import io.legado.app.eink.feature.reader.selection.flipCaptureRange
 import io.legado.app.eink.feature.reader.selection.flipDirectionForDrag
 import io.legado.app.eink.feature.reader.selection.flipEdgeHit
 import io.legado.app.eink.feature.reader.selection.handleAnchors
 import io.legado.app.eink.feature.reader.selection.hitTest
 import io.legado.app.eink.feature.reader.selection.imageActionSlotAt
+import io.legado.app.eink.feature.reader.selection.imageLinkSlotAt
 import io.legado.app.eink.feature.reader.selection.joinSegments
 import io.legado.app.eink.feature.reader.selection.markingIdForSelection
 import io.legado.app.eink.feature.reader.selection.mergeSegment
@@ -342,6 +348,10 @@ fun ReaderRoute(
     // 划线或想法（类型由 note 派生），浮条锚定命中 run 几何（无选区/把手/
     // 下划线预览），markingId 供删除键即时可用（松手场景无 id 的时序此处不存在）
     var markingBar by remember { mutableStateOf<ReaderMarkingBar?>(null) }
+    // 页内注释浮层锚点（0.8.5 改版）：命中链接的画布矩形，浮层贴其周围展示。
+    // 位置是视图事实，不进 VM——正文状态在 uiState.inPageNote，锚点在此与
+    // 之同生死（页变/选区建立/浮层关闭一并清）
+    var inPageNoteAnchor by remember { mutableStateOf<ReaderLinkAnchor?>(null) }
     // pageVersion 推进 = 选区所在内容已被替换：选区、冻结态、想法弹层与
     // 点按浮条/浮窗一并清空，浮层随内容变化关闭，不残留幽灵浮层（在途
     // 提交按各自现读现判护栏落失效/失败分支）。松手落划线后的宿主重排
@@ -392,6 +402,9 @@ fun ReaderRoute(
         committedSelection = null
         thoughtDraft = null
         markingBar = null
+        // 页内注释浮层随内容变化关闭：锚点是旧页坐标，正文也不再对应本页
+        inPageNoteAnchor = null
+        viewModel.dismissInPageNote()
     }
     val scope = rememberCoroutineScope()
 
@@ -807,13 +820,17 @@ fun ReaderRoute(
         }
     }
 
-    // 返回键逐级回退：排版弹层 → 设置面板 → 收起操作条 → 退出阅读
-    // （弹层期间排版面板保留，返回即回到排版展开态）
+    // 返回键逐级回退：排版弹层 → 设置面板 → 收起操作条 → 页内注释浮层 →
+    // 退出阅读（弹层期间排版面板保留，返回即回到排版展开态）
     BackHandler {
         when {
             styleDialog != null -> styleDialog = null
             panel != null -> panel = null
             uiState.controlsVisible -> viewModel.hideControls()
+            inPageNoteAnchor != null -> {
+                inPageNoteAnchor = null
+                viewModel.dismissInPageNote()
+            }
             else -> exitReader()
         }
     }
@@ -923,9 +940,11 @@ fun ReaderRoute(
                     selectionSession != null && sel != null -> Unit
                     sel != null -> {
                         selection = sel
-                        // 新选区建立（长按选词）：点按标记浮条随行关闭，
-                        // 避免选区预览与标记浮条双浮层叠加
+                        // 新选区建立（长按选词）：点按标记浮条与页内注释浮层
+                        // 随行关闭，避免选区预览与浮层叠加
                         markingBar = null
+                        inPageNoteAnchor = null
+                        viewModel.dismissInPageNote()
                     }
                     else -> {
                         // 清区路径（点外/点按浮条外）随行复位冻结与待确认提交，
@@ -980,6 +999,18 @@ fun ReaderRoute(
             // 可交互图片点击（段评气泡）→ 宿主执行动作脚本（脚本求值与
             // 弹层都在宿主侧，旧宿主默认无操作）
             onImageAction = viewModel::dispatchImageAction,
+            // 书内链接点按 → 记录命中矩形锚点 + 宿主取注释正文，浮层贴链接
+            // 周围就地展示（0.8.5 改版）
+            onLinkTap = { link, anchor ->
+                inPageNoteAnchor = anchor
+                viewModel.openInPageNote(link)
+            },
+            inPageNote = uiState.inPageNote,
+            inPageNoteAnchor = inPageNoteAnchor,
+            onInPageNoteDismiss = {
+                inPageNoteAnchor = null
+                viewModel.dismissInPageNote()
+            },
         )
 
         // 面板/弹框外空白区一次性收起：直接回到干净阅读界面
@@ -1362,13 +1393,19 @@ fun ReaderRoute(
  *   固定唤操作条、其余格默认下一页；其它面板「点击区域」蒙层可在
  *   上一页/下一页间改配）分发菜单/下一页/上一页；无选区点按
  *   命中带动作脚本的图片槽位（段评气泡）改为上抛 [onImageAction]（脚本
- *   求值与弹层在宿主侧）；命中已有标记（行内装饰 run 且 markingId 非空
+ *   求值与弹层在宿主侧）；
+ *   - 带书内链接的图片槽位与文本书内链接（0.8.5）上抛 [onLinkTap]（链接串 +
+ *     命中矩形锚点）——链接解析与注释正文在宿主侧，模块以锚点为基准在链接
+ *     周围就地展示注释浮层（[ReaderInPageNotePopup]，无标头无跳转）；链接
+ *     文本画细下划线提示可点；
+ *   命中已有标记（行内装饰 run 且 markingId 非空
  *   ——空串为宿主高亮规则等非用户标记来源，视为未命中）改为上抛
  *   [onMarkingTap]（划线/想法 →
  *   同一操作条，想法键再开编辑更新弹框；标记失效静默回落分区行为；
  *   [selectionEnabled] = false
  *   降级宿主不启用）；浮层在场时点按只收它们并吞掉本次点按（选区经
- *   [onSelectionChange] 置空清区、点按标记操作条经 [onMarkingBarDismiss] 收取），
+ *   [onSelectionChange] 置空清区、点按标记操作条经 [onMarkingBarDismiss] 收取、
+ *   页内注释浮层经 [onInPageNoteDismiss] 收取），
  *   不翻页、不唤操作条，也不查标记（见 readerTapDispatch）；
  * - 长按正文选词（震动反馈；[selectionEnabled] = false 笔记能力关闭时
  *   整体不启用——契约 §3.3 降级语义，不选词不触觉），拖拽延伸选区末端：
@@ -1438,6 +1475,10 @@ internal fun ReaderScreen(
     onMarkingBarDismiss: () -> Unit,
     onMarkingAction: (ReaderMarkingAction) -> Unit,
     onImageAction: (action: String, source: String) -> Unit,
+    onLinkTap: (link: String, anchor: ReaderLinkAnchor) -> Unit,
+    inPageNote: ReaderInPageNoteUiState?,
+    inPageNoteAnchor: ReaderLinkAnchor?,
+    onInPageNoteDismiss: () -> Unit,
 ) {
     // 纯净阅读底色/字色随日/夜间主题（决策 B1/B2 修订：仍不读取
     // bgStrEInk / textColorEInk 等用户配色配置，颜色由主题统一下发）。
@@ -1510,6 +1551,8 @@ internal fun ReaderScreen(
         var selectionDragActive by remember { mutableStateOf(false) }
         // 画布实测宽：操作条 x 钳制不越界
         var canvasWidthPx by remember { mutableStateOf(0) }
+        // 画布实测高：页内注释浮层摆位（上/下侧别与高度上限）需要
+        var canvasHeightPx by remember { mutableStateOf(0) }
         // 排版画布铺满整个阅读区（页眉/页脚装饰空间含在内，由宿主分页器
         // 预留——与完整模式「画布全屏 + 装饰画在预留区」同构）。页眉/页脚
         // 以宿主预留高度定高叠加在画布上，落在正文避让出的预留区内
@@ -1518,12 +1561,14 @@ internal fun ReaderScreen(
                 .fillMaxSize()
                 .onSizeChanged { size ->
                     canvasWidthPx = size.width
+                    canvasHeightPx = size.height
                     onContentSized(size.width, size.height)
                 }
                 .pointerInput(
                     state.controlsVisible,
                     selection != null,
                     markingSelection != null,
+                    inPageNote != null,
                 ) {
                         detectTapGestures { offset ->
                             when (
@@ -1531,6 +1576,7 @@ internal fun ReaderScreen(
                                     controlsVisible = state.controlsVisible,
                                     hasSelection = selection != null,
                                     hasMarkingBar = markingSelection != null,
+                                    hasInPageNote = inPageNote != null,
                                 )
                             ) {
                                 // 收起操作条
@@ -1552,6 +1598,13 @@ internal fun ReaderScreen(
                                 // 下层分区行为
                                 ReaderTapDispatch.DISMISS_MARKING_BAR -> {
                                     onMarkingBarDismiss()
+                                    return@detectTapGestures
+                                }
+                                // 页内注释浮层态（0.8.5 改版）：点浮层外只收
+                                // 浮层，吞掉本次点按——注释阅读中点按不翻页、
+                                // 不唤菜单（同收浮条语义）
+                                ReaderTapDispatch.DISMISS_IN_PAGE_NOTE -> {
+                                    onInPageNoteDismiss()
                                     return@detectTapGestures
                                 }
                                 ReaderTapDispatch.ZONE_OR_MARKING_HIT -> Unit
@@ -1606,19 +1659,59 @@ internal fun ReaderScreen(
                                         return@detectTapGestures
                                     }
                                 }
+                                // 带书内链接的图片（注释小图等，0.8.5）：同可交互图片，
+                                // 行内小图矩形嵌在视觉行内，文本命中会把它误读成相邻
+                                // 文字，故先于标记与文本链接判定。锚点 = 槽位矩形，
+                                // 浮层贴其周围展示
+                                imageLinkSlotAt(page, offset.x, offset.y)?.let { slot ->
+                                    onLinkTap(
+                                        slot.link.orEmpty(),
+                                        ReaderLinkAnchor(
+                                            slot.x0, slot.lineTop, slot.x1, slot.lineBottom,
+                                        ),
+                                    )
+                                    return@detectTapGestures
+                                }
                             }
-                            if (selectionEnabled && page != null) {
-                                val hit = hitTest(page, offset.x, offset.y, measureContent)
-                                if (hit != null) {
-                                    val run = page.lines.getOrNull(hit.lineIndex)
-                                        ?.let { line -> findDecorationAt(line, hit.charIndex) }
-                                    if (run != null && run.markingId.isNotEmpty()) {
-                                        selectionOfDecoration(page, hit.lineIndex, run)
-                                            ?.let { marking ->
-                                                onMarkingTap(marking, run.markingId, zoneBehavior)
-                                                return@detectTapGestures
-                                            }
-                                    }
+                            val textHit = if (page != null) {
+                                hitTest(page, offset.x, offset.y, measureContent)
+                            } else {
+                                null
+                            }
+                            if (selectionEnabled && page != null && textHit != null) {
+                                val run = page.lines.getOrNull(textHit.lineIndex)
+                                    ?.let { line -> findDecorationAt(line, textHit.charIndex) }
+                                if (run != null && run.markingId.isNotEmpty()) {
+                                    selectionOfDecoration(page, textHit.lineIndex, run)
+                                        ?.let { marking ->
+                                            onMarkingTap(marking, run.markingId, zoneBehavior)
+                                            return@detectTapGestures
+                                        }
+                                }
+                            }
+                            // 文本书内链接（上标注释号等，0.8.5）：已有标记未命中才判定；
+                            // 不依赖 selectionEnabled——链接不是选区交互。锚点 =
+                            // 行盒高 × run 横向区间（段起点真值 + 前缀宽测量，与
+                            // 选区浮条锚定同一把尺），浮层贴其周围展示
+                            if (textHit != null) {
+                                val linkLine = page?.lines?.getOrNull(textHit.lineIndex)
+                                val link = linkLine?.let { findLinkAt(it, textHit.charIndex) }
+                                if (link != null && linkLine != null) {
+                                    val measure = measureContent
+                                    onLinkTap(
+                                        link.link,
+                                        ReaderLinkAnchor(
+                                            left = charStartX(linkLine, link.start) { _, text ->
+                                                measure(text)
+                                            },
+                                            top = linkLine.top,
+                                            right = charEndX(linkLine, link.end) { _, text ->
+                                                measure(text)
+                                            },
+                                            bottom = linkLine.bottom,
+                                        ),
+                                    )
+                                    return@detectTapGestures
                                 }
                             }
                             zoneBehavior()
@@ -1930,6 +2023,24 @@ internal fun ReaderScreen(
                         onAction = onMarkingAction,
                     )
                 }
+            }
+            // 页内注释浮层（0.8.5 改版）：锚定命中链接周围就地展示注释正文，
+            // 无标头无跳转（真机反馈：底部面板离内容远；跳过去回不来）。
+            // 选区/浮条/菜单在场时随行隐藏——它们互斥，进入任一形态即收浮层
+            if (
+                inPageNote != null && inPageNoteAnchor != null &&
+                selection == null && markingSelection == null &&
+                !state.controlsVisible
+            ) {
+                ReaderInPageNotePopup(
+                    state = inPageNote,
+                    anchor = inPageNoteAnchor,
+                    canvasWidthPx = canvasWidthPx.toFloat(),
+                    canvasHeightPx = canvasHeightPx.toFloat(),
+                    // 弹框正文随阅读字体（正文排版画笔的 typeface）
+                    contentFontFamily = state.page?.contentSpec?.typeface?.let { FontFamily(it) },
+                    modifier = Modifier.zIndex(2f),
+                )
             }
             if (state.isLoading && state.page == null) {
                 Box(

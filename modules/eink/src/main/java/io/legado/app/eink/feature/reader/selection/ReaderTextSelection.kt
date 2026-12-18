@@ -2,6 +2,7 @@ package io.legado.app.eink.feature.reader.selection
 
 import androidx.compose.runtime.Stable
 import io.legado.app.eink.contract.ReaderDecorationRun
+import io.legado.app.eink.contract.ReaderLinkRun
 import io.legado.app.eink.contract.ReaderPageBookmarkContent
 import io.legado.app.eink.contract.ReaderPageLine
 import io.legado.app.eink.contract.ReaderPageSnapshot
@@ -101,6 +102,10 @@ internal fun chapterPositionOf(line: ReaderPageLine, charIndex: Int): Int {
  */
 fun findDecorationAt(line: ReaderPageLine, charIndex: Int): ReaderDecorationRun? =
     line.decorations.firstOrNull { charIndex in it.start until it.end }
+
+/** 行内书内链接命中（0.8.5）：返回第一个覆盖 [charIndex] 的链接 run（区间 [start, end)，右端开）。 */
+fun findLinkAt(line: ReaderPageLine, charIndex: Int): ReaderLinkRun? =
+    line.links.firstOrNull { charIndex in it.start until it.end }
 
 /**
  * 点按命中装饰的选区快照（v2 点按流）：run 行内区间 → 选区两端与正文区间

@@ -99,6 +99,38 @@ class ReaderSelectionInteractionPolicyTest {
     }
 
     @Test
+    fun `页内注释浮层在场时点按只收浮层`() {
+        assertEquals(
+            ReaderTapDispatch.DISMISS_IN_PAGE_NOTE,
+            readerTapDispatch(
+                controlsVisible = false,
+                hasSelection = false,
+                hasMarkingBar = false,
+                hasInPageNote = true,
+            ),
+        )
+        // 注释浮层排在选区/标记浮条之后（三者互斥，防御顺序固定）
+        assertEquals(
+            ReaderTapDispatch.DISMISS_SELECTION,
+            readerTapDispatch(
+                controlsVisible = false,
+                hasSelection = true,
+                hasMarkingBar = false,
+                hasInPageNote = true,
+            ),
+        )
+        assertEquals(
+            ReaderTapDispatch.DISMISS_MARKING_BAR,
+            readerTapDispatch(
+                controlsVisible = false,
+                hasSelection = false,
+                hasMarkingBar = true,
+                hasInPageNote = true,
+            ),
+        )
+    }
+
+    @Test
     fun `无浮层时点按回落分区行为与标记命中`() {
         assertEquals(
             ReaderTapDispatch.ZONE_OR_MARKING_HIT,

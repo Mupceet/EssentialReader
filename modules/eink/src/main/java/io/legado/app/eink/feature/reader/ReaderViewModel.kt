@@ -21,6 +21,7 @@ import io.legado.app.eink.contract.PageTurnRippleMode
 import io.legado.app.eink.contract.ReaderBookSnapshot
 import io.legado.app.eink.contract.ReaderCloudProgress
 import io.legado.app.eink.contract.ReaderEngine
+import io.legado.app.eink.contract.ReaderEngine.ReaderInPageNoteResult
 import io.legado.app.eink.contract.ReaderSourceInfo
 import io.legado.app.eink.contract.ReaderEngineCallback
 import io.legado.app.eink.contract.ReaderFontOption
@@ -43,6 +44,7 @@ import io.legado.app.eink.feature.reader.selection.toPageBookmarkContent
 import io.legado.app.eink.session.ReaderSessionCache
 import java.text.Collator
 import java.util.Locale
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -127,6 +129,8 @@ data class ReaderUiState(
     val tipSlots: ReaderTipSlots? = null,
     /** 云端进度恢复确认（非 null = 显示确认框；宿主 ConfirmRestoreProgress 同义）。 */
     val cloudProgressPrompt: ReaderCloudProgress? = null,
+    /** 页内注释弹框（0.8.5；非 null = 显示）。null = 无弹框。 */
+    val inPageNote: ReaderInPageNoteUiState? = null,
 ) {
     /** 页码显示文本，如 "3/15" */
     val pageIndicator: String
@@ -185,6 +189,16 @@ data class ReaderUiState(
     private fun slotOrFallback(slot: ReaderTipSlot?, fallback: ReaderTipSlot?): ReaderTipSlot? =
         if (tipSlots == null) fallback else slot
 }
+
+/**
+ * 页内注释浮层状态：[loading] = 已请求宿主、正文未到；[result] 为宿主返回
+ * 的结果，只有 [ReaderInPageNoteResult.Shown] 会停留在此（JumpOnly 与
+ * NotFound 都由 VM 清态不跳转，二者都不进本状态）。
+ */
+data class ReaderInPageNoteUiState(
+    val loading: Boolean,
+    val result: ReaderInPageNoteResult? = null,
+)
 
 /** 最近文件字体历史编码：换行符分隔 path 列表（列表形态留扩展余地），空串 = 无历史。 */
 internal fun decodeRecentFontPaths(encoding: String): List<String> =
@@ -966,6 +980,49 @@ class ReaderViewModel(application: Application) : AndroidViewModel(application),
      */
     fun dispatchImageAction(action: String, source: String) {
         engine.dispatchImageAction(action, source)
+    }
+
+    // ==================== 页内注释 ====================
+
+    private var inPageNoteJob: Job? = null
+
+    /**
+     * 点按书内链接：经端口取注释正文。Shown → 进浮层态；JumpOnly → 收态
+     * 不跳转（跳到注释位置回不来，真机反馈「跳转暂不开放，只在当前界面
+     * 展示」——无可展示正文时与 NotFound 同口径：点按无响应）；NotFound →
+     * 清态，与点按无响应一致。新请求取消在途请求；取消必须重抛，否则旧
+     * 请求的收尾会清掉新请求刚写入的加载态。
+     */
+    fun openInPageNote(link: String) {
+        if (link.isBlank()) return
+        inPageNoteJob?.cancel()
+        _uiState.update { it.copy(inPageNote = ReaderInPageNoteUiState(loading = true)) }
+        inPageNoteJob = viewModelScope.launch {
+            val result = try {
+                engine.loadInPageNote(link)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Throwable) {
+                // 契约要求宿主不抛；异常宿主按目标无法定位处理
+                ReaderInPageNoteResult.NotFound
+            }
+            when (result) {
+                is ReaderInPageNoteResult.Shown -> _uiState.update {
+                    it.copy(inPageNote = ReaderInPageNoteUiState(loading = false, result = result))
+                }
+
+                // JumpOnly（无可展示正文）暂不跳转：跳过去回不来。契约的
+                // 「按跳转处理」由调用方裁量，这里按无响应处理，恢复跳转
+                // 须同时解决「返回原阅读位」
+                else -> _uiState.update { it.copy(inPageNote = null) }
+            }
+        }
+    }
+
+    /** 关闭页内注释浮层（点浮层外、系统返回、页变清场）。 */
+    fun dismissInPageNote() {
+        inPageNoteJob?.cancel()
+        _uiState.update { it.copy(inPageNote = null) }
     }
 
     // ==================== 排版参数 ====================

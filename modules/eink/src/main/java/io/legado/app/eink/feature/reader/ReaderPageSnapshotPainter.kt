@@ -12,6 +12,7 @@ import io.legado.app.eink.contract.ReaderPageLine
 import io.legado.app.eink.contract.ReaderPageSnapshot
 import io.legado.app.eink.contract.ReaderPaintSpec
 import io.legado.app.eink.feature.reader.selection.decorationSpanX
+import io.legado.app.eink.feature.reader.selection.linkSpanX
 
 /**
  * Snapshot geometry and colors needed to draw a reader page.
@@ -69,6 +70,9 @@ private const val BOOKMARK_FOLD_SHADOW_START = 0.25f
 private const val BOOKMARK_FOLD_SHADOW_END = 0.40f
 private const val BOOKMARK_FOLD_SHADOW_DEPTH_RATIO = 0.18f
 private const val BOOKMARK_TAP_AREA_DP = 80f
+
+/** 书内链接下划线相对装饰下划线宽度的比例：比标记线细，读作「可点」而非「划线」。 */
+private const val LINK_UNDERLINE_SCALE = 0.75f
 
 /**
  * 折角贴窗口右上角：折线从顶边向内 [widthPx] 处斜到右边向下
@@ -304,6 +308,24 @@ internal class ReaderPageSnapshotPainter {
 
                     ReaderUnderlineVisual.HALF_BAND -> Unit // 已在字形之下处理
                 }
+            }
+        }
+
+        // 书内链接下划线（0.8.5）：链接文本画一条细实线——墨水屏无彩色，线是
+        // 唯一的可点提示（完整模式链接文本同样带下划线）。画在标记装饰之后：
+        // 同一线位两者并存时链接线在上，不改任何装饰几何。
+        for (line in snapshot.lines) {
+            val measure = measureChunk(line)
+            for (link in line.links) {
+                val span = linkSpanX(line, link, measure) ?: continue
+                drawSolidLine(
+                    canvas,
+                    span.first,
+                    span.second,
+                    line.bottom + EInkUnderlineDefaults.offsetPx(style.density),
+                    EInkUnderlineDefaults.widthPx(style.density) * LINK_UNDERLINE_SCALE,
+                    style.textColorArgb,
+                )
             }
         }
 

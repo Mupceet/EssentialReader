@@ -1,6 +1,7 @@
 package io.legado.app.eink.feature.reader.selection
 
 import io.legado.app.eink.contract.ReaderDecorationRun
+import io.legado.app.eink.contract.ReaderLinkRun
 import io.legado.app.eink.contract.ReaderPageLine
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -98,5 +99,17 @@ class ReaderDecorationSpanTest {
         )
         assertEquals(0f, endAtBoundary!!.first)
         assertEquals(30f, endAtBoundary.second)
+    }
+
+    @Test
+    fun `链接区间与装饰区间同尺`() {
+        val l = line("abcdef", "gh", positions = intArrayOf(0, 6))
+        // 字符 2..7 跨两段：左缘 = x[0] + 2 字符，右缘 = x[1] + 1 字符
+        val span = linkSpanX(l, ReaderLinkRun(2, 7, "#fn1")) { _, text -> measure(text) }
+        assertEquals(20f, span!!.first)
+        assertEquals(100f + 10f, span.second)
+        // 空区间与越界区间返回 null（不按行尾钳制）
+        assertNull(linkSpanX(l, ReaderLinkRun(5, 5, "#fn1")) { _, text -> measure(text) })
+        assertNull(linkSpanX(l, ReaderLinkRun(2, 9, "#fn1")) { _, text -> measure(text) })
     }
 }
