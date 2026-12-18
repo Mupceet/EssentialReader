@@ -1069,4 +1069,60 @@ class ReaderPageSnapshotMapperTest {
             assertNull(snapshot.images.single().link)
         }
     }
+
+    @Test
+    fun `外链与不支持的协议不下发`() {
+        // 外链点了是死路（loader 按 classifyLink 判 external → NotFound，点按无响应）：
+        // 与完整模式/加载器同尺——只下发书内链接，外链与不支持的协议不带下划线
+        val snapshot = mapElements(
+            textElement(0f, 100f, "甲", link = "https://example.com"),
+            textElement(20f, 100f, "乙", link = "javascript:void(0)"),
+            imageElement(0f, 200f, 100f, 300f, link = "https://example.com/a.png"),
+            sessionBook = localBook(),
+        )
+        assertTrue(snapshot.lines.single().links.isEmpty())
+        assertNull(snapshot.images.single().link)
+    }
+
+    @Test
+    fun `书内链接的各种形态都下发`() {
+        // EPUB 片段锚点 / 相对资源引用 / MOBI filepos：分类为书内链接的各形态
+        // 都原样下发（解析与定位在 loader，映射器不裁剪链接字符串）
+        val snapshot = mapElements(
+            textElement(0f, 100f, "甲", link = "#fn1"),
+            textElement(20f, 100f, "乙", link = "notes.xhtml#n1"),
+            textElement(40f, 100f, "丙", link = "filepos:1234"),
+            sessionBook = localBook(),
+        )
+        val runs = snapshot.lines.single().links
+        assertEquals(3, runs.size)
+        assertEquals(0, runs[0].start)
+        assertEquals(1, runs[0].end)
+        assertEquals("#fn1", runs[0].link)
+        assertEquals(1, runs[1].start)
+        assertEquals(2, runs[1].end)
+        assertEquals("notes.xhtml#n1", runs[1].link)
+        assertEquals(2, runs[2].start)
+        assertEquals(3, runs[2].end)
+        assertEquals("filepos:1234", runs[2].link)
+    }
+
+    @Test
+    fun `同链接段被无链接段隔断不并 run`() {
+        // 无链接段截断 fold：同 link 的两段拆为两条 run（区间不跨过无链接段）
+        val snapshot = mapElements(
+            textElement(0f, 100f, "甲", link = "#a"),
+            textElement(20f, 100f, "乙", link = null),
+            textElement(40f, 100f, "丙", link = "#a"),
+            sessionBook = localBook(),
+        )
+        val runs = snapshot.lines.single().links
+        assertEquals(2, runs.size)
+        assertEquals(0, runs[0].start)
+        assertEquals(1, runs[0].end)
+        assertEquals("#a", runs[0].link)
+        assertEquals(2, runs[1].start)
+        assertEquals(3, runs[1].end)
+        assertEquals("#a", runs[1].link)
+    }
 }

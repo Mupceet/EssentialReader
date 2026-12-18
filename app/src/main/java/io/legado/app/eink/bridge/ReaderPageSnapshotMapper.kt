@@ -24,6 +24,7 @@ import io.legado.app.feature.reader.platform.ReaderAndroidPaintFactory
 import io.legado.app.feature.reader.platform.ReaderAndroidPaginationStyle
 import io.legado.app.model.ImageProvider
 import io.legado.app.model.ReadBook
+import io.legado.app.model.localBook.LocalBookSemanticHtml
 import java.text.DecimalFormat
 import java.util.concurrent.ConcurrentHashMap
 import kotlin.math.roundToInt
@@ -137,7 +138,9 @@ internal object ReaderPageSnapshotMapper {
         var pendingBlankLines = 0
         var trailingBlockElement = false
         // 页内注释只对本地书成立（契约 ReaderPageLine.links / ReaderImageSlot.link 的取文方
-        // 只解析本地书）：网络书正文里的链接不下划线、不透传，点按行为与从前一致
+        // 只解析本地书）：且只下发书内链接（与完整模式/加载器同一把尺，见
+        // [isInternalLink]）——网络书、外链与不支持的协议不下发、不带下划线，
+        // 点按行为与该特性引入前一致
         val linkPassthrough = sessionBook?.isLocal == true
 
         for (element in page.elements) {
@@ -188,7 +191,7 @@ internal object ReaderPageSnapshotMapper {
                     line.highlightGrays.add(element.style.backgroundArgb?.toEInkGrayArgb())
                     line.underlineGrays.add(element.style.underline?.colorArgb?.toEInkGrayArgb())
                     line.markingIds.add(element.markingId.orEmpty())
-                    line.links.add(element.link?.takeIf { linkPassthrough }.orEmpty())
+                    line.links.add(element.link?.takeIf { linkPassthrough && isInternalLink(it) }.orEmpty())
                     // 下划线几何透传给模块（宿主样式即唯一真源，见 ReaderUnderlineGeometry）
                     line.underlines.add(element.style.underline?.toGeometry())
                     line.chunkOverrideCandidates.add(
@@ -225,8 +228,8 @@ internal object ReaderPageSnapshotMapper {
                             source = element.source,
                             action = element.action,
                             // 书内链接（外层 <a href> 包住的小图）：模块点按命中后经
-                            // loadInPageNote 取注释正文（0.8.5）；非本地书不下发
-                            link = element.link?.takeIf { linkPassthrough },
+                            // loadInPageNote 取注释正文（0.8.5）；非本地书与外链不下发
+                            link = element.link?.takeIf { linkPassthrough && isInternalLink(it) },
                         )
                     )
                 }
@@ -278,6 +281,17 @@ internal object ReaderPageSnapshotMapper {
             contentFillRatio = contentFillRatio,
         )
     }
+
+    /**
+     * 书内链接判定：与完整模式内链跳转、页内注释加载器同一把尺
+     * （[LocalBookSemanticHtml.classifyLink]，纯正则分类、无 IO）。无 scheme
+     * 的引用（`#fn1`、`notes.xhtml#n1`）与 MOBI `filepos:` / `kindle:pos:`
+     * 形态为书内链接；`http(s)` / `mailto` / `tel` / 协议相对 `//…` 外链与
+     * `javascript:` 等不支持的协议不判内链——外链点按本就是死路（加载器
+     * 判 external → NotFound），不下发即不带下划线，点按无响应与特性前一致。
+     */
+    private fun isInternalLink(link: String): Boolean =
+        LocalBookSemanticHtml.classifyLink(link) == LocalBookSemanticHtml.LinkKind.INTERNAL
 
     /** 行内累积中的文本段；flush 落盘到暂存区，边界确定后经 [toLine] 物化。 */
     private class LineBuffer {
