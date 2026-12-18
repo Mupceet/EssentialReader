@@ -23,6 +23,7 @@ import io.legado.app.eink.contract.BookHandle
 import io.legado.app.eink.contract.ReaderBookSnapshot
 import io.legado.app.eink.contract.ReaderCloudProgress
 import io.legado.app.eink.contract.ReaderEngine
+import io.legado.app.eink.contract.ReaderEngine.ReaderInPageNoteResult
 import io.legado.app.eink.contract.ReaderEngineCallback
 import io.legado.app.eink.contract.ReaderFontOption
 import io.legado.app.eink.contract.ReaderFontSelection
@@ -122,6 +123,9 @@ internal object ReaderEngineImpl : ReaderEngine, KoinComponent {
     private val uploadReadingProgressUseCase: UploadReadingProgressUseCase by inject()
     private val backupSettingsGateway: BackupSettingsGateway by inject()
     private val bookRepository: BookRepository by inject()
+
+    /** 页内注释加载器（墨水屏书内链接取文；见 [ReaderInPageNoteLoader]）。 */
+    private val inPageNoteLoader by lazy { ReaderInPageNoteLoader(bookRepository) }
 
     private val progressSyncer by lazy {
         ReaderProgressSyncer(
@@ -740,6 +744,24 @@ internal object ReaderEngineImpl : ReaderEngine, KoinComponent {
             } catch (e: Throwable) {
                 AppLog.put("执行图片链接click键值出错\n${e.localizedMessage}", e, true)
             }
+        }
+    }
+
+    // ---- 页内注释 ----
+
+    /**
+     * [ReaderEngine.loadInPageNote]：会话书在位才解析；契约要求不抛，异常
+     * 按目标无法定位处理（取消照常重抛）。
+     */
+    override suspend fun loadInPageNote(link: String): ReaderInPageNoteResult {
+        val book = ReadBook.book ?: return ReaderInPageNoteResult.NotFound
+        return try {
+            inPageNoteLoader.load(book, link, ReadBook.durChapterIndex)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Throwable) {
+            AppLog.put("解析书内链接失败\n${e.localizedMessage}", e)
+            ReaderInPageNoteResult.NotFound
         }
     }
 
