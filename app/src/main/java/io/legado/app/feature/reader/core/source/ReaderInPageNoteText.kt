@@ -1,5 +1,6 @@
 package io.legado.app.feature.reader.core.source
 
+import io.legado.app.feature.reader.core.cast.CastMarkers
 import io.legado.app.feature.reader.core.semantic.ReaderSemanticContract
 
 /**
@@ -11,16 +12,14 @@ import io.legado.app.feature.reader.core.semantic.ReaderSemanticContract
  * - 行内锚点（[ReaderChapterSource.inlineAnchors]，旧版 EPUB 的
  *   `<a id="n"></a>注释` 写法）：锚点起到所在正文块结束。
  *
- * 注释内图片不渲染：先剔除正文里的图片占位符再判空与限长，纯图片注释
- * 视同无可展示正文。
+ * 多角色标记与注释内图片都不进弹框：先删朗读注入的 `<<角色（池）>>` 标记、
+ * 再剔除图片占位符，然后判空；纯图片注释视同无可展示正文。长度不设上限：
+ * 浮层限高可滚动（原 500 字上限随跳转降级路径一并取消）。
  *
- * 返回 null = 无可展示正文，调用方按「跳转到注释位置」处理：结构块锚点
- * （标题/整章）、未知锚点、范围为空、正文超过 [MAX_LENGTH]。
+ * 返回 null = 无可展示正文（宿主回 JumpOnly，墨水屏模块按无响应处理）：
+ * 结构块锚点（标题/整章）、未知锚点、范围为空。
  */
 object ReaderInPageNoteText {
-
-    /** 可弹框展示的注释长度上限（UTF-16 单元）；超过按跳转处理，不截断展示。 */
-    const val MAX_LENGTH = 500
 
     /**
      * @param fragment 链接片段（已解码，不含 `#`）
@@ -42,10 +41,10 @@ object ReaderInPageNoteText {
             return null
         }
         if (start < 0 || endExclusive <= start || endExclusive > content.length) return null
-        val text = content.substring(start, endExclusive)
+        val text = CastMarkers.strip(content.substring(start, endExclusive))
             .filter { it != ReaderSemanticContract.IMAGE_CHAR }
             .trim()
-        if (text.isEmpty() || text.length > MAX_LENGTH) return null
+        if (text.isEmpty()) return null
         return text
     }
 

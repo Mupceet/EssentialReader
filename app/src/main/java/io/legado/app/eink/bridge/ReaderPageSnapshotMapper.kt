@@ -7,9 +7,11 @@ import android.os.Build
 import io.legado.app.data.entities.Book
 import io.legado.app.data.entities.BookSource
 import io.legado.app.help.book.ChapterCacheTheme
+import io.legado.app.help.book.isLocal
 import io.legado.app.eink.contract.ReaderChunkPaintOverride
 import io.legado.app.eink.contract.ReaderDecorationRun
 import io.legado.app.eink.contract.ReaderImageSlot
+import io.legado.app.eink.contract.ReaderLinkRun
 import io.legado.app.eink.contract.ReaderPageLine
 import io.legado.app.eink.contract.ReaderPageSnapshot
 import io.legado.app.eink.contract.ReaderPaintSpec
@@ -22,6 +24,7 @@ import io.legado.app.feature.reader.platform.ReaderAndroidPaintFactory
 import io.legado.app.feature.reader.platform.ReaderAndroidPaginationStyle
 import io.legado.app.model.ImageProvider
 import io.legado.app.model.ReadBook
+import io.legado.app.model.localBook.LocalBookSemanticHtml
 import java.text.DecimalFormat
 import java.util.concurrent.ConcurrentHashMap
 import kotlin.math.roundToInt
@@ -134,6 +137,11 @@ internal object ReaderPageSnapshotMapper {
         var lastTextBlockIndex: Int? = null
         var pendingBlankLines = 0
         var trailingBlockElement = false
+        // 页内注释只对本地书成立（契约 ReaderPageLine.links / ReaderImageSlot.link 的取文方
+        // 只解析本地书）：且只下发书内链接（与完整模式/加载器同一把尺，见
+        // [isInternalLink]）——网络书、外链与不支持的协议不下发、不带下划线，
+        // 点按行为与该特性引入前一致
+        val linkPassthrough = sessionBook?.isLocal == true
 
         for (element in page.elements) {
             when (element) {
@@ -183,6 +191,7 @@ internal object ReaderPageSnapshotMapper {
                     line.highlightGrays.add(element.style.backgroundArgb?.toEInkGrayArgb())
                     line.underlineGrays.add(element.style.underline?.colorArgb?.toEInkGrayArgb())
                     line.markingIds.add(element.markingId.orEmpty())
+                    line.links.add(element.link?.takeIf { linkPassthrough && isInternalLink(it) }.orEmpty())
                     // 下划线几何透传给模块（宿主样式即唯一真源，见 ReaderUnderlineGeometry）
                     line.underlines.add(element.style.underline?.toGeometry())
                     line.chunkOverrideCandidates.add(
@@ -218,6 +227,9 @@ internal object ReaderPageSnapshotMapper {
                             // ReaderImageSlot KDoc）；与几何测量无关
                             source = element.source,
                             action = element.action,
+                            // 书内链接（外层 <a href> 包住的小图）：模块点按命中后经
+                            // loadInPageNote 取注释正文（0.8.5）；非本地书与外链不下发
+                            link = element.link?.takeIf { linkPassthrough && isInternalLink(it) },
                         )
                     )
                 }
@@ -270,6 +282,17 @@ internal object ReaderPageSnapshotMapper {
         )
     }
 
+    /**
+     * 书内链接判定：与完整模式内链跳转、页内注释加载器同一把尺
+     * （[LocalBookSemanticHtml.classifyLink]，纯正则分类、无 IO）。无 scheme
+     * 的引用（`#fn1`、`notes.xhtml#n1`）与 MOBI `filepos:` / `kindle:pos:`
+     * 形态为书内链接；`http(s)` / `mailto` / `tel` / 协议相对 `//…` 外链与
+     * `javascript:` 等不支持的协议不判内链——外链点按本就是死路（加载器
+     * 判 external → NotFound），不下发即不带下划线，点按无响应与特性前一致。
+     */
+    private fun isInternalLink(link: String): Boolean =
+        LocalBookSemanticHtml.classifyLink(link) == LocalBookSemanticHtml.LinkKind.INTERNAL
+
     /** 行内累积中的文本段；flush 落盘到暂存区，边界确定后经 [toLine] 物化。 */
     private class LineBuffer {
         val chunks = ArrayList<String>()
@@ -286,6 +309,8 @@ internal object ReaderPageSnapshotMapper {
         val underlines = ArrayList<ReaderUnderlineGeometry?>()
         // 与 chunks 平行的逐段画笔覆盖（null = 沿用行规格；页内已按签名共享实例）
         val chunkOverrideCandidates = ArrayList<ReaderChunkPaintOverride?>()
+        // 与 chunks 平行的逐段书内链接（null/空 = 无链接；flush 时折成 ReaderLinkRun）
+        val links = ArrayList<String>()
         var top = 0f
         var bottom = 0f
         var baseY = 0f
@@ -296,6 +321,9 @@ internal object ReaderPageSnapshotMapper {
 
         /** flush 时构建的行内装饰 run（构建逻辑与合并键见 [buildDecorations]）。 */
         private var decorations: List<ReaderDecorationRun> = emptyList()
+
+        /** flush 时构建的行内链接 run（构建逻辑见 [buildLinks]）。 */
+        private var linkRuns: List<ReaderLinkRun> = emptyList()
 
         /** flush 时把相邻同签名段合并为行内装饰 run（行内拼接文本 UTF-16 索引）。
          *  合并键 = (underlineMode, highlight, highlightGray, underlineGray, markingId,
@@ -354,9 +382,32 @@ internal object ReaderPageSnapshotMapper {
             return runs
         }
 
+        /** 把相邻且 link 全等的段合并为链接 run（行内拼接文本 UTF-16 索引）；无链接段不成 run。 */
+        private fun buildLinks(): List<ReaderLinkRun> {
+            val runs = ArrayList<ReaderLinkRun>()
+            var runStart = -1
+            var runLink = ""
+            var offset = 0
+            for (i in chunks.indices) {
+                val link = links[i]
+                if (runStart >= 0 && link != runLink) {
+                    if (runLink.isNotEmpty()) runs += ReaderLinkRun(runStart, offset, runLink)
+                    runStart = -1
+                }
+                if (runStart < 0 && link.isNotEmpty()) {
+                    runStart = offset
+                    runLink = link
+                }
+                offset += chunks[i].length
+            }
+            if (runStart >= 0 && runLink.isNotEmpty()) runs += ReaderLinkRun(runStart, offset, runLink)
+            return runs
+        }
+
         fun flushInto(lines: MutableList<LineBuffer>) {
             if (chunks.isEmpty()) return
             decorations = buildDecorations()
+            linkRuns = buildLinks()
             lines.add(this)
         }
 
@@ -376,6 +427,7 @@ internal object ReaderPageSnapshotMapper {
             } else {
                 chunkOverrideCandidates
             },
+            links = linkRuns,
         )
     }
 
