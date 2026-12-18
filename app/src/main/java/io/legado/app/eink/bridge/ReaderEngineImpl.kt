@@ -16,6 +16,7 @@ import io.legado.app.data.entities.Book
 import io.legado.app.data.repository.BookRepository
 import io.legado.app.data.repository.ReadSettingsRepository
 import io.legado.app.domain.gateway.BackupSettingsGateway
+import io.legado.app.domain.gateway.ReadAloudSettingsGateway
 import io.legado.app.domain.gateway.ReadStyleGateway
 import io.legado.app.domain.usecase.GetReadingProgressUseCase
 import io.legado.app.domain.usecase.UploadReadingProgressUseCase
@@ -49,6 +50,7 @@ import io.legado.app.help.book.isOnLineTxt
 import io.legado.app.help.book.isType
 import io.legado.app.help.book.removeType
 import io.legado.app.help.config.ReadBookConfig
+import io.legado.app.help.readaloud.cast.CastAssignmentStore
 import io.legado.app.help.scanFontFiles
 import io.legado.app.model.CacheBook
 import io.legado.app.model.ReadBook
@@ -123,9 +125,19 @@ internal object ReaderEngineImpl : ReaderEngine, KoinComponent {
     private val uploadReadingProgressUseCase: UploadReadingProgressUseCase by inject()
     private val backupSettingsGateway: BackupSettingsGateway by inject()
     private val bookRepository: BookRepository by inject()
+    private val readAloudSettingsGateway: ReadAloudSettingsGateway by inject()
 
     /** 页内注释加载器（墨水屏书内链接取文；见 [ReaderInPageNoteLoader]）。 */
-    private val inPageNoteLoader by lazy { ReaderInPageNoteLoader(bookRepository) }
+    private val inPageNoteLoader by lazy {
+        ReaderInPageNoteLoader(bookRepository) { book, chapter ->
+            // 与完整模式 ReadBookmarkNavigateDelegate 同一规则：定位坐标必须含实时正文里的多角色标记
+            if (readAloudSettingsGateway.currentSettings.multiRoleCast) {
+                CastAssignmentStore.labelsForChapter(book.bookUrl, chapter.index)
+            } else {
+                emptyMap()
+            }
+        }
+    }
 
     private val progressSyncer by lazy {
         ReaderProgressSyncer(

@@ -21,12 +21,20 @@ import kotlinx.coroutines.withContext
  *
  * 定位复用完整模式内链跳转的同一把尺 [LocalBookSemanticHtml.resolveInternalLinkTarget]
  * （章节 URL + 片段锚点），同一本书两种模式落到同一位置。目标章的排版输入
- * 按需解析一次并复用（定位探锚与取文通常命中同一章）。
+ * 按章解析一次并缓存，含失败的 null（定位探锚与取文通常命中同一章）。
+ *
+ * 位置与展示文本分开对待：多角色朗读开着时，解析必须带上实时正文里注入的
+ * `<<角色（池）>>` 标记（占语义坐标），跳转才会与完整模式落在同一处；标记由
+ * [ReaderInPageNoteText] 从展示文本里删掉，不进弹框。
  *
  * 判定顺序：非本地书 / 非书内链接 / 无目录 / 定位失败 → NotFound；取到正文 → Shown；
  * 否则 → JumpOnly（目标章正文读不到、指向标题或整章、超过长度上限）。
  */
-internal class ReaderInPageNoteLoader(private val bookRepository: BookRepository) {
+internal class ReaderInPageNoteLoader(
+    private val bookRepository: BookRepository,
+    /** 与完整模式 ReadBookmarkNavigateDelegate 同构：章节 → 开引号序号到标记全文的映射，关闭时为空表。 */
+    private val castLabelsProvider: suspend (Book, BookChapter) -> Map<Int, String>,
+) {
 
     suspend fun load(
         book: Book,
@@ -41,10 +49,14 @@ internal class ReaderInPageNoteLoader(private val bookRepository: BookRepository
         }
         val chapters = bookRepository.getChapters(book.bookUrl)
         if (chapters.isEmpty()) return@withContext ReaderInPageNoteResult.NotFound
-        // 目标章排版输入按需解析一次并复用
+        // 目标章排版输入按章解析一次并缓存，含失败的 null（getOrPut 会把 null 当未命中反复重析）
         val sources = HashMap<Int, ReaderChapterSource?>()
-        suspend fun sourceOf(chapter: BookChapter): ReaderChapterSource? =
-            sources.getOrPut(chapter.index) { parseSource(book, chapter) }
+        suspend fun sourceOf(chapter: BookChapter): ReaderChapterSource? {
+            if (!sources.containsKey(chapter.index)) {
+                sources[chapter.index] = parseSource(book, chapter)
+            }
+            return sources[chapter.index]
+        }
         val target = LocalBookSemanticHtml.resolveInternalLinkTarget(
             link, chapters, currentChapterIndex,
         ) { chapter ->
@@ -65,7 +77,8 @@ internal class ReaderInPageNoteLoader(private val bookRepository: BookRepository
     /**
      * 目标章的排版输入（含呈现）。与完整模式 ReadBookmarkNavigateDelegate 的
      * parseChapterSource 同构；那份私有实现属完整模式范围，本特性不改动它。
-     * 朗读角色胶囊不参与注释取文，castLabels 传空表。
+     * castLabels 来自 [castLabelsProvider]：定位坐标必须与实时正文同一坐标系，
+     * 多角色标记开着时也要把注入的标记算进去。
      */
     private suspend fun parseSource(book: Book, chapter: BookChapter): ReaderChapterSource? {
         val rawContent = BookHelp.getContent(book, chapter) ?: return null
@@ -83,7 +96,7 @@ internal class ReaderInPageNoteLoader(private val bookRepository: BookRepository
             includeTitle = false,
             adaptSpecialStyle = settings.adaptSpecialStyle,
             htmlSemanticTextResolver = AndroidReaderHtmlSemanticTextResolver,
-            castLabels = emptyMap(),
+            castLabels = castLabelsProvider(book, chapter),
         )
     }
 }

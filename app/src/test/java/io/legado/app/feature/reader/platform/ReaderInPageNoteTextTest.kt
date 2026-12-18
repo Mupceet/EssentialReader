@@ -1,5 +1,6 @@
 package io.legado.app.feature.reader.platform
 
+import io.legado.app.feature.reader.core.cast.CastMarkers
 import io.legado.app.feature.reader.core.source.ReaderChapterSource
 import io.legado.app.feature.reader.core.source.ReaderChapterSourceParser
 import io.legado.app.feature.reader.core.source.ReaderInPageNoteText
@@ -15,11 +16,12 @@ import org.junit.Test
 /** 注释正文提取（纯函数）：四种来源 + 长度上限。 */
 class ReaderInPageNoteTextTest {
 
-    private fun source(html: String): ReaderChapterSource {
+    private fun source(html: String, castLabels: Map<Int, String>? = null): ReaderChapterSource {
         val appearance = ReaderLocalPresentationResolver.resolve(Jsoup.parse(html).body().outerHtml())!!
         return ReaderChapterSourceParser.parse(
             0, "", MixedContentSegments.paragraphs(appearance.content, "", false),
             false, true, localPresentation = appearance,
+            castLabels = castLabels,
         )
     }
 
@@ -102,6 +104,37 @@ class ReaderInPageNoteTextTest {
         assertEquals(
             "释文",
             ReaderInPageNoteText.extract(current, "fn1", current.anchorPositions.getValue("fn1")),
+        )
+    }
+
+    @Test
+    fun `多角色标记不进入注释正文`() {
+        // 定位按含标记的正文算（与完整模式同一把尺），但弹框文本里不许再见到标记
+        val marker = CastMarkers.markerText("张三", "默认")!!
+        val current = source("<p id='n1'>“你好。”他答。</p>", mapOf(0 to marker))
+        val text = ReaderInPageNoteText.extract(current, "n1", current.anchorPositions.getValue("n1"))
+        assertEquals("“你好。”他答。", text)
+        assertFalse(text!!.contains("<<"))
+    }
+
+    @Test
+    fun `多角色标记之后的注释块仍取到自身文本`() {
+        // 标记只占前段的坐标，不得把后段注释块的取文起点带偏
+        val marker = CastMarkers.markerText("张三", "默认")!!
+        val current = source("<p id='n1'>“你好。”他答。</p><p id='n2'>注释乙</p>", mapOf(0 to marker))
+        assertEquals(
+            "注释乙",
+            ReaderInPageNoteText.extract(current, "n2", current.anchorPositions.getValue("n2")),
+        )
+    }
+
+    @Test
+    fun `带标记解析时锚点位置落在锚点文本起点`() {
+        // 跳转坐标按含标记的正文计（与实时正文同一坐标系）：锚点位置必须仍指到自身文本起点
+        val marker = CastMarkers.markerText("张三", "默认")!!
+        val current = source("<p id='n1'>“你好。”他答。</p><p id='n2'>注释乙</p>", mapOf(0 to marker))
+        assertTrue(
+            current.semanticContent.substring(current.anchorPositions.getValue("n2")).startsWith("注释乙"),
         )
     }
 }
