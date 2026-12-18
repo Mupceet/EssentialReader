@@ -89,4 +89,24 @@ class ReaderInPageNoteContractCompatTest {
         )
         assertNull(slot.link)
     }
+
+    @Test
+    fun `旧宿主页快照不带段落标记`() {
+        // 0.8.6 页级段落标记（markers）：带默认值的展示字段——只构造既有
+        // 字段面的旧宿主快照编译通过，且默认语义 = 标记缺席（列表无序号，
+        // 与引入前行为一致）
+        val snapshot = ReaderPageSnapshot(
+            title = "章",
+            readProgress = "0.0%",
+            titleSpec = ReaderPaintSpec(
+                textSizePx = 40f, letterSpacing = 0f, typeface = null, fontVariationSettings = null,
+            ),
+            contentSpec = ReaderPaintSpec(
+                textSizePx = 40f, letterSpacing = 0f, typeface = null, fontVariationSettings = null,
+            ),
+            lines = emptyList(),
+            images = emptyList(),
+        )
+        assertTrue(snapshot.markers.isEmpty())
+    }
 }

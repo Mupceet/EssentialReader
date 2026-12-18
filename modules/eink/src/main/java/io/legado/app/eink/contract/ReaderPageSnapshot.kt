@@ -58,6 +58,21 @@ class ReaderPageSnapshot(
     val ruleLines: List<ReaderRuleLine> = emptyList(),
 
     /**
+     * 页级段落标记（宿主 `ReaderElement.ParagraphMarker` 透传；缺省空 =
+     * 无，旧宿主兼容，0.8.6 起）。
+     *
+     * 有序列表序号、无序列表圆点与引用竖条——排版期就不是正文文本，完整
+     * 模式按同一元素的三个绘制分支画（序号文字/实心圆/斜线），墨水屏模块
+     * 按同一语义绘制（见 [ReaderPageMarker] KDoc）。此前被映射器整类丢弃
+     * （墨水屏列表无序号、注释条目连成一片，2026-12-18 真机反馈），本字段
+     * 补齐该降级。标记是纯装饰：不产生行、不参与选区/命中/书签文本语义
+     * （正文坐标空间不含它）、不参与段落边界推导；坐标为引擎排版坐标系 px
+     * 原样拷贝，颜色为宿主灰度换算后的绝对灰（保留 alpha），模块按值绘制。
+     * 序号的字号与颜色是宿主的映射义务（见 [ReaderPageMarker]），模块不推断。
+     */
+    val markers: List<ReaderPageMarker> = emptyList(),
+
+    /**
      * 当前页是否带有书签角标（宿主 page.decoration.bookmarkBadge 原样
      * 拷贝）。模块页角绘制角标，顶栏书签按钮的选中态据此推导——模块不
      * 自持「当前页是否有书签」状态。
@@ -370,6 +385,50 @@ class ReaderRuleLine(
     val dashOnPx: Float,
     /** 虚线空长。 */
     val dashOffPx: Float,
+)
+
+/**
+ * 页级段落标记（px，引擎排版坐标系，0.8.6 起）：有序列表序号 / 无序列表
+ * 圆点 / 引用竖条。几何与完整模式 `ReaderElement.ParagraphMarker`
+ * 同源原样拷贝，绘制语义按其三分支镜像：
+ * - [label] 非空（有序列表序号）：以 [textSizePx] 字号、右对齐画在
+ *   ([right], [bottom])——完整模式 drawNumberedParagraphMarker 同位；
+ * - [circular] = true 且 [label] 为 null（无序列表圆点）：以 ([left], [top])
+ *   为圆心、[strokeWidthPx]/2 为半径画实心圆；
+ * - 其余（引用竖条）：([left], [top]) → ([right], [bottom]) 画线，线宽
+ *   [strokeWidthPx]。
+ *
+ * 序号（[label] 非空）的 [textSizePx] 与 [colorArgb] 是宿主的映射义务：
+ * 引擎给序号的是「行内首个文本项」的样式，而带注入段首缩进的列表项里
+ * 那是零宽隐藏的缩进字形（正文基线样式）。墨水屏口径要求序号与条目文字
+ * 同大同色（2026-12-18 真机反馈），宿主须改取条目首个文本字形的字号/字色
+ * （EssentialReader 宿主见 `ReaderPageSnapshotMapper.itemFirstGlyphStyleAfter`）。
+ * 这是墨水屏对完整模式的**有意偏离**（只改墨水屏，不动共享分页器）；圆点/
+ * 引用条原样。
+ *
+ * 标记是排版装饰而非正文：不进入行结构、不占正文坐标（选区/命中/书签
+ * 文本语义不含它），模块不做几何推断。
+ */
+@Stable
+class ReaderPageMarker(
+    /** 标记盒左缘。 */
+    val left: Float,
+    /** 标记盒上缘（圆点圆心 y）。 */
+    val top: Float,
+    /** 标记盒右缘（序号文字右对齐基点 x）。 */
+    val right: Float,
+    /** 标记盒下缘（序号文字基线 y）。 */
+    val bottom: Float,
+    /** 标记色（宿主灰度换算后；序号取条目首个文本字形，见类 KDoc）。 */
+    val colorArgb: Int,
+    /** 圆点半径基数 / 引用条线宽（px）。 */
+    val strokeWidthPx: Float,
+    /** true = 无序列表圆点；false = 引用竖条或序号（由 [label] 区分）。 */
+    val circular: Boolean,
+    /** 有序列表序号文本（null = 无序号标记：圆点或引用条）。 */
+    val label: String? = null,
+    /** 序号文字字号（px；[label] 为 null 时无意义；取条目首个文本字形，见类 KDoc）。 */
+    val textSizePx: Float = 0f,
 )
 
 /**

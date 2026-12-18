@@ -137,6 +137,12 @@ internal class ReaderPageSnapshotPainter {
     private val highlightPaint = Paint()
     private val imagePaint = Paint()
     private val linePaint = Paint().apply { isAntiAlias = true }
+    // 段落标记画笔：引用条/圆点（style 按分支切换）；序号文字专用右对齐画笔
+    private val markerPaint = Paint().apply { isAntiAlias = true }
+    private val markerTextPaint = Paint().apply {
+        isAntiAlias = true
+        textAlign = Paint.Align.RIGHT
+    }
 
     /** 覆盖段派生画笔缓存（键含行规格身份与覆盖字段；防页内样式膨胀）。 */
     private val overridePaints = HashMap<OverridePaintKey, Paint>()
@@ -222,6 +228,37 @@ internal class ReaderPageSnapshotPainter {
         for (line in snapshot.lines) {
             for (index in line.chunks.indices) {
                 canvas.drawText(line.chunks[index], line.x[index], line.baseY, chunkPaint(line, index))
+            }
+        }
+
+        // 页级段落标记（列表序号/圆点/引用条）：宿主 ReaderElement.ParagraphMarker
+        // 透传，绘制语义镜像完整模式 ReaderCanvasSurface 三分支。标记居于段首
+        // 缩进留白，与字形无重叠，画在文本之后即可
+        for (marker in snapshot.markers) {
+            val label = marker.label
+            when {
+                label != null -> {
+                    // 序号用正文字体（阅读字体随 contentSpec 跨桥）：真机反馈
+                    // 「序号风格与正文不同好丑」。有意偏离完整模式——其 marker
+                    // 画笔恒为平台默认字体；若完整模式要对齐另议
+                    markerTextPaint.color = marker.colorArgb
+                    markerTextPaint.textSize = marker.textSizePx
+                    markerTextPaint.typeface = contentPaint.typeface
+                    canvas.drawText(label, marker.right, marker.bottom, markerTextPaint)
+                }
+
+                marker.circular -> {
+                    markerPaint.color = marker.colorArgb
+                    markerPaint.style = Paint.Style.FILL
+                    canvas.drawCircle(marker.left, marker.top, marker.strokeWidthPx / 2f, markerPaint)
+                }
+
+                else -> {
+                    markerPaint.color = marker.colorArgb
+                    markerPaint.style = Paint.Style.STROKE
+                    markerPaint.strokeWidth = marker.strokeWidthPx
+                    canvas.drawLine(marker.left, marker.top, marker.right, marker.bottom, markerPaint)
+                }
             }
         }
 
