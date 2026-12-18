@@ -1009,6 +1009,189 @@ class ReaderPageSnapshotMapperTest {
         assertEquals(0, mapElements(textElement(0f, 0f, "文")).ruleLines.size)
     }
 
+    // ==== 段落标记透传（列表序号/圆点/引用条，0.8.6）====
+
+    @Test
+    fun `段落标记透传为页级标记并灰度换算`() {
+        val numbered = ReaderElement.ParagraphMarker(
+            bounds = ReaderRect(10f, 100f, 60f, 140f),
+            colorArgb = 0xFF3366CC.toInt(),
+            strokeWidthPx = 4f,
+            circular = true,
+            label = "1.",
+            textSizePx = 40f,
+        )
+        val bullet = ReaderElement.ParagraphMarker(
+            bounds = ReaderRect(10f, 200f, 20f, 210f),
+            colorArgb = 0xFF000000.toInt(),
+            strokeWidthPx = 8f,
+            circular = true,
+        )
+        val quote = ReaderElement.ParagraphMarker(
+            bounds = ReaderRect(12f, 300f, 14f, 340f),
+            colorArgb = 0xFF808080.toInt(),
+            strokeWidthPx = 2f,
+            circular = false,
+        )
+        val snapshot = mapElements(
+            numbered,
+            // 序号的字号/颜色随同行条目首个文本字形（规则见下方专测）：这里让文本与
+            // 序号同色同大，几何透传与灰度换算的断言才成立
+            styledTextElement(
+                70f, "列表项",
+                ReaderTextStyle(colorArgb = 0xFF3366CC.toInt(), fontSizePx = 40f),
+                top = 100f,
+                chapterPosition = 0,
+            ),
+            bullet,
+            textElement(30f, 200f, "无序项", chapterPosition = 3),
+            quote,
+            textElement(30f, 300f, "引用文", chapterPosition = 6),
+            sdkInt = 34,
+        )
+
+        // 元素顺序即透传顺序；标记不产生行（三行文本对应三行）
+        assertEquals(3, snapshot.markers.size)
+        assertEquals(3, snapshot.lines.size)
+        // ReaderPageMarker 非 data class，逐字段断言
+        val m0 = snapshot.markers[0]
+        assertEquals(10f, m0.left, 0.001f)
+        assertEquals(140f, m0.bottom, 0.001f)
+        // 0xFF3366CC → BT.709 亮度 99（0x63），口径同 Rule
+        assertEquals(0xFF636363.toInt(), m0.colorArgb)
+        assertEquals("1.", m0.label)
+        assertEquals(40f, m0.textSizePx, 0.001f)
+        assertTrue(m0.circular)
+        val m1 = snapshot.markers[1]
+        assertTrue(m1.circular)
+        assertNull(m1.label)
+        assertEquals(8f, m1.strokeWidthPx, 0.001f)
+        val m2 = snapshot.markers[2]
+        assertFalse(m2.circular)
+        assertNull(m2.label)
+        assertEquals(2f, m2.strokeWidthPx, 0.001f)
+        // 灰色输入换算后不变
+        assertEquals(0xFF808080.toInt(), m2.colorArgb)
+    }
+
+    @Test
+    fun `段落标记不产生行也不影响段末边界`() {
+        // 标记先于其段落首行文本发射（块首装饰）：行结构与段落边界推导只认
+        // 文本/空行/独立块，标记不参与——有无标记的同构页逐字段一致
+        fun marker() = ReaderElement.ParagraphMarker(
+            bounds = ReaderRect(10f, 100f, 60f, 140f),
+            colorArgb = 0xFF000000.toInt(),
+            strokeWidthPx = 4f,
+            circular = true,
+            label = "1.",
+            textSizePx = 40f,
+        )
+        val text = textElement(70f, 100f, "列表项", chapterPosition = 0, height = 20f, baselinePx = 128f)
+        val withMarker = mapElements(marker(), text, sdkInt = 34)
+        val without = mapElements(text, sdkInt = 34)
+        assertEquals(1, withMarker.lines.size)
+        assertEquals(
+            without.lines.single().paragraphBreaksAfter,
+            withMarker.lines.single().paragraphBreaksAfter,
+        )
+        assertEquals(1, withMarker.markers.size)
+        assertEquals(0, without.markers.size)
+    }
+
+    @Test
+    fun `有序表序号的字号与颜色随条目首个文本字形——跳过段首注入缩进的零宽空白项`() {
+        // 生产链路每段都带注入的段首缩进；列表项是结构块，分页器把这两个缩进字形
+        // 保留为零宽隐藏项（正文基线样式）排在条目文字之前，序号因此拿到的是正文
+        // 大小与正文色（引擎元素：40f / 0xFF111111）。完整模式维持不动，墨水屏在
+        // 桥接层改为随条目真正的首个文本字形（2026-12-18 真机反馈，只改墨水屏）
+        val baseStyle = ReaderTextStyle(colorArgb = 0xFF111111.toInt(), fontSizePx = 40f)
+        val noteStyle = ReaderTextStyle(colorArgb = 0xFF0080C0.toInt(), fontSizePx = 35f)
+        fun hiddenIndent(position: Int) = ReaderElement.Text(
+            bounds = ReaderRect(100f, 100f, 100f, 150f),
+            baselinePx = 140f,
+            value = "　",
+            style = baseStyle,
+            selected = false,
+            emphasized = false,
+            markingId = null,
+            chapterPosition = position,
+        )
+        val snapshot = mapElements(
+            ReaderElement.ParagraphMarker(
+                bounds = ReaderRect(10f, 100f, 60f, 140f),
+                colorArgb = 0xFF111111.toInt(),
+                strokeWidthPx = 8f,
+                circular = true,
+                label = "1.",
+                textSizePx = 40f,
+            ),
+            hiddenIndent(0),
+            hiddenIndent(1),
+            styledTextElement(100f, "从", noteStyle, top = 100f, chapterPosition = 2),
+            styledTextElement(120f, "年", noteStyle, top = 100f, chapterPosition = 3),
+            sdkInt = 34,
+        )
+
+        val marker = snapshot.markers.single()
+        assertEquals("1.", marker.label)
+        assertEquals(35f, marker.textSizePx, 0.001f)
+        // 0xFF0080C0 → BT.709 亮度 105（0x69）
+        assertEquals(0xFF696969.toInt(), marker.colorArgb)
+        // 几何仍是引擎元素原样
+        assertEquals(10f, marker.left, 0.001f)
+        assertEquals(140f, marker.bottom, 0.001f)
+        assertEquals(8f, marker.strokeWidthPx, 0.001f)
+    }
+
+    @Test
+    fun `无序圆点与引用条不随条目文字改色——引擎颜色原样灰度换算`() {
+        // 墨水屏只调整有序表序号；圆点/引用条的颜色引擎可能取自装饰自身（跨度
+        // 路径），桥接层无从区分，维持原样透传
+        val noteStyle = ReaderTextStyle(colorArgb = 0xFF0080C0.toInt(), fontSizePx = 35f)
+        val snapshot = mapElements(
+            ReaderElement.ParagraphMarker(
+                bounds = ReaderRect(10f, 100f, 20f, 110f),
+                colorArgb = 0xFF3366CC.toInt(),
+                strokeWidthPx = 8f,
+                circular = true,
+            ),
+            styledTextElement(40f, "项", noteStyle, top = 100f),
+            ReaderElement.ParagraphMarker(
+                bounds = ReaderRect(12f, 200f, 14f, 240f),
+                colorArgb = 0xFF3366CC.toInt(),
+                strokeWidthPx = 2f,
+                circular = false,
+            ),
+            styledTextElement(40f, "引", noteStyle, top = 200f, chapterPosition = 1),
+            sdkInt = 34,
+        )
+
+        assertEquals(listOf(0xFF636363.toInt(), 0xFF636363.toInt()), snapshot.markers.map { it.colorArgb })
+        assertEquals(0f, snapshot.markers[0].textSizePx, 0.001f)
+    }
+
+    @Test
+    fun `序号所在行没有文本字形时沿用引擎给的字号与颜色`() {
+        val snapshot = mapElements(
+            ReaderElement.ParagraphMarker(
+                bounds = ReaderRect(10f, 100f, 60f, 140f),
+                colorArgb = 0xFF3366CC.toInt(),
+                strokeWidthPx = 8f,
+                circular = true,
+                label = "1.",
+                textSizePx = 40f,
+            ),
+            // 条目首行只有行内图，文字从下一行（行顶 260）才开始
+            imageElement(70f, 100f, 190f, 240f),
+            styledTextElement(70f, "图", ReaderTextStyle(colorArgb = 0xFF0080C0.toInt(), fontSizePx = 35f), top = 260f),
+            sdkInt = 34,
+        )
+
+        val marker = snapshot.markers.single()
+        assertEquals(40f, marker.textSizePx, 0.001f)
+        assertEquals(0xFF636363.toInt(), marker.colorArgb)
+    }
+
     // ==== 页内注释链接折 run（ReaderLinkRun 非 data class，断言逐字段比较）====
 
     // 页内注释只对本地书成立：映射器只看会话书的 isLocal——isLocal 要求 type 带

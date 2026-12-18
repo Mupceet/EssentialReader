@@ -13,12 +13,14 @@ import io.legado.app.eink.contract.ReaderDecorationRun
 import io.legado.app.eink.contract.ReaderImageSlot
 import io.legado.app.eink.contract.ReaderLinkRun
 import io.legado.app.eink.contract.ReaderPageLine
+import io.legado.app.eink.contract.ReaderPageMarker
 import io.legado.app.eink.contract.ReaderPageSnapshot
 import io.legado.app.eink.contract.ReaderPaintSpec
 import io.legado.app.eink.contract.ReaderRuleLine
 import io.legado.app.eink.contract.ReaderUnderlineGeometry
 import io.legado.app.feature.reader.core.model.ReaderElement
 import io.legado.app.feature.reader.core.model.ReaderPage
+import io.legado.app.feature.reader.core.model.ReaderTextStyle
 import io.legado.app.feature.reader.core.model.ReaderUnderline
 import io.legado.app.feature.reader.platform.ReaderAndroidPaintFactory
 import io.legado.app.feature.reader.platform.ReaderAndroidPaginationStyle
@@ -63,6 +65,12 @@ import kotlinx.coroutines.withContext
  *  - 页级横线（ReaderElement.Rule——整页文字下划线与章节分隔线）原样
  *    透传为 [ReaderRuleLine]（几何拷贝、颜色灰度换算），Rule 的段末证据
  *    职责保持不变。
+ *  - 页级段落标记（ReaderElement.ParagraphMarker——有序列表序号/无序圆点/
+ *    引用条）透传为 [ReaderPageMarker]（几何拷贝、颜色灰度换算），不产生
+ *    行、不参与段落边界推导；模块按完整模式三分支语义绘制（0.8.6 起——
+ *    此前整类丢弃，墨水屏列表无序号）。其中**有序表序号的字号与颜色改随
+ *    条目首个文本字形**（墨水屏口径，有意偏离完整模式且不动共享分页器，
+ *    见 [itemFirstGlyphStyleAfter]）；圆点/引用条原样。
  *
  * 画笔规格只拷贝测量耦合参数（字号/字距/字体/可变字重）——快照坐标
  * 是引擎按这些参数测量的，模块必须按同值绘制才不错位；阴影等纯视觉
@@ -130,6 +138,7 @@ internal object ReaderPageSnapshotMapper {
         val staged = ArrayList<LineBuffer>()
         val images = ArrayList<ReaderImageSlot>()
         val ruleLines = ArrayList<ReaderRuleLine>()
+        val markers = ArrayList<ReaderPageMarker>()
         var buffer: LineBuffer? = null
         // 覆盖签名 → 共享实例（页内等值段复用同一覆盖对象，模块画笔缓存按值命中）
         val overrideInterned = HashMap<ChunkOverrideSignature, ReaderChunkPaintOverride>()
@@ -143,7 +152,9 @@ internal object ReaderPageSnapshotMapper {
         // 点按行为与该特性引入前一致
         val linkPassthrough = sessionBook?.isLocal == true
 
-        for (element in page.elements) {
+        // 按下标遍历：段落标记要向后找同行的条目首个文本字形
+        for (elementIndex in page.elements.indices) {
+            val element = page.elements[elementIndex]
             when (element) {
                 is ReaderElement.Text -> {
                     val blockIndex = element.paragraphIndex
@@ -259,7 +270,31 @@ internal object ReaderPageSnapshotMapper {
                     )
                 }
 
-                else -> Unit // 评论/动作/装饰等元素：E-Ink 不渲染（同 View 画布 else 分支）
+                is ReaderElement.ParagraphMarker -> {
+                    // 段落标记（列表序号/圆点/引用条）：纯装饰原样透传——不产生
+                    // 行、不置段末证据（标记先于其段落首行文本发射，属块首装饰，
+                    // 段落边界推导只认块末结构）。绘制语义镜像完整模式
+                    // ReaderCanvasSurface 三分支（序号右对齐 (right,bottom)、
+                    // 圆点 (left,top) 圆心、引用条 (left,top)→(right,bottom)），
+                    // 颜色灰度换算（口径同行内装饰）
+                    // 有序表序号例外：字号与颜色随条目首个文本字形（见
+                    // [itemFirstGlyphStyleAfter]）；圆点/引用条原样
+                    val itemStyle =
+                        if (element.label != null) page.itemFirstGlyphStyleAfter(elementIndex) else null
+                    markers += ReaderPageMarker(
+                        left = element.bounds.left,
+                        top = element.bounds.top,
+                        right = element.bounds.right,
+                        bottom = element.bounds.bottom,
+                        colorArgb = (itemStyle?.colorArgb ?: element.colorArgb).toEInkGrayArgb(),
+                        strokeWidthPx = element.strokeWidthPx,
+                        circular = element.circular,
+                        label = element.label,
+                        textSizePx = itemStyle?.fontSizePx ?: element.textSizePx,
+                    )
+                }
+
+                else -> Unit // 评论/动作等元素：E-Ink 不渲染（同 View 画布 else 分支）
             }
         }
         buffer?.flushInto(staged)
@@ -277,6 +312,7 @@ internal object ReaderPageSnapshotMapper {
             lines = staged.map { it.toLine() },
             images = images,
             ruleLines = ruleLines,
+            markers = markers,
             bookmarkBadge = bookmarkBadge,
             contentFillRatio = contentFillRatio,
         )
@@ -292,6 +328,27 @@ internal object ReaderPageSnapshotMapper {
      */
     private fun isInternalLink(link: String): Boolean =
         LocalBookSemanticHtml.classifyLink(link) == LocalBookSemanticHtml.LinkKind.INTERNAL
+
+    /**
+     * 有序表序号所在行里、序号之后的首个非空白文本字形的样式（没有 = null）。
+     *
+     * 墨水屏口径：序号随条目文字同大同色（2026-12-18 真机反馈；只改墨水屏，
+     * 共享分页器与完整模式不动）。分页器给序号的是「行内首个文本项」的样式：
+     * 生产链路每段都带阅读器注入的段首缩进，列表项是结构块，这两个缩进字形
+     * 被保留为零宽隐藏项（正文基线样式）排在条目文字之前——序号因此落回
+     * 正文大小与正文色。这里跳过空白项、只认同行（行顶相同）的文本字形；
+     * 找不到（条目首行没有文字）返回 null，调用方沿用引擎给的值。
+     */
+    private fun ReaderPage.itemFirstGlyphStyleAfter(markerIndex: Int): ReaderTextStyle? {
+        val lineTop = elements[markerIndex].bounds.top
+        for (index in markerIndex + 1 until elements.size) {
+            val text = elements[index] as? ReaderElement.Text ?: continue
+            if (text.bounds.top != lineTop) return null
+            if (text.value.isBlank()) continue
+            return text.style
+        }
+        return null
+    }
 
     /** 行内累积中的文本段；flush 落盘到暂存区，边界确定后经 [toLine] 物化。 */
     private class LineBuffer {
