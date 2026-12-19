@@ -153,8 +153,8 @@ fun BookshelfStylePanel(
 
 /**
  * 二选一配置行（2026-10-17 统一）：标签 + [EInkSegmentedButton]
- * 多状态组合按钮（轨道相连两端圆角、选中圆角矩形实心高亮）；
- * 同值点击不提交。
+ * 多状态组合按钮（轨道相连两端圆角、选中圆角矩形实心高亮）。
+ * 点击已选中段同样回调 [onSelect]，同值是否生效由调用方的状态比较决定。
  */
 @Composable
 private fun ChoiceRow(
