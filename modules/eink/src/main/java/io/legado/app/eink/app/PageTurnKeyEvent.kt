@@ -1,4 +1,4 @@
-package io.legado.app.eink.designsystem.pager
+package io.legado.app.eink.app
 
 import android.view.KeyEvent.ACTION_DOWN
 import android.view.KeyEvent.ACTION_UP
@@ -13,8 +13,8 @@ import android.view.KeyEvent.KEYCODE_VOLUME_UP
 
 /**
  * 翻页按键事件语义（纯函数）：阅读页与分页列表的自定义翻页键 + 音量键
- * 判定共用同一套，实参注入开关与模态在场状态——设计系统不持有按键枢纽
- * 与设置端口。
+ * 判定共用同一套，实参注入开关与模态在场状态——本函数不持有按键枢纽
+ * 与设置端口（读取在同包 [hubPagingKeyEvent]）。
  *
  * 语义（判定优先级对齐宿主完整模式 ReadBookController.onKeyDown）：
  *  - 页内模态弹框在场（[io.legado.app.eink.designsystem.control.EInkModalPresence]）

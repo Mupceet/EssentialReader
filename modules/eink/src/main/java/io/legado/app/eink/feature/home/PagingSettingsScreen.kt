@@ -28,8 +28,10 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import io.legado.app.eink.R
+import io.legado.app.eink.app.formatKeyCodes
 import io.legado.app.eink.app.hubPagingKeyEvent
 import io.legado.app.eink.app.hubWheelPagingEvent
+import io.legado.app.eink.app.parseKeyCodes
 import io.legado.app.eink.contract.EInkEngineRegistry
 import io.legado.app.eink.designsystem.content.EInkHorizontalDivider
 import io.legado.app.eink.designsystem.content.EInkText
@@ -39,8 +41,6 @@ import io.legado.app.eink.designsystem.control.EInkModalPresence
 import io.legado.app.eink.designsystem.interaction.EInkPressBlock
 import io.legado.app.eink.designsystem.navigation.EInkOperationBar
 import io.legado.app.eink.designsystem.navigation.EInkOperationBarIcon
-import io.legado.app.eink.designsystem.pager.formatKeyCodes
-import io.legado.app.eink.designsystem.pager.parseKeyCodes
 import io.legado.app.eink.designsystem.theme.EInkSpacing
 import io.legado.app.eink.designsystem.theme.EInkTheme
 import kotlinx.coroutines.delay

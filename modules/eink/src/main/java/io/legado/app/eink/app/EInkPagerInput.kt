@@ -14,7 +14,7 @@ import io.legado.app.eink.designsystem.pager.EInkPageSwipe
  * 注册，事件时实时读设置）+ 滚轮翻页（[EInkWheelHub] 栈顶注册，实时读
  * GlobalSettings.mouseWheelPage，200ms 冷却去抖）。
  *
- * 按键语义与阅读页共用 [hubPagingKeyEvent]（designsystem 纯函数
+ * 按键语义与阅读页共用 [hubPagingKeyEvent]（app 层纯函数
  * 语义）：音量开关关闭或页内模态弹框在场时音量键放行系统（标准翻页键
  * 与自定义键不受音量开关控制）；首按翻页、长按重复不翻；翻页到头由各分页器
  * canPage 守卫（不动作、仍消费）。

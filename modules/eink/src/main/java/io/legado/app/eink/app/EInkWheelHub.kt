@@ -4,7 +4,6 @@ import android.os.SystemClock
 import android.view.MotionEvent
 import io.legado.app.eink.contract.EInkEngineRegistry
 import io.legado.app.eink.designsystem.control.EInkModalPresence
-import io.legado.app.eink.designsystem.pager.wheelPagingEvent
 
 /**
  * 滚轮事件转发枢纽（与 [EInkKeyEventHub] 同构的栈式分发）：单 Activity
@@ -70,8 +69,8 @@ class EInkWheelHub(
 
 /**
  * 滚轮事件 → 翻页判定（阅读页与分页列表共用）：读取开关（宿主快照
- * 桥接，实时生效）与页内模态在场状态后委托 designsystem 纯函数语义
- * （wheelPagingEvent，见其 KDoc）。
+ * 桥接，实时生效）与页内模态在场状态后委托同包纯函数语义
+ * （[wheelPagingEvent]，见其 KDoc）。
  */
 internal fun hubWheelPagingEvent(
     axisValue: Float,

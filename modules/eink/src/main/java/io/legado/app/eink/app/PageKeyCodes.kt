@@ -1,4 +1,4 @@
-package io.legado.app.eink.designsystem.pager
+package io.legado.app.eink.app
 
 /**
  * 自定义翻页键码串编解码（纯函数）：存储格式沿用宿主完整模式

@@ -1,9 +1,9 @@
-package io.legado.app.eink.designsystem.pager
+package io.legado.app.eink.app
 
 /**
  * 滚轮翻页事件语义（纯函数）：阅读页与分页列表的鼠标滚轮
- * （AXIS_VSCROLL）翻页共用判定，实参注入开关与模态在场状态——设计
- * 系统不持有滚轮枢纽与设置端口。
+ * （AXIS_VSCROLL）翻页共用判定，实参注入开关与模态在场状态——本函数
+ * 不持有滚轮枢纽与设置端口（读取在同包 [hubWheelPagingEvent]）。
  *
  * 语义（方向对齐宿主完整模式 MainActivity.onGenericMotionEvent 的滚轮
  * 分发）：下滚（axisValue < 0）下一页、上滚（axisValue > 0）上一页，

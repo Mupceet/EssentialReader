@@ -1,4 +1,4 @@
-package io.legado.app.eink.designsystem.pager
+package io.legado.app.eink.app
 
 import org.junit.Assert.assertEquals
 import org.junit.Test
