@@ -17,9 +17,14 @@
 :modules:eink
   ├─ contract/        ← 本目录：宿主实现的端口 + 跨界数据类型 + 装配引导
   ├─ app/             EInkHostActivity 入口模板 + EInkApp 根 Composable
-  ├─ designsystem/    E-Ink 设计系统（theme/control/pager/refresh/widget）
   ├─ feature/         全部 Screen + ViewModel（模块保留全部界面编排）
   └─ res/             自包含资源（全部 eink_ 前缀，与宿主零同名）
+       │ implementation 依赖（编译期可见性不外泄给宿主）
+       ▼
+:modules:eink-designsystem
+  └─ designsystem/    E-Ink 设计系统（独立库模块：theme/content/control/
+                      interaction/navigation/pager/refresh；只依赖 Compose /
+                      activity-compose / 协程，不反向依赖运行时模块）
 ```
 
 职责三分原则：
@@ -33,7 +38,9 @@
 ## 2. 接入流程（七步）
 
 1. **Gradle**：宿主 app `implementation project(':modules:eink')`（或等价
-   的二进制依赖；版本栈门槛见 porting 文档 §0）。
+   的二进制依赖；版本栈门槛见 porting 文档 §0）。settings 须同时挂载设计
+   系统模块 `:modules:eink-designsystem`（运行时模块依赖它，宿主 app 无需
+   直接依赖；见 porting 文档 §2 步骤 1–2）。
 2. **实现端口**：为本目录 §3 表中的每个接口写宿主实现（本仓参照：
    `app/src/main/java/io/legado/app/eink/bridge/`，逐文件对照移植）。
    每个接口的 KDoc 是实现契约的权威说明——职责边界、调用时机、线程

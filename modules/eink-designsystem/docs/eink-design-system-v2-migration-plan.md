@@ -248,3 +248,13 @@ arch/ engine/ settings/ util/ debug/   # 根级 infra 与调试
 ```
 
 **下一步（未执行，需独立立项）**：将 DS 八包提取为 `:modules:eink-designsystem` Gradle 模块，把"DS 不依赖业务"从 grep 门禁升级为编译期边界；按 AGENTS KMP 纪律属独立边界变化，须单独切片并把真实 Gradle 任务纳入 CI。
+
+### 补充：DS 提取为独立 Gradle 模块（2026-12-20）
+
+上述「下一步」已执行。按「先整理边界、再物理拆分」分三步：去策略化 → 补齐基础控件并收敛 feature 重复 → 拆模块；设计与实施计划见宿主仓 `docs/superpowers/specs/2026-12-20-eink-designsystem-module-split-design.md` 及 `docs/superpowers/plans/` 下的同名计划。
+
+- DS 现为独立模块 `:modules:eink-designsystem`（`modules/eink-designsystem/`，坐标 `io.legado.app.eink:eink-designsystem`，版本随运行时构件同步）：不含业务、不反向依赖 `:modules:eink`，依赖面只有 Compose（ui / ui-graphics / foundation / runtime）、activity-compose 与协程——「DS 不依赖业务」由 Gradle 编译边界强制，上文 2026-08-29 第二批的 grep 纯度门禁退役。
+- `widget/` 包消亡：`EInkAsyncImage`（依赖 Coil）迁至 `feature/common/`；现为七包 `content/ control/ interaction/ navigation/ pager/ refresh/ theme/`。
+- 策略件处置：翻页按键、滚轮、键码格式策略移至 `app` 包（声明均为 internal）；刷新层收缩为单方法端口 `EInkRefreshController.requestRefresh(intent)`，Policy / Tier / DeviceProfile / DirtyRegion 移除（规范 §39 留实现状态）。
+- 去进程级全局状态：`EInkModalPresence` 由 object 改为类，实例由 `EInkEngineRegistry.modalPresence` 持有、经 `LocalEInkModalPresence` 下发。
+- 本文档与规范随模块迁至 `modules/eink-designsystem/docs/`；上文出现的 `modules/eink/docs/…` 路径为迁移前位置。

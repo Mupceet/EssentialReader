@@ -52,13 +52,24 @@ fontVariationSettings API 26 处理，§3.3）。
 ├─ platform/                        设备平台适配的现成实现（宿主直接注册）：
 │                                   IReaderEpdcPageTurnEffect（掌阅固件
 │                                   EPDC 水波纹翻页，0.8.4 起）
-├─ designsystem/ feature/ arch/ debug/ util/ res/
-│                                   （模块内部实现与自包含资源，宿主不读）
+├─ feature/ arch/ debug/ util/ res/ （模块内部实现与自包含资源，宿主不读；
+│                                   设计系统自 0.8.6 起是同级独立模块，见下）
 ├─ gradle/libs.versions.toml        ★ 模块自有版本目录（保守档钉版与升档
 │                                   协议权威注释，经 einkLibs 挂载）
 ├─ build.gradle.kts                 AGP 9 形态
 └─ build-agp8.gradle.kts            AGP < 9 宿主构建变体（宿主 settings 经
                                     buildFileName 选用，见 §2 步骤 3b）
+
+:modules:eink-designsystem（E-Ink 设计系统：与 :modules:eink 同级的库模块，
+只依赖 Compose / activity-compose / 协程；不含业务，也不反向依赖
+:modules:eink——「DS 不依赖业务」由 Gradle 编译边界强制。须与 :modules:eink
+一起获取、一起挂载，见 §2 步骤 1–4）
+├─ src/main/java/.../designsystem/  theme / content / control / interaction /
+│                                   navigation / pager / refresh
+├─ src/main/res/drawable/           4 个自有图标（eink_ 前缀）
+├─ docs/                            DS 规范与 v2 迁移计划
+├─ build.gradle.kts                 AGP 9 形态
+└─ build-agp8.gradle.kts            AGP < 9 宿主构建变体（同上）
 
 app/.../eink/（宿主 = 入口子类 + 桥接层，移植时按目标引擎重写）
 ├─ EinkMainActivity.kt              入口子类（墨本主线约百行）：两必钩子 +
@@ -97,17 +108,21 @@ settings 选用模块自带的 `build-agp8.gradle.kts` 消化（§2 步骤 3b）
      ```bash
      git submodule add -b eink/lib https://github.com/Mupceet/EssentialReader.git eink-lib
      ```
-     settings 侧 `include ':modules:eink'` 配
+     settings 侧挂两个模块：`include ':modules:eink'` 配
      `project(':modules:eink').projectDir = file('eink-lib/modules/eink')`，
-     步骤 3 的 einkLibs 挂载路径相应为
-     `eink-lib/modules/eink/gradle/libs.versions.toml`；
+     以及 `include ':modules:eink-designsystem'` 配
+     `project(':modules:eink-designsystem').projectDir = file('eink-lib/modules/eink-designsystem')`
+     （设计系统独立模块，运行时模块依赖它）；步骤 3 的 einkLibs 挂载路径
+     相应为 `eink-lib/modules/eink/gradle/libs.versions.toml`；
    - **手工复制**：整个 `modules/eink/` 目录（含 build.gradle.kts、
-     build-agp8.gradle.kts、gradle/libs.versions.toml、docs、
-     consumer-rules.pro）。legado-with-MD3 首移植线（EssentialReader 仓
+     build-agp8.gradle.kts、gradle/libs.versions.toml、
+     consumer-rules.pro）与整个 `modules/eink-designsystem/` 目录（含
+     两份构建脚本、docs、res）。legado-with-MD3 首移植线（EssentialReader 仓
      `md3/port/eink` 分支）即此形态；复制后模块与宿主同仓演进，升级须
      手工搬运（见 §6）。
-2. **settings.gradle**：`include ':modules:eink'`（子模块形态配
-   projectDir 重定向，见步骤 1）。
+2. **settings.gradle**：`include ':modules:eink'` 与
+   `include ':modules:eink-designsystem'`（子模块形态配 projectDir 重定向，
+   见步骤 1）。
 3. **版本目录与挂载**：模块库依赖钉在自有版本目录
    `modules/eink/gradle/libs.versions.toml`（保守档与升档协议的权威注释
    在该文件头部，见 §0）。目标仓 settings 的
@@ -129,12 +144,16 @@ settings 选用模块自带的 `build-agp8.gradle.kts` 消化（§2 步骤 3b）
    模块发行的 AGP8 构建变体，模块文件零修改：
    ```groovy
    project(':modules:eink').buildFileName = 'build-agp8.gradle.kts'
+   project(':modules:eink-designsystem').buildFileName = 'build-agp8.gradle.kts'
    ```
    变体与默认 `build.gradle.kts` 逐段同步，差异仅两处（plugins 增加
    `kotlin-android`、`jvmToolchain` 顶层化——嵌套形态是 AGP 9 内置
    Kotlin 专属 DSL）。compileSdk 35 / Java 17 由变体自带，宿主只需满足
-   §0 门槛，无需改模块。
-4. **app 依赖**：`implementation project(':modules:eink')`；另需补一条
+   §0 门槛，无需改模块。两个模块须同时选用各自的 AGP8 变体。
+4. **app 依赖**：`implementation project(':modules:eink')`（运行时模块对设计
+   系统模块是 implementation 依赖，宿主无需直接依赖它；宿主代码要在编译期
+   直接使用 DS 类型时另加
+   `implementation project(':modules:eink-designsystem')`）；另需补一条
    模块不会传递的依赖——`compose-runtime`（模块对它是 implementation，
    不外泄；`GlobalSettings.useDefaultCover` 的快照状态语义需要）。宿主
    本身已是 Compose 应用时天然已含，纯 View 宿主须显式补。图片栈零宿主
@@ -178,16 +197,20 @@ settings 选用模块自带的 `build-agp8.gradle.kts` 消化（§2 步骤 3b）
 
 ## 2A. 二进制依赖形态（形态二）
 
-宿主依赖预构建 AAR 而非模块源码。模块 `build.gradle.kts` 已内置
+宿主依赖预构建 AAR 而非模块源码。两个模块的 `build.gradle.kts` 均已内置
 maven-publish 接线（release 单变体 + sources jar，坐标
-`io.legado.app.eink:eink`）。
+`io.legado.app.eink:eink` 与 `io.legado.app.eink:eink-designsystem`）。
 
-1. **发布**（在模块所属构建中执行）：
-   `./gradlew :modules:eink:publishReleasePublicationToMavenLocal`
-   → 产物在 `~/.m2/repository/io/legado/app/eink/`。
+1. **发布**（在模块所属构建中执行，两个模块都发）：
+   `./gradlew :modules:eink:publishReleasePublicationToMavenLocal
+   :modules:eink-designsystem:publishReleasePublicationToMavenLocal`
+   → 产物在 `~/.m2/repository/io/legado/app/eink/`（`eink` 与
+   `eink-designsystem` 两个坐标，版本同步）。
 2. **宿主接入**：settings 的 dependencyResolutionManagement repositories
    加 `mavenLocal()`（远程依赖时替换为仓库 URL）；app 依赖改为坐标
-   `implementation 'io.legado.app.eink:eink:<版本>'`。
+   `implementation 'io.legado.app.eink:eink:<版本>'`（设计系统构件
+   `io.legado.app.eink:eink-designsystem` 经 `eink` 的 POM 运行时域自动传递；
+   宿主代码要在编译期直接使用 DS 类型时另加该坐标）。
 3. **注意事项**：
    - 模块 implementation 依赖不随 AAR 外泄编译期可见性——宿主 bridge
      仅需自备 `compose-runtime`（快照状态语义）；契约零图片框架类型，
@@ -377,7 +400,9 @@ Koin / 无 AppConfigStore。模块构建适配当时为手工改 build.gradle.kt
 
 1. `./gradlew :modules:eink:assembleDebug` + 宿主编译/assemble（任务名按
    宿主 flavor 结构替换，如 `:app:compileAppDebugKotlin`；墨本主线的
-   `verifyConfigArchitecture` 等专属门禁不适用于其它上游）。
+   `verifyConfigArchitecture` 等专属门禁不适用于其它上游）；设计系统模块
+   另跑 `:modules:eink-designsystem:testDebugUnitTest lintDebug`（不设
+   lint baseline，须 0 Error）。
 2. 冷启动进入书架：列表/网格切换、翻页、长按详情。
 3. 搜索→详情→加入书架→阅读：全链路。
 4. 阅读器：翻页/菜单/排版调参（字号/边距/缩进即时重排）/缓存面板/自动翻页。
@@ -410,7 +435,8 @@ Koin / 无 AppConfigStore。模块构建适配当时为手工改 build.gradle.kt
   eink-lib 检出常处 detached HEAD，在检出内直接提交后须 ff 归位
   eink/lib 分支，再推进外层指针。
 - **手工复制形态升级**：无指针可推——按 eink/lib 提交逐批搬运模块树
-  （冲突集中在模块内部实现；contract/ 变更按下两条逐项核对）。
+  （`modules/eink/` 与 `modules/eink-designsystem/` 两棵树一起搬；冲突
+  集中在模块内部实现；contract/ 变更按下两条逐项核对）。
 - **install() 签名核对**：模块升级新增的端口参数（可选端口）默认
   null——整体替换语义不保留旧装配，未显式传入则对应 UI 入口**静默
   消失**。每次升级先 diff `EInkEngineRegistry.install` 签名，再决定
@@ -418,8 +444,8 @@ Koin / 无 AppConfigStore。模块构建适配当时为手工改 build.gradle.kt
 - **契约演进保证**：既有端口的新增成员一律带默认实现（旧 bridge 零
   改动即降级），降级语义由模块侧契约兼容守护测试钉死。升级后宿主
   bridge 编译通过 ≠ 新能力已接通——按 §5 第 10 条复核降级面是否需要补。
-- **双构建文件纪律**：模块 `build.gradle.kts` 与 `build-agp8.gradle.kts`
-  逐段同步（差异仅两处，见 build-agp8 头注）；模块内构建相关改动两个
-  文件一起改。
+- **双构建文件纪律**：每个模块（`modules/eink`、`modules/eink-designsystem`）
+  的 `build.gradle.kts` 与 `build-agp8.gradle.kts` 逐段同步（差异仅两处，
+  见各自 build-agp8 头注）；模块内构建相关改动两个文件一起改。
 - **手册回写**：完成一次新移植或宿主差异变化后，把实测差异回写 §3
   对应存档（标明宿主与时间），§3.0 维度盘点表随之增补。

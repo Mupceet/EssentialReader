@@ -260,6 +260,30 @@ afterEvaluate {
     //         = 旧宿主点按链接无响应的诚实降级）。模块侧点按分发插入链接命中
     //         （带链接图片 → 已有标记 → 文本链接 → 分区）、链接文本画细下划线、
     //         EInkDialog 底部弹框就地展示注释正文；
+    // 0.8.6 = 设计系统拆为独立模块（发布形态变化，条目先入账、版本随下次
+    //         发布抬升）：新增模块 :modules:eink-designsystem（坐标
+    //         io.legado.app.eink:eink-designsystem，版本随本构件同步），承载
+    //         designsystem 全部组件、4 个自有图标与规范文档；本模块对其为
+    //         implementation 依赖——AAR 形态经 POM runtime 域自动传递，需在
+    //         编译期直接使用 DS 类型的消费方须自行添加该坐标；源码嵌入宿主
+    //         须在 settings 多挂一个模块（EINK-PORTING §2 步骤 1/2/3b）；
+    //         - DS 去进程级全局状态（破坏——EInkModalPresence 由 object 改为
+    //         类）：实例由 EInkEngineRegistry.modalPresence 持有、经
+    //         LocalEInkModalPresence 下发，新增 EInkModalPresenceEffect；
+    //         - 刷新层收缩为单方法端口（破坏——移除公开类型与重载）：
+    //         EInkRefreshPolicy / EInkRefreshTier / EInkDeviceProfile /
+    //         DirtyRegion 及 EInkRefreshController 的 requestRefresh(intent,
+    //         region) 脏区重载一并移除，端口只剩 requestRefresh(intent)；
+    //         - DS 不再依赖 Coil（破坏——EInkAsyncImage 迁出 DS 公开包，现
+    //         位于 feature/common 包）；
+    //         - 翻页按键 / 滚轮 / 键码格式策略移出 DS（PageTurnKeyEvent /
+    //         PageKeyCodes / WheelPagingEvent 三文件归 app 包，声明均为
+    //         internal，宿主零可见性变化）；
+    //         - 新增 DS 组件 EInkEmptyState / EInkListItem / EInkSwitchRow /
+    //         EInkCheckbox / EInkTabs / EInkTextField；转正 EInkCloseButton /
+    //         EInkInfoRowIconSize / OperationBarIconButtonMaxWidth /
+    //         awaitPositionReady；
+    //         - 书架长按菜单行获得按压反色；边距调整弹框页签改下划线式。
                 version = "0.8.5"
             }
         }
