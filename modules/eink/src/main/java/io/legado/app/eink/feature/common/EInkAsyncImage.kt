@@ -1,4 +1,4 @@
-package io.legado.app.eink.designsystem.widget
+package io.legado.app.eink.feature.common
 
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Box

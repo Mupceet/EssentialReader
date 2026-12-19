@@ -31,7 +31,6 @@ import io.legado.app.eink.contract.EInkEngineRegistry
 import io.legado.app.eink.designsystem.theme.EInkColorScheme
 import io.legado.app.eink.designsystem.theme.EInkShapes
 import io.legado.app.eink.designsystem.theme.EInkTheme
-import io.legado.app.eink.designsystem.widget.EInkAsyncImage
 import kotlin.math.roundToInt
 
 /** 封面尺寸（与 View 版 item_bookshelf_list.xml 一致：66dp × 90dp）。 */
@@ -50,7 +49,7 @@ val EInkListCoverHeight = 120.dp
  * 封面目标像素尺寸（Dp → px 向下取整）。
  *
  * 单点换算供三处共用：显示（[EInkBookCover]）、预取（[prefetchCovers]）、
- * 同步命中（[EInkAsyncImage][io.legado.app.eink.designsystem.widget.EInkAsyncImage]
+ * 同步命中（[EInkAsyncImage]
  * 的内存缓存键）。像素值必须逐字节一致，预取写入的缓存项才能被显示路径
  * 以同一键同步命中。
  */
