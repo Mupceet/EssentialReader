@@ -5,12 +5,12 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.runtime.Composable
@@ -25,25 +25,15 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.ColorFilter
-import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import io.legado.app.eink.R
-import io.legado.app.eink.designsystem.content.EInkText
 import io.legado.app.eink.designsystem.interaction.einkClickable
 import io.legado.app.eink.designsystem.theme.EInkShapes
 import io.legado.app.eink.designsystem.theme.EInkSpacing
 import io.legado.app.eink.designsystem.theme.EInkTheme
-
-/**
- * 搜索条（搜索页输入样式）。
- *
- * 几何规格固定：外层高 64dp + 水平 16dp 内边距，输入框高 44dp、
- * 1dp 描边两端圆角（胶囊形，EInkShapes.capsule），右侧可选动作槽。
- * 首页搜索入口已收敛为顶栏搜索图标，提示条样式已下线。
- */
 
 /**
  * 搜索输入条（搜索页）：聚焦时拉起输入法，右侧为动作槽（搜索/停止按钮）。
@@ -78,64 +68,48 @@ fun EInkSearchInputBar(
     SearchBarShell(
         modifier = modifier,
         input = {
-            BasicTextField(
-                value = value,
-                onValueChange = onValueChange,
-                singleLine = true,
-                textStyle = EInkTheme.typography.bodyMedium.copy(
-                    color = EInkTheme.colorScheme.onSurface
-                ),
-                cursorBrush = SolidColor(EInkTheme.colorScheme.primary),
-                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                keyboardActions = KeyboardActions(onSearch = { onImeAction() }),
+            Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .focusRequester(focusRequester),
-                decorationBox = { innerTextField ->
-                    Row(
+                    .padding(horizontal = EInkSpacing.m),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                // 输入内核占满胶囊高度：点击热区与收敛前一致（原文本域覆盖
+                // 整个内层行），文字由内核垂直居中，位置不变
+                EInkTextField(
+                    value = value,
+                    onValueChange = onValueChange,
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxHeight()
+                        .focusRequester(focusRequester),
+                    hint = hint,
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                    keyboardActions = KeyboardActions(onSearch = { onImeAction() }),
+                )
+                if (onClear != null && value.isNotEmpty()) {
+                    Box(
                         modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = EInkSpacing.m),
-                        verticalAlignment = Alignment.CenterVertically
+                            .padding(start = EInkSpacing.s)
+                            .einkClickable(
+                                role = Role.Button,
+                                onClickLabel = "清空输入",
+                                onClick = onClear,
+                            )
+                            .padding(EInkSpacing.s),
+                        contentAlignment = Alignment.Center
                     ) {
-                        Box(
-                            modifier = Modifier.weight(1f),
-                            contentAlignment = Alignment.CenterStart
-                        ) {
-                            if (value.isEmpty()) {
-                                EInkText(
-                                    text = hint,
-                                    style = EInkTheme.typography.bodyMedium,
-                                    color = EInkTheme.colorScheme.onSurfaceVariant
-                                )
-                            }
-                            innerTextField()
-                        }
-                        if (onClear != null && value.isNotEmpty()) {
-                            Box(
-                                modifier = Modifier
-                                    .padding(start = EInkSpacing.s)
-                                    .einkClickable(
-                                        role = Role.Button,
-                                        onClickLabel = "清空输入",
-                                        onClick = onClear,
-                                    )
-                                    .padding(EInkSpacing.s),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Image(
-                                    painter = painterResource(R.drawable.eink_ic_close),
-                                    contentDescription = null,
-                                    modifier = Modifier.size(ClearIconSize),
-                                    colorFilter = ColorFilter.tint(
-                                        EInkTheme.colorScheme.onSurfaceVariant
-                                    )
-                                )
-                            }
-                        }
+                        Image(
+                            painter = painterResource(R.drawable.eink_ic_close),
+                            contentDescription = null,
+                            modifier = Modifier.size(ClearIconSize),
+                            colorFilter = ColorFilter.tint(
+                                EInkTheme.colorScheme.onSurfaceVariant
+                            )
+                        )
                     }
                 }
-            )
+            }
         },
         trailing = action
     )

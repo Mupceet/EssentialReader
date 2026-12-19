@@ -4,7 +4,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -18,6 +17,7 @@ import androidx.compose.ui.focus.focusRequester
 import io.legado.app.eink.contract.BookshelfShelfEntryUiModel
 import io.legado.app.eink.designsystem.content.EInkText
 import io.legado.app.eink.designsystem.control.EInkDialog
+import io.legado.app.eink.designsystem.control.EInkTextField
 import io.legado.app.eink.designsystem.theme.EInkSpacing
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.text.TextRange
@@ -112,12 +112,11 @@ internal fun GroupNameEditDialog(
                 .fillMaxWidth()
                 .padding(horizontal = EInkSpacing.m, vertical = EInkSpacing.s),
         ) {
-            BasicTextField(
+            EInkTextField(
                 value = textValue,
                 onValueChange = { textValue = it },
-                singleLine = true,
+                textStyle = EInkTheme.typography.bodyLarge,
                 cursorBrush = SolidColor(EInkTheme.colorScheme.onSurface),
-                textStyle = EInkTheme.typography.bodyLarge.copy(color = EInkTheme.colorScheme.onSurface),
                 // 文本域自带焦点节点：仅挂 focusRequester（勿加 focusable，
                 // 会另立焦点节点抢走 requestFocus，文本域仍无光标）
                 modifier = Modifier

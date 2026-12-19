@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -46,6 +47,7 @@ import io.legado.app.eink.designsystem.control.EInkDialog
 import io.legado.app.eink.designsystem.control.EInkSearchInputBar
 import io.legado.app.eink.designsystem.control.EInkSteppedSlider
 import io.legado.app.eink.designsystem.control.EInkSwitchRow
+import io.legado.app.eink.designsystem.control.EInkTextField
 import io.legado.app.eink.designsystem.interaction.EInkPressBlock
 import io.legado.app.eink.designsystem.interaction.eInkActionColors
 import io.legado.app.eink.designsystem.interaction.einkClickable
@@ -140,6 +142,10 @@ fun ComponentGalleryRoute(
                 item(key = "control-search") {
                     SectionHeader("Control · 搜索条")
                     SearchSamples()
+                }
+                item(key = "control-textfield") {
+                    SectionHeader("Control · 文本输入（无容器内核 / 多行带描边）")
+                    TextFieldSamples()
                 }
                 item(key = "control-dialog") {
                     SectionHeader("Control · 对话框（双按钮 / 三动作 / 面板关闭）")
@@ -634,6 +640,37 @@ private fun SearchSamples() {
                     iconSize = SearchActionIconSize,
                 )
             }
+        )
+    }
+}
+
+/** 文本输入样例：单行无容器、多行带描边容器，容器由调用方组合。 */
+@Composable
+private fun TextFieldSamples() {
+    var single by rememberSaveable { mutableStateOf("") }
+    var multi by rememberSaveable { mutableStateOf("") }
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = EInkSpacing.m),
+        verticalArrangement = Arrangement.spacedBy(EInkSpacing.s)
+    ) {
+        EInkTextField(
+            value = single,
+            onValueChange = { single = it },
+            modifier = Modifier.fillMaxWidth(),
+            hint = "单行输入（无容器）",
+            textStyle = EInkTheme.typography.bodyLarge
+        )
+        EInkTextField(
+            value = multi,
+            onValueChange = { multi = it },
+            modifier = Modifier
+                .fillMaxWidth()
+                .border(1.dp, EInkTheme.colorScheme.outline, EInkShapes.small)
+                .padding(8.dp)
+                .heightIn(min = 96.dp),
+            singleLine = false
         )
     }
 }

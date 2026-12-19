@@ -10,7 +10,6 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -22,7 +21,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
@@ -30,6 +28,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import io.legado.app.eink.designsystem.content.EInkText
 import io.legado.app.eink.designsystem.control.EInkDialog
+import io.legado.app.eink.designsystem.control.EInkTextField
 import io.legado.app.eink.designsystem.theme.EInkShapes
 import io.legado.app.eink.designsystem.theme.EInkTheme
 
@@ -46,8 +45,8 @@ import io.legado.app.eink.designsystem.theme.EInkTheme
  *
  * 形态（v2.1 交互优化轮）：**顶部大弹框 + 进入即聚焦拉起输入法**——输入区
  * 不会被键盘顶走，用户选择「想法」后可直接打字，底部保持取消/保存。
- * 预览文本取本地选区/快照命中 run，不经端口。输入行参照 EInkSearchInputBar
- * 的 BasicTextField 写法（输入行暂不沉淀 DS）；IME 避让由 EInkDialog 自带
+ * 预览文本取本地选区/快照命中 run，不经端口。输入内核用 DS
+ * [EInkTextField]（描边容器由本弹框组合）；IME 避让由 EInkDialog 自带
  * imePadding 承担。
  *
  * @param topInset 顶部避让（状态栏高度快照）：卡片贴顶但不压在状态栏下
@@ -110,13 +109,10 @@ internal fun ReaderThoughtDialog(
                     .heightIn(min = 96.dp, max = 168.dp)
                     .verticalScroll(rememberScrollState()),
             ) {
-                BasicTextField(
+                EInkTextField(
                     value = note,
                     onValueChange = { note = it },
-                    textStyle = EInkTheme.typography.bodyMedium.copy(
-                        color = EInkTheme.colorScheme.onSurface
-                    ),
-                    cursorBrush = SolidColor(EInkTheme.colorScheme.primary),
+                    singleLine = false,
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
                     modifier = Modifier
                         .fillMaxWidth()

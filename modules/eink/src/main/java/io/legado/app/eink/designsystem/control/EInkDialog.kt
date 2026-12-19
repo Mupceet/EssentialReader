@@ -58,8 +58,8 @@ import io.legado.app.eink.designsystem.theme.EInkTheme
  *
  * 组合契约：必须组合在全屏容器（Screen 根 Box）的子级，不得放进滚动或
  * 受限容器——覆盖与点击拦截范围以组合位置为准。内容（表单、输入行、
- * 说明文字）由调用方在 [content] 插槽组合；输入行暂不沉淀 DS（等第二个
- * 消费者），参照 EInkSearchBar 的 BasicTextField decorationBox 写法自行组合。
+ * 说明文字）由调用方在 [content] 插槽组合；输入行用 [EInkTextField]
+ * 组合（无容器内核，描边与内边距由调用方决定）。
  *
  * IME 避让（DS §20 Dialog / §21 输入）：根 Box 自带 imePadding——弹框自身
  * 上抬到键盘上方；无输入场景 ime 插图为 0，无行为变化。宿主阅读区不响应

@@ -13,7 +13,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
@@ -47,6 +46,7 @@ import io.legado.app.eink.designsystem.content.EInkText
 import io.legado.app.eink.designsystem.control.EInkButton
 import io.legado.app.eink.designsystem.control.EInkDialog
 import io.legado.app.eink.designsystem.control.EInkSwitchRow
+import io.legado.app.eink.designsystem.control.EInkTextField
 import io.legado.app.eink.designsystem.navigation.EInkOperationBar
 import io.legado.app.eink.designsystem.navigation.EInkOperationBarIcon
 import io.legado.app.eink.designsystem.theme.EInkShapes
@@ -395,14 +395,11 @@ private fun WebDavFieldEditDialog(
                 .padding(horizontal = EInkSpacing.m, vertical = EInkSpacing.s),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            BasicTextField(
+            EInkTextField(
                 value = textValue,
                 onValueChange = { textValue = it },
-                singleLine = true,
+                textStyle = EInkTheme.typography.bodyLarge,
                 cursorBrush = SolidColor(EInkTheme.colorScheme.onSurface),
-                textStyle = EInkTheme.typography.bodyLarge.copy(
-                    color = EInkTheme.colorScheme.onSurface
-                ),
                 visualTransformation = if (isPassword && !passwordVisible) {
                     PasswordVisualTransformation(mask = '•')
                 } else {
