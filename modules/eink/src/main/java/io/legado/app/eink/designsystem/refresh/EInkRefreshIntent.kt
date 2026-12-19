@@ -15,9 +15,9 @@ package io.legado.app.eink.designsystem.refresh
  * Ghosting observed   -> ClearGhosting
  * ```
  *
- * 而不是直接要求 A2 / DU / GC16 等波形——那些属于 Device Adapter 层
- * （规范 §39/§43）。具体波形由 [EInkRefreshPolicy] 结合
- * [EInkDeviceProfile] 决定抽象档位，再由平台侧 Adapter 映射到硬件。
+ * 而不是直接要求 A2 / DU / GC16 等波形——那些属于平台侧 Controller
+ * 实现（规范 §39/§43），由它结合设备能力决定；本模块不建模刷新档位
+ * 与设备档案。
  */
 enum class EInkRefreshIntent {
     /** 内容已稳定（列表加载完成、页面静止），常规灰阶质量即可。 */

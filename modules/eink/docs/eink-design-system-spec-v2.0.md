@@ -1512,6 +1512,8 @@ Animation             Extreme
 
 # 39. Refresh Architecture
 
+> **实现状态（2026-12-19）**：本节端口（`EInkRefreshController` / `NoOpRefreshController` / `LocalEInkRefreshController`）与 §40 的 `EInkRefreshIntent` 已落地，各屏在翻页后上报 `PageTurn`。§41 Refresh Policy、§42 Device Profile、§43 Waveform Abstraction 与 §68 的脏区合批从未接入平台实现、无生产调用方，已于 2026-12-19 移除；需要时按本规范重建，并与真实平台适配器一同接入。
+
 组件不得直接调用：
 
 ```text
