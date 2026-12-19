@@ -37,6 +37,7 @@ import io.legado.app.eink.contract.PageTurnRippleMode
 import io.legado.app.eink.contract.ReaderStyleCatalog
 import io.legado.app.eink.contract.ReaderStyleParamIds as Ids
 import io.legado.app.eink.contract.ReaderTextStyle
+import io.legado.app.eink.designsystem.R as DesignSystemR
 import io.legado.app.eink.designsystem.content.EInkHorizontalDivider
 import io.legado.app.eink.designsystem.content.EInkListItem
 import io.legado.app.eink.designsystem.content.EInkText
@@ -331,7 +332,7 @@ internal fun ReaderBottomBar(
         ) {
             // 分层返回：关闭设置面板 → 退出阅读
             EInkOperationBarIcon(
-                icon = painterResource(R.drawable.eink_ic_arrow_back),
+                icon = painterResource(DesignSystemR.drawable.eink_ic_arrow_back),
                 contentDescription = "返回",
                 onClick = onBarBack,
             )

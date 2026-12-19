@@ -42,6 +42,7 @@ import io.legado.app.eink.contract.EInkHostActivity
 import io.legado.app.eink.contract.GlobalSettings
 import io.legado.app.eink.contract.ReaderFontOption
 import io.legado.app.eink.contract.ReaderFontSelection
+import io.legado.app.eink.designsystem.R as DesignSystemR
 import io.legado.app.eink.designsystem.content.EInkHorizontalDivider
 import io.legado.app.eink.designsystem.content.EInkText
 import io.legado.app.eink.designsystem.control.EInkSteppedSlider
@@ -486,7 +487,7 @@ private fun FontSettingsScreen(
             onTabSelect = {},
             navigationIcon = {
                 EInkOperationBarIcon(
-                    icon = painterResource(R.drawable.eink_ic_arrow_back),
+                    icon = painterResource(DesignSystemR.drawable.eink_ic_arrow_back),
                     contentDescription = "返回",
                     onClick = onBack,
                 )

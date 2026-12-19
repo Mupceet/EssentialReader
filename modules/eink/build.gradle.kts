@@ -68,6 +68,11 @@ dependencies {
     implementation(einkLibs.compose.ui.graphics)
     implementation(einkLibs.compose.foundation)
     implementation(einkLibs.compose.runtime)
+    // 设计系统（独立模块，implementation）：运行时在编译期使用 DS 的公开
+    // API；对宿主与 AAR 消费方不外泄编译期可见性——运行时构件经 POM
+    // runtime 域自动传递 DS 构件，需在编译期直接使用 DS 类型的消费方自行
+    // 添加 io.legado.app.eink:eink-designsystem 坐标（见 EINK-PORTING §2A）
+    implementation(project(":modules:eink-designsystem"))
 
     // ViewModel + 协程（模块承载全部 E-Ink ViewModel）
     implementation(einkLibs.coroutines.core)

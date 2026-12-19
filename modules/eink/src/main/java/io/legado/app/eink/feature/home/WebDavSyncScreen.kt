@@ -36,10 +36,10 @@ import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
-import io.legado.app.eink.R
 import io.legado.app.eink.contract.EInkEngineRegistry
 import io.legado.app.eink.contract.GlobalSettings
 import io.legado.app.eink.contract.WebDavSyncConfig
+import io.legado.app.eink.designsystem.R as DesignSystemR
 import io.legado.app.eink.designsystem.content.EInkHorizontalDivider
 import io.legado.app.eink.designsystem.content.EInkListItem
 import io.legado.app.eink.designsystem.content.EInkText
@@ -271,7 +271,7 @@ private fun WebDavSyncScreen(
                 onTabSelect = {},
                 navigationIcon = {
                     EInkOperationBarIcon(
-                        icon = painterResource(R.drawable.eink_ic_arrow_back),
+                        icon = painterResource(DesignSystemR.drawable.eink_ic_arrow_back),
                         contentDescription = "返回",
                         onClick = onBack,
                     )

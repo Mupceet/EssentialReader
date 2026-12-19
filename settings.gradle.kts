@@ -45,3 +45,4 @@ dependencyResolutionManagement {
 rootProject.name = "eink-lib"
 
 include(":modules:eink")
+include(":modules:eink-designsystem")

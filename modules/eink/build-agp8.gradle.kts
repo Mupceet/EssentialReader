@@ -74,6 +74,7 @@ dependencies {
     implementation(einkLibs.compose.ui.graphics)
     implementation(einkLibs.compose.foundation)
     implementation(einkLibs.compose.runtime)
+    implementation(project(":modules:eink-designsystem"))
 
     // ViewModel + 协程（模块承载全部 E-Ink ViewModel）
     implementation(einkLibs.coroutines.core)

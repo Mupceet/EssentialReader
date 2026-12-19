@@ -15,7 +15,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import io.legado.app.eink.BuildConfig
-import io.legado.app.eink.R
 import io.legado.app.eink.app.EInkAppUpdateViewModel
 import io.legado.app.eink.app.EInkPagerInput
 import io.legado.app.eink.app.UpdateCheckState
@@ -225,7 +224,7 @@ private fun Context.readAppVersionName(): String =
 
 /**
  * 设置项行：左侧主信息（设置名）+ 副信息（当前值，弱化色小字），尾部
- * 右箭头（[R.drawable.eink_ic_keyboard_arrow_right]）为跳转标识，
+ * 右箭头为跳转标识，
  * 整行点击进入设置页。委托 DS [EInkListItem]，本页取「大字号 + 宽松
  * 行距」一档。
  */

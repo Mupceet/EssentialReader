@@ -45,6 +45,7 @@ import io.legado.app.eink.R
 import io.legado.app.eink.app.EInkPagerInput
 import io.legado.app.eink.contract.SearchBookUiModel
 import io.legado.app.eink.contract.SearchHistoryUiModel
+import io.legado.app.eink.designsystem.R as DesignSystemR
 import io.legado.app.eink.designsystem.content.EInkEmptyState
 import io.legado.app.eink.designsystem.content.EInkHorizontalDivider
 import io.legado.app.eink.designsystem.content.EInkInfoRow
@@ -301,7 +302,7 @@ fun SearchRoute(
                 onTabSelect = {},
                 navigationIcon = {
                     EInkOperationBarIcon(
-                        icon = painterResource(R.drawable.eink_ic_arrow_back),
+                        icon = painterResource(DesignSystemR.drawable.eink_ic_arrow_back),
                         contentDescription = "返回",
                         onClick = onBack
                     )

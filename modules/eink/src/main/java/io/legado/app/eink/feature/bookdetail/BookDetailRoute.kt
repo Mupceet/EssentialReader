@@ -49,6 +49,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import io.legado.app.eink.R
 import io.legado.app.eink.app.EInkPagerInput
 import io.legado.app.eink.contract.BookDetailUiModel
+import io.legado.app.eink.designsystem.R as DesignSystemR
 import io.legado.app.eink.designsystem.content.EInkInfoRow
 import io.legado.app.eink.designsystem.content.EInkLoading
 import io.legado.app.eink.designsystem.content.EInkText
@@ -343,7 +344,7 @@ internal fun BookDetailScreen(
                 onTabSelect = {},
                 navigationIcon = {
                     EInkOperationBarIcon(
-                        icon = painterResource(R.drawable.eink_ic_arrow_back),
+                        icon = painterResource(DesignSystemR.drawable.eink_ic_arrow_back),
                         contentDescription = "返回",
                         width = bottomSlotWidth,
                         onClick = onBack

@@ -26,12 +26,12 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
-import io.legado.app.eink.R
 import io.legado.app.eink.app.formatKeyCodes
 import io.legado.app.eink.app.hubPagingKeyEvent
 import io.legado.app.eink.app.hubWheelPagingEvent
 import io.legado.app.eink.app.parseKeyCodes
 import io.legado.app.eink.contract.EInkEngineRegistry
+import io.legado.app.eink.designsystem.R as DesignSystemR
 import io.legado.app.eink.designsystem.content.EInkHorizontalDivider
 import io.legado.app.eink.designsystem.content.EInkText
 import io.legado.app.eink.designsystem.control.EInkButton
@@ -357,7 +357,7 @@ private fun PagingSettingsScreen(
                 onTabSelect = {},
                 navigationIcon = {
                     EInkOperationBarIcon(
-                        icon = painterResource(R.drawable.eink_ic_arrow_back),
+                        icon = painterResource(DesignSystemR.drawable.eink_ic_arrow_back),
                         contentDescription = "返回",
                         onClick = onBack,
                     )
