@@ -1,17 +1,16 @@
 package io.legado.app.eink.feature.home
 
 import android.widget.Toast
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.BasicTextField
@@ -27,7 +26,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
@@ -45,10 +43,10 @@ import io.legado.app.eink.contract.EInkEngineRegistry
 import io.legado.app.eink.contract.GlobalSettings
 import io.legado.app.eink.contract.WebDavSyncConfig
 import io.legado.app.eink.designsystem.content.EInkHorizontalDivider
+import io.legado.app.eink.designsystem.content.EInkListItem
 import io.legado.app.eink.designsystem.content.EInkText
 import io.legado.app.eink.designsystem.control.EInkButton
 import io.legado.app.eink.designsystem.control.EInkDialog
-import io.legado.app.eink.designsystem.interaction.EInkPressBlock
 import io.legado.app.eink.designsystem.navigation.EInkOperationBar
 import io.legado.app.eink.designsystem.navigation.EInkOperationBarIcon
 import io.legado.app.eink.designsystem.theme.EInkShapes
@@ -175,9 +173,14 @@ private fun WebDavSyncScreen(
                         .verticalScroll(rememberScrollState()),
                 ) {
                     WebDavField.entries.forEach { field ->
-                        WebDavConfigRow(
-                            label = field.label,
-                            value = state.config.displayValue(field),
+                        EInkListItem(
+                            headline = field.label,
+                            supportingText = state.config.displayValue(field),
+                            headlineStyle = EInkTheme.typography.titleMedium,
+                            contentPadding = PaddingValues(
+                                horizontal = EInkSpacing.m,
+                                vertical = EInkSpacing.m,
+                            ),
                             onClick = { editing = field },
                         )
                         EInkHorizontalDivider()
@@ -355,50 +358,6 @@ private fun WebDavSyncConfig.withField(field: WebDavField, value: String): WebDa
         WebDavField.DIR -> copy(dir = value)
         WebDavField.DEVICE_NAME -> copy(deviceName = value)
     }
-
-/**
- * 配置行：与「我的」页设置行同款「主信息 + 副信息」结构（副信息为当前
- * 值），尾部右箭头为可编辑标识，整行点击弹编辑框；按压瞬时反色（§35）。
- */
-@Composable
-private fun WebDavConfigRow(
-    label: String,
-    value: String,
-    onClick: () -> Unit,
-) {
-    EInkPressBlock(
-        onClick = onClick,
-        modifier = Modifier.fillMaxWidth(),
-    ) { colors, _ ->
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = EInkSpacing.m, vertical = EInkSpacing.m),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Column(modifier = Modifier.weight(1f)) {
-                EInkText(
-                    text = label,
-                    style = EInkTheme.typography.titleMedium,
-                    color = colors.contentColor,
-                )
-                EInkText(
-                    text = value,
-                    style = EInkTheme.typography.bodyMedium,
-                    color = colors.secondaryContentColor,
-                    modifier = Modifier.padding(top = EInkSpacing.xxs),
-                )
-            }
-            Spacer(modifier = Modifier.padding(start = EInkSpacing.s))
-            Image(
-                painter = painterResource(R.drawable.eink_ic_keyboard_arrow_right),
-                contentDescription = null,
-                modifier = Modifier.size(24.dp),
-                colorFilter = ColorFilter.tint(colors.secondaryContentColor),
-            )
-        }
-    }
-}
 
 /**
  * 行为开关行（「我的」页开关行同款结构）：左侧「主信息 + 副信息」纯

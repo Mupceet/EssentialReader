@@ -2,15 +2,14 @@ package io.legado.app.eink.feature.home
 
 import android.content.Context
 import android.widget.Toast
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.runtime.Composable
@@ -21,9 +20,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import io.legado.app.eink.BuildConfig
@@ -33,9 +30,9 @@ import io.legado.app.eink.app.EInkPagerInput
 import io.legado.app.eink.app.UpdateCheckState
 import io.legado.app.eink.contract.EInkEngineRegistry
 import io.legado.app.eink.designsystem.content.EInkHorizontalDivider
+import io.legado.app.eink.designsystem.content.EInkListItem
 import io.legado.app.eink.designsystem.content.EInkText
 import io.legado.app.eink.designsystem.control.EInkButton
-import io.legado.app.eink.designsystem.interaction.EInkPressBlock
 import io.legado.app.eink.designsystem.pager.EInkListPagerState
 import io.legado.app.eink.designsystem.theme.EInkSpacing
 import io.legado.app.eink.designsystem.theme.EInkTheme
@@ -238,8 +235,9 @@ private fun Context.readAppVersionName(): String =
 
 /**
  * 设置项行：左侧主信息（设置名）+ 副信息（当前值，弱化色小字），尾部
- * 右箭头图标（[R.drawable.eink_ic_keyboard_arrow_right]）为跳转标识，
- * 整行点击进入设置页。
+ * 右箭头（[R.drawable.eink_ic_keyboard_arrow_right]）为跳转标识，
+ * 整行点击进入设置页。委托 DS [EInkListItem]，本页取「大字号 + 宽松
+ * 行距」一档。
  */
 @Composable
 private fun MineEntry(
@@ -247,42 +245,13 @@ private fun MineEntry(
     onClick: () -> Unit,
     sublabel: String? = null
 ) {
-    // 按压瞬时反色（规范 §35，按压反色块原语内聚 120ms 最短保持）——裸
-    // clickable 在全局禁涟漪下按压零反馈
-    EInkPressBlock(
+    EInkListItem(
+        headline = label,
         onClick = onClick,
-        modifier = Modifier.fillMaxWidth(),
-    ) { colors, _ ->
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = EInkSpacing.m, vertical = EInkSpacing.m),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Column(modifier = Modifier.weight(1f)) {
-                EInkText(
-                    text = label,
-                    style = EInkTheme.typography.titleMedium,
-                    color = colors.contentColor
-                )
-                if (sublabel != null) {
-                    EInkText(
-                        text = sublabel,
-                        style = EInkTheme.typography.bodyMedium,
-                        color = colors.secondaryContentColor,
-                        modifier = Modifier.padding(top = EInkSpacing.xxs)
-                    )
-                }
-            }
-            Spacer(modifier = Modifier.padding(start = EInkSpacing.s))
-            Image(
-                painter = painterResource(R.drawable.eink_ic_keyboard_arrow_right),
-                contentDescription = null,
-                modifier = Modifier.size(24.dp),
-                colorFilter = ColorFilter.tint(colors.secondaryContentColor)
-            )
-        }
-    }
+        supportingText = sublabel,
+        headlineStyle = EInkTheme.typography.titleMedium,
+        contentPadding = PaddingValues(horizontal = EInkSpacing.m, vertical = EInkSpacing.m),
+    )
 }
 
 /**

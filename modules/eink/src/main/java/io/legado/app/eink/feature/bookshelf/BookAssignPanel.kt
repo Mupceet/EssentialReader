@@ -21,6 +21,7 @@ import androidx.compose.ui.unit.dp
 import io.legado.app.eink.contract.BookshelfGroupUiModel
 import io.legado.app.eink.contract.BookshelfItemUiModel
 import io.legado.app.eink.designsystem.content.EInkHorizontalDivider
+import io.legado.app.eink.designsystem.content.EInkListItem
 import io.legado.app.eink.designsystem.content.EInkText
 import io.legado.app.eink.designsystem.control.EInkDialog
 import io.legado.app.eink.designsystem.interaction.einkClickable
@@ -165,16 +166,19 @@ private fun CheckBoxSquare(checked: Boolean) {
     }
 }
 
-/** 菜单/动作文本行（长按菜单、归组面板创建入口共用）。 */
+/**
+ * 菜单/动作文本行（长按菜单、归组面板创建入口共用）：委托 DS 列表项。
+ * 菜单行不带尾部、标题用 `bodyLarge`，整行按压瞬时反色（与其它可点行
+ * 一致）；点击描述即行文案。
+ */
 @Composable
 internal fun MenuActionRow(text: String, enabled: Boolean = true, onClick: () -> Unit) {
-    EInkText(
-        text = text,
-        style = EInkTheme.typography.bodyLarge,
-        color = if (enabled) EInkTheme.colorScheme.onSurface else EInkTheme.colorScheme.outline,
-        modifier = Modifier
-            .fillMaxWidth()
-            .einkClickable(enabled = enabled, role = Role.Button, onClickLabel = text, onClick = onClick)
-            .padding(horizontal = EInkSpacing.m, vertical = EInkSpacing.s),
+    EInkListItem(
+        headline = text,
+        onClick = onClick,
+        trailing = null,
+        enabled = enabled,
+        onClickLabel = text,
+        headlineStyle = EInkTheme.typography.bodyLarge,
     )
 }

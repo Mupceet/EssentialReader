@@ -5,6 +5,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -36,6 +37,7 @@ import io.legado.app.eink.designsystem.content.EInkEmptyState
 import io.legado.app.eink.designsystem.content.EInkHorizontalDivider
 import io.legado.app.eink.designsystem.content.EInkInfoRow
 import io.legado.app.eink.designsystem.content.EInkLoading
+import io.legado.app.eink.designsystem.content.EInkListItem
 import io.legado.app.eink.designsystem.content.EInkText
 import io.legado.app.eink.designsystem.control.EInkButton
 import io.legado.app.eink.designsystem.control.EInkDialog
@@ -109,6 +111,10 @@ fun ComponentGalleryRoute(
                 item(key = "content-empty") {
                     SectionHeader("Content · 空态 / 居中提示")
                     EmptyStateSample()
+                }
+                item(key = "content-listitem") {
+                    SectionHeader("Content · 列表项（默认箭头 / 无尾部 / 固定行高）")
+                    ListItemSamples()
                 }
                 item(key = "control-slider") {
                     SectionHeader("Control · 离散滑条（抬手提交）")
@@ -468,6 +474,34 @@ private fun EmptyStateSample() {
             .fillMaxWidth()
             .height(120.dp)
     )
+}
+
+/** 列表项样例：三种在用形态——带副文案与箭头、无尾部的菜单动作行、固定行高的选项行。 */
+@Composable
+private fun ListItemSamples() {
+    Column(modifier = Modifier.fillMaxWidth()) {
+        EInkListItem(
+            headline = "设置项（副文案 + 右箭头）",
+            supportingText = "副文案：当前值或说明",
+            headlineStyle = EInkTheme.typography.titleMedium,
+            contentPadding = PaddingValues(horizontal = EInkSpacing.m, vertical = EInkSpacing.m),
+            onClick = {},
+        )
+        EInkHorizontalDivider()
+        EInkListItem(
+            headline = "菜单动作行（无尾部，按压反色）",
+            headlineStyle = EInkTheme.typography.bodyLarge,
+            trailing = null,
+            onClick = {},
+        )
+        EInkHorizontalDivider()
+        EInkListItem(
+            headline = "选项行（固定 48dp）",
+            modifier = Modifier.height(48.dp),
+            contentPadding = PaddingValues(start = EInkSpacing.m, end = EInkSpacing.m + EInkSpacing.s),
+            onClick = {},
+        )
+    }
 }
 
 // ---------------------------------------------------------------------
