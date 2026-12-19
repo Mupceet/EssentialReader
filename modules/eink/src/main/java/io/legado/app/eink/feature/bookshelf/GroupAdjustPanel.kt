@@ -116,10 +116,7 @@ internal fun BottomAdjustPanel(
 
     // 模态在场登记（与 EInkDialog 弹框同一登记点）：面板打开期间音量键
     // 翻页等外围按键输入放行系统，不在面板背后穿透翻动书架
-    androidx.compose.runtime.DisposableEffect(Unit) {
-        io.legado.app.eink.designsystem.control.EInkModalPresence.acquire()
-        onDispose { io.legado.app.eink.designsystem.control.EInkModalPresence.release() }
-    }
+    io.legado.app.eink.designsystem.control.EInkModalPresenceEffect()
 
     androidx.compose.foundation.layout.BoxWithConstraints(
         modifier = Modifier

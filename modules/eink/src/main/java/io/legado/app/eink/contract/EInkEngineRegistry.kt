@@ -4,6 +4,7 @@ import io.legado.app.eink.app.EInkKeyEventHub
 import io.legado.app.eink.app.EInkWheelHub
 import io.legado.app.eink.contract.EInkEngineRegistry.install
 import io.legado.app.eink.contract.EInkEngineRegistry.keyEventHub
+import io.legado.app.eink.designsystem.control.EInkModalPresence
 import io.legado.app.eink.platform.IReaderEpdcPageTurnEffect
 
 /**
@@ -154,6 +155,16 @@ object EInkEngineRegistry {
     /** 模块自有滚轮枢纽（入口基类分发、分页区注册处理器；恒可用）。 */
     val wheelHub: EInkWheelHub
         get() = _wheelHub
+
+    /**
+     * 模块自有的页内模态在场登记（非宿主端口）：入口 setContent 经
+     * [io.legado.app.eink.designsystem.control.LocalEInkModalPresence] 下发给
+     * DS，按键枢纽在事件时读 [EInkModalPresence.isPresent]。与两个枢纽
+     * 不同，**不随 [install] 重置**——登记的生命周期归组合（弹框/面板
+     * 进入与离开组合时成对增减），不归引擎装配；重置会让在场弹框从计数
+     * 里消失。
+     */
+    val modalPresence = EInkModalPresence()
 
     /**
      * 注册全部引擎端口实现。由模块入口模板 [EInkHostActivity]

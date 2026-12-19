@@ -36,7 +36,7 @@ import io.legado.app.eink.designsystem.content.EInkHorizontalDivider
 import io.legado.app.eink.designsystem.content.EInkText
 import io.legado.app.eink.designsystem.control.EInkButton
 import io.legado.app.eink.designsystem.control.EInkDialog
-import io.legado.app.eink.designsystem.control.EInkModalPresence
+import io.legado.app.eink.designsystem.control.LocalEInkModalPresence
 import io.legado.app.eink.designsystem.control.EInkSwitchRow
 import io.legado.app.eink.designsystem.interaction.EInkPressBlock
 import io.legado.app.eink.designsystem.navigation.EInkOperationBar
@@ -118,6 +118,9 @@ fun PagingSettingsRoute(onBack: () -> Unit) {
     // 复用生产判定只提示不翻页（rememberUpdatedState 保证注册 lambda
     // 读到最新态）
     val keyHub = EInkEngineRegistry.keyEventHub
+    // 模态在场实例在组合期取定：注册 lambda 是事件回调（组合外），读它的
+    // isPresent 取的是当下值（与枢纽的 modalPresent 同一实例）
+    val modalPresence = LocalEInkModalPresence.current
     val currentDialogDirection by rememberUpdatedState(dialogDirection)
     val currentDialogPrevKeys by rememberUpdatedState(dialogPrevKeys)
     val currentDialogNextKeys by rememberUpdatedState(dialogNextKeys)
@@ -144,7 +147,7 @@ fun PagingSettingsRoute(onBack: () -> Unit) {
                 )
                 // 其它模态弹框在场时不录键也不预览，放行系统/Compose
                 // （与预览分支 hubPagingKeyEvent 的 modalPresent 同语义）
-                EInkModalPresence.isPresent -> false
+                modalPresence?.isPresent == true -> false
                 else -> hubPagingKeyEvent(
                     event,
                     onPageUp = { flashHint(PagingDirection.PREV) },

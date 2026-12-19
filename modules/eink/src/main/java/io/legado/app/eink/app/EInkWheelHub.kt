@@ -3,7 +3,6 @@ package io.legado.app.eink.app
 import android.os.SystemClock
 import android.view.MotionEvent
 import io.legado.app.eink.contract.EInkEngineRegistry
-import io.legado.app.eink.designsystem.control.EInkModalPresence
 
 /**
  * 滚轮事件转发枢纽（与 [EInkKeyEventHub] 同构的栈式分发）：单 Activity
@@ -79,7 +78,7 @@ internal fun hubWheelPagingEvent(
 ): Boolean = wheelPagingEvent(
     axisValue = axisValue,
     pagingEnabled = EInkEngineRegistry.globalSettings.mouseWheelPage,
-    modalPresent = EInkModalPresence.isPresent,
+    modalPresent = EInkEngineRegistry.modalPresence.isPresent,
     onPageUp = onPageUp,
     onPageDown = onPageDown,
 )

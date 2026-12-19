@@ -89,7 +89,6 @@ import io.legado.app.eink.contract.ReaderEngine
 import io.legado.app.eink.contract.ReaderPageSnapshot
 import io.legado.app.eink.designsystem.content.EInkText
 import io.legado.app.eink.designsystem.control.EInkDialog
-import io.legado.app.eink.designsystem.control.EInkModalPresence
 import io.legado.app.eink.designsystem.interaction.einkClickable
 import io.legado.app.eink.designsystem.theme.EInkTheme
 import io.legado.app.eink.feature.reader.selection.FlipTrigger

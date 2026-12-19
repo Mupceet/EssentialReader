@@ -5,7 +5,6 @@ import android.view.KeyEvent.ACTION_DOWN
 import android.view.KeyEvent.ACTION_UP
 import android.view.KeyEvent.KEYCODE_BACK
 import io.legado.app.eink.contract.EInkEngineRegistry
-import io.legado.app.eink.designsystem.control.EInkModalPresence
 
 /**
  * 系统按键转发枢纽（模块自有，经
@@ -96,7 +95,7 @@ internal fun hubPagingKeyEvent(
     volumePagingEnabled = EInkEngineRegistry.globalSettings.volumeKeyPage,
     prevKeyCodes = parseKeyCodes(EInkEngineRegistry.globalSettings.prevKeys),
     nextKeyCodes = parseKeyCodes(EInkEngineRegistry.globalSettings.nextKeys),
-    modalPresent = EInkModalPresence.isPresent,
+    modalPresent = EInkEngineRegistry.modalPresence.isPresent,
     onPageUp = onPageUp,
     onPageDown = onPageDown,
 )

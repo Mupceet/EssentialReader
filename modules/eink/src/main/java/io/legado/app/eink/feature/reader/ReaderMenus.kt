@@ -50,14 +50,13 @@ import io.legado.app.eink.designsystem.control.EInkSwitchRow
 import io.legado.app.eink.designsystem.interaction.EInkPressBlock
 import io.legado.app.eink.designsystem.interaction.einkClickable
 import io.legado.app.eink.designsystem.navigation.EInkOperationBarIcon
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.ui.text.style.TextOverflow
 import io.legado.app.eink.designsystem.navigation.EInkTabs
 import io.legado.app.eink.designsystem.navigation.EInkTopBar
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.ui.zIndex
 import io.legado.app.eink.contract.ReaderSourceInfo
-import io.legado.app.eink.designsystem.control.EInkModalPresence
+import io.legado.app.eink.designsystem.control.EInkModalPresenceEffect
 import io.legado.app.eink.designsystem.theme.EInkShapes
 import io.legado.app.eink.designsystem.theme.EInkSpacing
 import io.legado.app.eink.designsystem.theme.EInkTheme
@@ -245,10 +244,7 @@ internal fun ReaderSourceMenu(
 ) {
     val colors = EInkTheme.colorScheme
     BackHandler(onBack = onDismiss)
-    DisposableEffect(Unit) {
-        EInkModalPresence.acquire()
-        onDispose { EInkModalPresence.release() }
-    }
+    EInkModalPresenceEffect()
     Box(
         modifier = Modifier
             .fillMaxSize()

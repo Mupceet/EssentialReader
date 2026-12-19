@@ -15,6 +15,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
@@ -25,6 +26,7 @@ import androidx.compose.ui.platform.LocalView
 import androidx.core.view.WindowCompat
 import androidx.lifecycle.lifecycleScope
 import io.legado.app.eink.app.EInkApp
+import io.legado.app.eink.designsystem.control.LocalEInkModalPresence
 import io.legado.app.eink.designsystem.theme.EInkTheme
 import io.legado.app.eink.feature.bookshelf.prewarmFirstScreenCovers
 import io.legado.app.eink.platform.IReaderEpdcPageTurnEffect
@@ -209,14 +211,18 @@ abstract class EInkHostActivity : AppCompatActivity() {
             prewarmFirstScreenCovers(this@EInkHostActivity)
         }
         setContent {
-            EInkTheme(
-                darkTheme = systemDarkTheme.value,
-                fontFamily = uiFontFamily(),
-            ) {
-                EInkRoot(
-                    initialReaderBookUrl = lastReadBookUrl,
-                    exitToFullMode = ::onExitToFullMode,
-                )
+            // 模态在场登记的实例下发：DS 的弹框与自组面板经此登记，按键
+            // 枢纽读同一实例（EInkEngineRegistry.modalPresence）
+            CompositionLocalProvider(LocalEInkModalPresence provides EInkEngineRegistry.modalPresence) {
+                EInkTheme(
+                    darkTheme = systemDarkTheme.value,
+                    fontFamily = uiFontFamily(),
+                ) {
+                    EInkRoot(
+                        initialReaderBookUrl = lastReadBookUrl,
+                        exitToFullMode = ::onExitToFullMode,
+                    )
+                }
             }
         }
     }
