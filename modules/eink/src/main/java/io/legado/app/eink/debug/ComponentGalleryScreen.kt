@@ -43,6 +43,7 @@ import io.legado.app.eink.designsystem.control.EInkButton
 import io.legado.app.eink.designsystem.control.EInkDialog
 import io.legado.app.eink.designsystem.control.EInkSearchInputBar
 import io.legado.app.eink.designsystem.control.EInkSteppedSlider
+import io.legado.app.eink.designsystem.control.EInkSwitchRow
 import io.legado.app.eink.designsystem.interaction.EInkPressBlock
 import io.legado.app.eink.designsystem.interaction.eInkActionColors
 import io.legado.app.eink.designsystem.interaction.einkClickable
@@ -123,6 +124,10 @@ fun ComponentGalleryRoute(
                 item(key = "control-button") {
                     SectionHeader("Control · 按钮（描边 / 选中 / 禁用）")
                     ButtonSamples()
+                }
+                item(key = "control-switch") {
+                    SectionHeader("Control · 开关行（仅开关可点）")
+                    SwitchRowSample()
                 }
                 item(key = "control-search") {
                     SectionHeader("Control · 搜索条")
@@ -670,6 +675,24 @@ private fun SampleTriggerButton(text: String, onClick: () -> Unit, modifier: Mod
                 .border(1.dp, EInkTheme.colorScheme.outline, EInkShapes.small)
         )
         EInkText(text = text, color = colors.contentColor)
+    }
+}
+
+/** 开关行样例：默认形态、带副文案、禁用态（仅开关变灰）。 */
+@Composable
+private fun SwitchRowSample() {
+    var checked by rememberSaveable { mutableStateOf(true) }
+    Column(modifier = Modifier.fillMaxWidth()) {
+        EInkSwitchRow(checked = checked, onToggle = { checked = !checked }, label = "开关行（点右侧开 / 关）")
+        EInkHorizontalDivider()
+        EInkSwitchRow(
+            checked = false,
+            onToggle = {},
+            label = "带副文案的开关行",
+            description = "副文案说明这一项控制什么",
+        )
+        EInkHorizontalDivider()
+        EInkSwitchRow(checked = true, onToggle = {}, label = "禁用态（只有开关变灰）", enabled = false)
     }
 }
 

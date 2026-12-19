@@ -3,14 +3,8 @@ package io.legado.app.eink.feature.home
 import android.content.Context
 import android.widget.Toast
 import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -18,11 +12,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.unit.dp
 import io.legado.app.eink.BuildConfig
 import io.legado.app.eink.R
 import io.legado.app.eink.app.EInkAppUpdateViewModel
@@ -31,8 +22,7 @@ import io.legado.app.eink.app.UpdateCheckState
 import io.legado.app.eink.contract.EInkEngineRegistry
 import io.legado.app.eink.designsystem.content.EInkHorizontalDivider
 import io.legado.app.eink.designsystem.content.EInkListItem
-import io.legado.app.eink.designsystem.content.EInkText
-import io.legado.app.eink.designsystem.control.EInkButton
+import io.legado.app.eink.designsystem.control.EInkSwitchRow
 import io.legado.app.eink.designsystem.pager.EInkListPagerState
 import io.legado.app.eink.designsystem.theme.EInkSpacing
 import io.legado.app.eink.designsystem.theme.EInkTheme
@@ -133,7 +123,7 @@ internal fun MineScreen(
         }
         item { EInkHorizontalDivider() }
         item {
-            MineToggleRow(
+            EInkSwitchRow(
                 label = "自动刷新",
                 description = "打开软件时自动更新书籍",
                 checked = autoRefresh,
@@ -146,7 +136,7 @@ internal fun MineScreen(
         }
         item { EInkHorizontalDivider() }
         item {
-            MineToggleRow(
+            EInkSwitchRow(
                 label = "自动跳转最近阅读",
                 description = "关闭后默认打开书架",
                 checked = defaultToRead,
@@ -159,7 +149,7 @@ internal fun MineScreen(
         }
         item { EInkHorizontalDivider() }
         item {
-            MineToggleRow(
+            EInkSwitchRow(
                 label = "总是使用默认封面",
                 description = "关闭后显示网络封面",
                 // 端口 getter 由宿主快照状态背书：此处读取订阅变化，切换后
@@ -252,46 +242,4 @@ private fun MineEntry(
         headlineStyle = EInkTheme.typography.titleMedium,
         contentPadding = PaddingValues(horizontal = EInkSpacing.m, vertical = EInkSpacing.m),
     )
-}
-
-/**
- * 行为开关行：与 [MineEntry] 同款「主信息 + 副信息」结构（纯展示），
- * 右侧开/关块即开关本体（EInkButton，开启实心，样式对齐阅读页
- * ToggleRow）。
- */
-@Composable
-private fun MineToggleRow(
-    label: String,
-    description: String,
-    checked: Boolean,
-    onToggle: () -> Unit
-) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = EInkSpacing.m, vertical = EInkSpacing.m),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Column(modifier = Modifier.weight(1f)) {
-            EInkText(
-                text = label,
-                style = EInkTheme.typography.titleMedium
-            )
-            EInkText(
-                text = description,
-                style = EInkTheme.typography.bodyMedium,
-                color = EInkTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(top = EInkSpacing.xxs)
-            )
-        }
-        Spacer(modifier = Modifier.padding(start = EInkSpacing.s))
-        // 开/关块即开关本体（EInkButton，开启实心），行内文字纯展示
-        EInkButton(
-            text = if (checked) "开" else "关",
-            onClick = onToggle,
-            modifier = Modifier.width(64.dp),
-            selected = checked,
-            role = Role.Switch
-        )
-    }
 }

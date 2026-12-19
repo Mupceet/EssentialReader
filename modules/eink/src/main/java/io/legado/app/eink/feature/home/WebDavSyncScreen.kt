@@ -29,7 +29,6 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
@@ -47,6 +46,7 @@ import io.legado.app.eink.designsystem.content.EInkListItem
 import io.legado.app.eink.designsystem.content.EInkText
 import io.legado.app.eink.designsystem.control.EInkButton
 import io.legado.app.eink.designsystem.control.EInkDialog
+import io.legado.app.eink.designsystem.control.EInkSwitchRow
 import io.legado.app.eink.designsystem.navigation.EInkOperationBar
 import io.legado.app.eink.designsystem.navigation.EInkOperationBarIcon
 import io.legado.app.eink.designsystem.theme.EInkShapes
@@ -188,7 +188,7 @@ private fun WebDavSyncScreen(
 
                     // 同步阅读进度（自「我的」迁入）：依赖 WebDAV 账号密码
                     // 配置才生效，未配置时禁用（开关忠实反映宿主同键真值）
-                    WebDavToggleRow(
+                    EInkSwitchRow(
                         label = "同步阅读进度",
                         description = "进入/退出阅读时与云端同步",
                         checked = syncProgress,
@@ -358,48 +358,6 @@ private fun WebDavSyncConfig.withField(field: WebDavField, value: String): WebDa
         WebDavField.DIR -> copy(dir = value)
         WebDavField.DEVICE_NAME -> copy(deviceName = value)
     }
-
-/**
- * 行为开关行（「我的」页开关行同款结构）：左侧「主信息 + 副信息」纯
- * 展示，右侧开/关块即开关本体（EInkButton，开启实心、Role.Switch）。
- */
-@Composable
-private fun WebDavToggleRow(
-    label: String,
-    description: String,
-    checked: Boolean,
-    enabled: Boolean,
-    onToggle: () -> Unit,
-) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = EInkSpacing.m, vertical = EInkSpacing.m),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Column(modifier = Modifier.weight(1f)) {
-            EInkText(
-                text = label,
-                style = EInkTheme.typography.titleMedium,
-            )
-            EInkText(
-                text = description,
-                style = EInkTheme.typography.bodyMedium,
-                color = EInkTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(top = EInkSpacing.xxs),
-            )
-        }
-        Spacer(modifier = Modifier.padding(start = EInkSpacing.s))
-        EInkButton(
-            text = if (checked) "开" else "关",
-            onClick = onToggle,
-            enabled = enabled,
-            modifier = Modifier.width(64.dp),
-            selected = checked,
-            role = Role.Switch,
-        )
-    }
-}
 
 /**
  * 单字段编辑弹框（分组名编辑弹框同范式）：TextFieldValue 初始选区置

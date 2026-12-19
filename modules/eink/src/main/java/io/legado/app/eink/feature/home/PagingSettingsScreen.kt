@@ -25,7 +25,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import io.legado.app.eink.R
 import io.legado.app.eink.app.formatKeyCodes
@@ -38,6 +37,7 @@ import io.legado.app.eink.designsystem.content.EInkText
 import io.legado.app.eink.designsystem.control.EInkButton
 import io.legado.app.eink.designsystem.control.EInkDialog
 import io.legado.app.eink.designsystem.control.EInkModalPresence
+import io.legado.app.eink.designsystem.control.EInkSwitchRow
 import io.legado.app.eink.designsystem.interaction.EInkPressBlock
 import io.legado.app.eink.designsystem.navigation.EInkOperationBar
 import io.legado.app.eink.designsystem.navigation.EInkOperationBarIcon
@@ -264,13 +264,13 @@ private fun PagingSettingsScreen(
                     .fillMaxWidth()
                     .verticalScroll(rememberScrollState()),
             ) {
-                PagingToggleRow(
+                EInkSwitchRow(
                     label = "音量键翻页",
                     checked = volumeKeyPage,
                     onToggle = onVolumeKeyPageToggle,
                 )
                 EInkHorizontalDivider()
-                PagingToggleRow(
+                EInkSwitchRow(
                     label = "鼠标滚轮翻页",
                     checked = mouseWheelPage,
                     onToggle = onMouseWheelPageToggle,
@@ -361,38 +361,6 @@ private fun PagingSettingsScreen(
                 },
             )
         }
-    }
-}
-
-/**
- * 行为开关行（单行：开关名自明，无需副文案）：左侧开关名纯展示，
- * 右侧开/关块即开关本体（EInkButton，开启实心、Role.Switch）。
- */
-@Composable
-private fun PagingToggleRow(
-    label: String,
-    checked: Boolean,
-    onToggle: () -> Unit,
-) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = EInkSpacing.m, vertical = EInkSpacing.m),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        EInkText(
-            text = label,
-            style = EInkTheme.typography.titleMedium,
-            modifier = Modifier.weight(1f),
-        )
-        Spacer(modifier = Modifier.padding(start = EInkSpacing.s))
-        EInkButton(
-            text = if (checked) "开" else "关",
-            onClick = onToggle,
-            modifier = Modifier.width(64.dp),
-            selected = checked,
-            role = Role.Switch,
-        )
     }
 }
 

@@ -46,6 +46,7 @@ import io.legado.app.eink.designsystem.control.EInkDialog
 import io.legado.app.eink.designsystem.control.EInkSegmentedButton
 import io.legado.app.eink.designsystem.control.EInkSliderRow
 import io.legado.app.eink.designsystem.control.EInkSteppedSlider
+import io.legado.app.eink.designsystem.control.EInkSwitchRow
 import io.legado.app.eink.designsystem.interaction.EInkPressBlock
 import io.legado.app.eink.designsystem.interaction.einkClickable
 import io.legado.app.eink.designsystem.navigation.EInkOperationBarIcon
@@ -1017,31 +1018,22 @@ internal fun ReaderCachePanel(onCache: (Int) -> Unit) {
 // 通用行组件
 // ====================================================================
 
-/** 开关行：标签在左（纯展示），开/关块在右（EInkButton，开启实心）。
- *  所在面板（其它）以 contentHorizontalPadding = 0 装载，行自管内边距：
- *  标签左缘 16dp、开/关块右边框 24dp（m+s，与 OptionRow 箭头对齐）。 */
+/**
+ * 开关行：标签在左（纯展示），开/关块在右。所在面板（其它）以
+ * contentHorizontalPadding = 0 装载，行自管内边距：标签左缘 16dp、
+ * 开/关块右边框 24dp（m+s，与 [OptionRow] 箭头对齐）；行高固定 48dp
+ * 与同面板选项行齐高、标签用正文档字号。委托 DS [EInkSwitchRow]。
+ */
 @Composable
 internal fun ToggleRow(label: String, checked: Boolean, onToggle: () -> Unit) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .height(48.dp)
-            .padding(start = EInkSpacing.m, end = EInkSpacing.m + EInkSpacing.s),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        EInkText(
-            text = label,
-            modifier = Modifier.weight(1f),
-            style = EInkTheme.typography.bodyMedium,
-        )
-        EInkButton(
-            text = if (checked) "开" else "关",
-            onClick = onToggle,
-            modifier = Modifier.width(64.dp),
-            selected = checked,
-            role = Role.Switch,
-        )
-    }
+    EInkSwitchRow(
+        label = label,
+        checked = checked,
+        onToggle = onToggle,
+        labelStyle = EInkTheme.typography.bodyMedium,
+        contentPadding = PaddingValues(start = EInkSpacing.m, end = EInkSpacing.m + EInkSpacing.s),
+        modifier = Modifier.height(48.dp),
+    )
 }
 
 /**
