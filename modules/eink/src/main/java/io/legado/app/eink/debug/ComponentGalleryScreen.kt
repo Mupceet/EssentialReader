@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -40,6 +41,7 @@ import io.legado.app.eink.designsystem.content.EInkLoading
 import io.legado.app.eink.designsystem.content.EInkListItem
 import io.legado.app.eink.designsystem.content.EInkText
 import io.legado.app.eink.designsystem.control.EInkButton
+import io.legado.app.eink.designsystem.control.EInkCheckbox
 import io.legado.app.eink.designsystem.control.EInkDialog
 import io.legado.app.eink.designsystem.control.EInkSearchInputBar
 import io.legado.app.eink.designsystem.control.EInkSteppedSlider
@@ -47,6 +49,7 @@ import io.legado.app.eink.designsystem.control.EInkSwitchRow
 import io.legado.app.eink.designsystem.interaction.EInkPressBlock
 import io.legado.app.eink.designsystem.interaction.eInkActionColors
 import io.legado.app.eink.designsystem.interaction.einkClickable
+import io.legado.app.eink.designsystem.interaction.NoRippleInteractionSource
 import io.legado.app.eink.designsystem.interaction.rememberImmediatePressState
 import io.legado.app.eink.designsystem.navigation.EInkOperationBar
 import io.legado.app.eink.designsystem.navigation.EInkOperationBarIcon
@@ -128,6 +131,10 @@ fun ComponentGalleryRoute(
                 item(key = "control-switch") {
                     SectionHeader("Control · 开关行（仅开关可点）")
                     SwitchRowSample()
+                }
+                item(key = "control-checkbox") {
+                    SectionHeader("Control · 复选框（整行可点）")
+                    CheckboxSample()
                 }
                 item(key = "control-search") {
                     SectionHeader("Control · 搜索条")
@@ -693,6 +700,37 @@ private fun SwitchRowSample() {
         )
         EInkHorizontalDivider()
         EInkSwitchRow(checked = true, onToggle = {}, label = "禁用态（只有开关变灰）", enabled = false)
+    }
+}
+
+/** 勾选行样例：方框只负责外观，整行 toggleable 承担点击与勾选态语义。 */
+@Composable
+private fun CheckboxSample() {
+    var checked by rememberSaveable { mutableStateOf(false) }
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .toggleable(
+                value = checked,
+                role = Role.Checkbox,
+                onValueChange = { checked = it },
+                indication = null,
+                interactionSource = NoRippleInteractionSource,
+            )
+            .padding(horizontal = EInkSpacing.m, vertical = EInkSpacing.s),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        EInkCheckbox(checked = checked)
+        EInkText(
+            text = "勾选行（读屏播报勾选状态）",
+            modifier = Modifier.padding(start = EInkSpacing.s),
+        )
+        Spacer(modifier = Modifier.weight(1f))
+        EInkText(
+            text = "3 本",
+            style = EInkTheme.typography.bodySmall,
+            color = EInkTheme.colorScheme.outline,
+        )
     }
 }
 

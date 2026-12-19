@@ -1,14 +1,12 @@
 package io.legado.app.eink.feature.bookshelf
 
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -17,16 +15,15 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.unit.dp
 import io.legado.app.eink.contract.BookshelfGroupUiModel
 import io.legado.app.eink.contract.BookshelfItemUiModel
 import io.legado.app.eink.designsystem.content.EInkHorizontalDivider
 import io.legado.app.eink.designsystem.content.EInkListItem
 import io.legado.app.eink.designsystem.content.EInkText
+import io.legado.app.eink.designsystem.control.EInkCheckbox
 import io.legado.app.eink.designsystem.control.EInkDialog
-import io.legado.app.eink.designsystem.interaction.einkClickable
+import io.legado.app.eink.designsystem.interaction.NoRippleInteractionSource
 import io.legado.app.eink.designsystem.navigation.EInkPageArrows
-import io.legado.app.eink.designsystem.theme.EInkShapes
 import io.legado.app.eink.designsystem.theme.EInkSpacing
 import io.legado.app.eink.designsystem.theme.EInkTheme
 
@@ -86,19 +83,22 @@ fun BookAssignPanel(
             // 勾选行（当前页）
             page.forEach { group ->
                 val checked = membership.contains(group.groupId)
+                // 整行可点并承担勾选态语义：toggleable 让读屏播报
+                // 「组名，复选框，已勾选 / 未勾选」，触摸行为与此前一致
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .einkClickable(
+                        .toggleable(
+                            value = checked,
                             role = Role.Checkbox,
-                            onClickLabel = group.name,
-                        ) {
-                            onToggle(group.groupId, !checked)
-                        }
+                            onValueChange = { onToggle(group.groupId, it) },
+                            indication = null,
+                            interactionSource = NoRippleInteractionSource,
+                        )
                         .padding(horizontal = EInkSpacing.m, vertical = EInkSpacing.s),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    CheckBoxSquare(checked = checked)
+                    EInkCheckbox(checked = checked)
                     EInkText(
                         text = group.name,
                         style = EInkTheme.typography.bodyLarge,
@@ -136,32 +136,6 @@ fun BookAssignPanel(
                     )
                 }
             }
-        }
-    }
-}
-
-/** 勾选方框：选中 = onSurface 实心 + 中心留白方点；未选 = 1dp outline 描边。零动画。 */
-@Composable
-private fun CheckBoxSquare(checked: Boolean) {
-    val colors = EInkTheme.colorScheme
-    Box(
-        modifier = Modifier
-            .size(20.dp)
-            .then(
-                if (checked) {
-                    Modifier.background(colors.onSurface, EInkShapes.small)
-                } else {
-                    Modifier.border(1.dp, colors.outline, EInkShapes.small)
-                }
-            ),
-        contentAlignment = Alignment.Center,
-    ) {
-        if (checked) {
-            Box(
-                modifier = Modifier
-                    .size(8.dp)
-                    .background(colors.background, EInkShapes.small)
-            )
         }
     }
 }
