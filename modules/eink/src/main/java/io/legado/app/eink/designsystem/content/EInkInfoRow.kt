@@ -23,9 +23,9 @@ import io.legado.app.eink.designsystem.theme.EInkTheme
  *
  * 行高 = max(本值, 文字行高)——文字缩放（sp）超过图标（dp）后行高由
  * 文字主导；书架列表行高解析（bookshelfListRowHeight）按同一公式计入，
- * 故 internal 跨包消费，避免常量复制后静默失同步。
+ * 故作为公开常量供模块外按同一尺寸对齐，避免常量复制后静默失同步。
  */
-internal val EInkInfoRowIconSize = 18.dp
+val EInkInfoRowIconSize = 18.dp
 
 /**
  * 图标 + 文字信息行：书架/搜索/详情列表项共用的元信息行，

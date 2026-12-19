@@ -272,8 +272,10 @@ internal fun settledPageCount(info: LazyListLayoutInfo): Int {
  *
  * 调用方须保证等待期间 totalItems 已是终态（数据整批到位，非流式追加），
  * 避免过渡批次被误判为单页。
+ *
+ * 分页状态使用协议的公开部分：需要定位遮盖的页面在跳转前调用。
  */
-internal suspend fun EInkListPagerState.awaitPositionReady() {
+suspend fun EInkListPagerState.awaitPositionReady() {
     snapshotFlow { listState.layoutInfo to pageItemCount }.first { (info, pages) ->
         pages > 0 || (info.visibleItemsInfo.isNotEmpty() && singlePageContent(info))
     }

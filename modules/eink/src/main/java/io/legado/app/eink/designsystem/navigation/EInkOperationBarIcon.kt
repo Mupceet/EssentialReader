@@ -93,7 +93,7 @@ private const val AdaptiveButtonCount = 5
 private const val DefaultWidthRatio = 1.7f
 
 /** 底部操作栏图标按钮的宽度收敛上限，供响应式槽位计算封顶（与组件内规则同源）。 */
-internal val OperationBarIconButtonMaxWidth: Dp = DefaultHeight * DefaultWidthRatio
+val OperationBarIconButtonMaxWidth: Dp = DefaultHeight * DefaultWidthRatio
 
 /** 顶栏动作按钮宽度收敛倍数：1.0 即宽度与高度一致的方形触摸区（56 × 56dp）。 */
 const val TopBarWidthRatio = 1.0f

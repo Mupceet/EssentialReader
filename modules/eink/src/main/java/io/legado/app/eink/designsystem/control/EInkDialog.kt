@@ -195,10 +195,13 @@ fun EInkDialog(
 
 /**
  * 标题行关闭钮（×）：36dp 触控目标（与按钮体系同高）、按压反色（§35）。
- * 对话框与底部面板的标题行共用，module 内部组件。
+ * [EInkDialog] 与自组面板的标题行共用——自组标题行的面板直接用它，保证
+ * 关闭钮的尺寸与反馈和弹框一致。
+ *
+ * @param onClose 点击回调
  */
 @Composable
-internal fun EInkCloseButton(onClose: () -> Unit) {
+fun EInkCloseButton(onClose: () -> Unit) {
     EInkPressBlock(
         onClick = onClose,
         modifier = Modifier.size(36.dp),
