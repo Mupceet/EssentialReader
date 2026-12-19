@@ -56,6 +56,7 @@ import io.legado.app.eink.designsystem.navigation.EInkOperationBarIcon
 import io.legado.app.eink.designsystem.navigation.EInkOperationTab
 import io.legado.app.eink.designsystem.navigation.EInkPageArrows
 import io.legado.app.eink.designsystem.navigation.EInkPageIndicator
+import io.legado.app.eink.designsystem.navigation.EInkTabs
 import io.legado.app.eink.designsystem.navigation.EInkTopBar
 import io.legado.app.eink.designsystem.pager.rememberEInkListPagerState
 import io.legado.app.eink.designsystem.refresh.EInkRefreshIntent
@@ -147,6 +148,10 @@ fun ComponentGalleryRoute(
                 item(key = "nav-topbar") {
                     SectionHeader("Navigation · 顶栏（内边距动作 / 贴右图标 / 可点击标题）")
                     TopBarSamples()
+                }
+                item(key = "nav-tabs") {
+                    SectionHeader("Navigation · 文字页签（下划线式）")
+                    TabsSample()
                 }
                 item(key = "nav-arrows") {
                     SectionHeader("Navigation · 翻页箭头 / 页码指示器")
@@ -737,6 +742,24 @@ private fun CheckboxSample() {
 // ---------------------------------------------------------------------
 // Navigation
 // ---------------------------------------------------------------------
+
+/** 文字页签样例：点击切换，选中项加粗 + 指示条。 */
+@Composable
+private fun TabsSample() {
+    var selected by rememberSaveable { mutableIntStateOf(0) }
+    Column(modifier = Modifier.fillMaxWidth()) {
+        EInkTabs(
+            labels = listOf("目录", "书签", "笔记"),
+            selectedIndex = selected,
+            onSelect = { selected = it }
+        )
+        EInkText(
+            text = "当前页签下标：$selected",
+            style = EInkTheme.typography.bodyMedium,
+            modifier = Modifier.padding(EInkSpacing.m)
+        )
+    }
+}
 
 @Composable
 private fun TopBarSamples() {

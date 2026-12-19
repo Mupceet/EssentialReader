@@ -52,6 +52,7 @@ import io.legado.app.eink.designsystem.interaction.einkClickable
 import io.legado.app.eink.designsystem.navigation.EInkOperationBarIcon
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.ui.text.style.TextOverflow
+import io.legado.app.eink.designsystem.navigation.EInkTabs
 import io.legado.app.eink.designsystem.navigation.EInkTopBar
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.ui.zIndex
@@ -693,9 +694,9 @@ internal fun ReaderMarginDialog(
         onBackdropClick = onBackdropClick,
         showActions = false,
     ) {
-        PanelTabRow(
+        EInkTabs(
             labels = listOf("正文", "页眉", "页脚"),
-            selected = selectedTab,
+            selectedIndex = selectedTab,
             onSelect = { selectedTab = it }
         )
         when (selectedTab) {
@@ -783,28 +784,6 @@ private fun MarginRows(
         thumbLabel = { "$it" },
         onSetValue = onSetRight,
     )
-}
-
-/** 面板 Tab 行：选中项反白，按压瞬时反色，零动画直接切换。 */
-@Composable
-internal fun PanelTabRow(labels: List<String>, selected: Int, onSelect: (Int) -> Unit) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(vertical = EInkSpacing.s),
-        horizontalArrangement = Arrangement.spacedBy(EInkSpacing.s),
-    ) {
-        labels.forEachIndexed { index, label ->
-            EInkButton(
-                text = label,
-                onClick = { onSelect(index) },
-                modifier = Modifier.weight(1f),
-                selected = index == selected,
-                style = EInkTheme.typography.bodyMedium,
-                role = Role.Tab,
-            )
-        }
-    }
 }
 
 // ====================================================================
