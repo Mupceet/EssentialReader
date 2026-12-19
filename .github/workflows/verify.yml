@@ -69,6 +69,10 @@ jobs:
       #（曾出现 packageAppDebug 内层异常 message 为空、日志无因可查）。
       # Reader semantic golden/contract/consumer/file tests are discovered by the
       # same unfiltered JVM task, preserving per-class Robolectric isolation.
+      # eink 子模块（eink-lib）两模块随同一调用验证（新增模块须把其真实任务
+      # 加入 CI）：运行时单测 + 设计系统（:modules:eink-designsystem）单测与
+      # lint——DS 不设 lint baseline，出 Error 即失败；运行时模块 lint 有既有
+      # Error，暂不纳入。
       # 依赖解析命中 Maven Central 限流（HTTP 429）时自动重试一次；真实编译/测试失败不重试。
       - name: Run tests, lint, architecture check, and androidTest compile
         run: |
@@ -78,6 +82,9 @@ jobs:
             lintApp${{ matrix.product }}Debug \
             verifyConfigArchitecture \
             compileApp${{ matrix.product }}DebugAndroidTestKotlin \
+            :modules:eink:testDebugUnitTest \
+            :modules:eink-designsystem:testDebugUnitTest \
+            :modules:eink-designsystem:lintDebug \
             --continue \
             --stacktrace \
             --no-daemon \
@@ -105,6 +112,9 @@ jobs:
           path: |
             app/build/test-results/testApp${{ matrix.product }}DebugUnitTest/**
             app/build/reports/tests/testApp${{ matrix.product }}DebugUnitTest/**
+            eink-lib/modules/eink/build/test-results/testDebugUnitTest/**
+            eink-lib/modules/eink-designsystem/build/test-results/testDebugUnitTest/**
+            eink-lib/modules/eink-designsystem/build/reports/lint-results-debug.*
 
       - name: Upload lint reports
         if: ${{ always() }}
