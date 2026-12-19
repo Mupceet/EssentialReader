@@ -87,5 +87,8 @@ include ':modules:book'
 include ':modules:rhino'
 include ':modules:eink'
 project(':modules:eink').projectDir = file('eink-lib/modules/eink')
+// 设计系统独立模块（eink-lib 内，与 :modules:eink 同属子模块树）
+include ':modules:eink-designsystem'
+project(':modules:eink-designsystem').projectDir = file('eink-lib/modules/eink-designsystem')
 include ':baselineprofile'
 project(':baselineprofile').projectDir = file('baselineProfile')
