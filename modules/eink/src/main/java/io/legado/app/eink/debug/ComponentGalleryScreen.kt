@@ -32,6 +32,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import io.legado.app.eink.R
 import io.legado.app.eink.app.EInkPagerInput
+import io.legado.app.eink.designsystem.content.EInkEmptyState
 import io.legado.app.eink.designsystem.content.EInkHorizontalDivider
 import io.legado.app.eink.designsystem.content.EInkInfoRow
 import io.legado.app.eink.designsystem.content.EInkLoading
@@ -104,6 +105,10 @@ fun ComponentGalleryRoute(
                 item(key = "content") {
                     SectionHeader("Content · 文本 / 分隔线 / 信息行 / 加载")
                     ContentSamples()
+                }
+                item(key = "content-empty") {
+                    SectionHeader("Content · 空态 / 居中提示")
+                    EmptyStateSample()
                 }
                 item(key = "control-slider") {
                     SectionHeader("Control · 离散滑条（抬手提交）")
@@ -452,6 +457,17 @@ private fun ContentSamples() {
         )
         EInkLoading(modifier = Modifier.padding(vertical = EInkSpacing.m))
     }
+}
+
+/** 空态样例：`LazyColumn` 纵向无界，样例须自带界高度。 */
+@Composable
+private fun EmptyStateSample() {
+    EInkEmptyState(
+        text = "暂无内容\n第二行说明保持左对齐",
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(120.dp)
+    )
 }
 
 // ---------------------------------------------------------------------

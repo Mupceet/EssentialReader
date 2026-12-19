@@ -32,6 +32,7 @@ import io.legado.app.eink.R
 import io.legado.app.eink.app.EInkPagerInput
 import io.legado.app.eink.contract.ChangeSourceBookUiModel
 import io.legado.app.eink.contract.ChangeSourceResultUiModel
+import io.legado.app.eink.designsystem.content.EInkEmptyState
 import io.legado.app.eink.designsystem.content.EInkHorizontalDivider
 import io.legado.app.eink.designsystem.content.EInkInfoRow
 import io.legado.app.eink.designsystem.content.EInkLoading
@@ -212,7 +213,7 @@ internal fun ChangeSourceScreen(
 ) {
     Box(modifier = Modifier.fillMaxSize()) {
         when {
-            state.error != null -> CenterMessage(state.error)
+            state.error != null -> EInkEmptyState(text = state.error)
             state.isEmpty -> EmptyWithCurrent(
                 current = state.current,
                 onCurrentClick = onCurrentClick,
@@ -242,14 +243,12 @@ private fun EmptyWithCurrent(
             CurrentSourceItem(current = current, onClick = onCurrentClick)
             EInkHorizontalDivider()
         }
-        Box(
+        EInkEmptyState(
+            text = "未找到其它书源",
             modifier = Modifier
                 .fillMaxWidth()
                 .weight(1f),
-            contentAlignment = Alignment.Center,
-        ) {
-            EInkText(text = "未找到其它书源", style = EInkTheme.typography.bodyLarge)
-        }
+        )
     }
 }
 
@@ -402,12 +401,5 @@ private fun SourceRow(
                 )
             }
         }
-    }
-}
-
-@Composable
-private fun CenterMessage(message: String) {
-    Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-        EInkText(text = message, style = EInkTheme.typography.bodyLarge)
     }
 }

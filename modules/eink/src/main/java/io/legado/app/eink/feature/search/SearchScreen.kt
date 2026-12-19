@@ -45,6 +45,7 @@ import io.legado.app.eink.R
 import io.legado.app.eink.app.EInkPagerInput
 import io.legado.app.eink.contract.SearchBookUiModel
 import io.legado.app.eink.contract.SearchHistoryUiModel
+import io.legado.app.eink.designsystem.content.EInkEmptyState
 import io.legado.app.eink.designsystem.content.EInkHorizontalDivider
 import io.legado.app.eink.designsystem.content.EInkInfoRow
 import io.legado.app.eink.designsystem.content.EInkText
@@ -289,8 +290,8 @@ fun SearchRoute(
                         onPageDown = pageDown
                     )
 
-                    showEmptyResult -> CenterMessage("无搜索结果")
-                    else -> CenterMessage("输入书名开始搜索")
+                    showEmptyResult -> EInkEmptyState(text = "无搜索结果")
+                    else -> EInkEmptyState(text = "输入书名开始搜索")
                 }
             }
 
@@ -573,10 +574,3 @@ private const val HistoryMaxChipWidthFraction = 0.7f
 
 /** 删除态 chip 尾部打叉标记（[EInkButton] 仅接收文本，图标以字形表达）。 */
 private const val HistoryDeleteMarkSuffix = " ✕"
-
-@Composable
-private fun CenterMessage(message: String) {
-    Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-        EInkText(text = message, style = EInkTheme.typography.bodyLarge)
-    }
-}

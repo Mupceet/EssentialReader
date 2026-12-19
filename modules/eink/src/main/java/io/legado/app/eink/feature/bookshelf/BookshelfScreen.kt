@@ -40,6 +40,7 @@ import io.legado.app.eink.R
 import io.legado.app.eink.contract.BookshelfItemUiModel
 import io.legado.app.eink.contract.BookshelfShelfEntryUiModel
 import io.legado.app.eink.contract.BookshelfStyle
+import io.legado.app.eink.designsystem.content.EInkEmptyState
 import io.legado.app.eink.designsystem.content.EInkInfoRow
 import io.legado.app.eink.designsystem.content.EInkInfoRowIconSize
 import io.legado.app.eink.designsystem.content.EInkLoading
@@ -187,7 +188,7 @@ fun BookshelfScreen(
     Box(modifier = Modifier.fillMaxSize()) {
         when {
             state.isLoading -> EInkLoading(modifier = Modifier.fillMaxSize())
-            state.isEmpty -> EmptyBookshelf(modifier = Modifier.fillMaxSize(), message = emptyMessage)
+            state.isEmpty -> EInkEmptyState(text = emptyMessage)
             state.isGridLayout -> BookGrid(
                 entries = state.entries,
                 updatingBookUrls = state.updatingBookUrls,
@@ -724,13 +725,5 @@ private fun GroupListItem(
                 overflow = TextOverflow.Ellipsis,
             )
         }
-    }
-}
-
-
-@Composable
-private fun EmptyBookshelf(modifier: Modifier = Modifier, message: String) {
-    Box(modifier = modifier, contentAlignment = Alignment.Center) {
-        EInkText(message, style = EInkTheme.typography.bodyLarge)
     }
 }

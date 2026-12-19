@@ -60,6 +60,7 @@ import io.legado.app.eink.contract.ChapterUiModel
 import io.legado.app.eink.contract.EInkEngineRegistry
 import io.legado.app.eink.contract.JumpResolution
 import io.legado.app.eink.contract.MarkingUiModel
+import io.legado.app.eink.designsystem.content.EInkEmptyState
 import io.legado.app.eink.designsystem.content.EInkLoading
 import io.legado.app.eink.designsystem.content.EInkText
 import io.legado.app.eink.designsystem.control.EInkDialog
@@ -544,7 +545,7 @@ internal fun TocScreen(
                 .EInkPageSwipe(onSwipeLeft = onSwipeLeft, onSwipeRight = onSwipeRight)) {
                 when {
                     state.isLoading -> EInkLoading(modifier = Modifier.fillMaxSize())
-                    state.error != null -> CenterMessage(state.error)
+                    state.error != null -> EInkEmptyState(text = state.error)
                     tab == TocTab.Bookmarks -> MarksPane(
                         rows = bookmarkRows,
                         listState = bookmarkListState,
@@ -573,7 +574,7 @@ internal fun TocScreen(
                         onSwipeLeft = onSwipeLeft,
                         onSwipeRight = onSwipeRight,
                     )
-                    state.isEmpty -> CenterMessage("无章节")
+                    state.isEmpty -> EInkEmptyState(text = "无章节")
                     else -> Box(modifier = Modifier.fillMaxSize()) {
                         Row(modifier = Modifier.fillMaxSize()) {
                             ChapterList(
@@ -909,7 +910,7 @@ private fun MarksPane(
     onSwipeRight: () -> Unit,
 ) {
     if (rows.isEmpty()) {
-        CenterMessage(emptyText)
+        EInkEmptyState(text = emptyText)
         return
     }
     LazyColumn(
@@ -1278,12 +1279,5 @@ private fun FastScrollHandle(
                 .height(HandleThumbHeight)
                 .background(scheme.onSurfaceVariant, EInkShapes.small)
         )
-    }
-}
-
-@Composable
-private fun CenterMessage(message: String) {
-    Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-        EInkText(text = message, style = EInkTheme.typography.bodyLarge)
     }
 }
