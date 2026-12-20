@@ -2,9 +2,7 @@ package io.legado.app.eink.feature.reader
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
@@ -14,10 +12,11 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Stable
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -40,7 +39,7 @@ data class ReaderLinkAnchor(
     val bottom: Float,
 )
 
-/** 画布两侧留白（dp）：浮层宽度 = 画布宽 − 2×留白，不做窄卡片。 */
+/** 画布两侧留白（dp）：浮层宽度上限 = 画布宽 − 2×留白；实际宽度随内容收窄。 */
 private val PopupSideMargin = 16.dp
 
 /** 浮层到链接锚点的间距（dp），与选区操作条同款。 */
@@ -60,7 +59,8 @@ private const val MaxPopupHeightFraction = 0.45f
 
 /**
  * 浮层摆位（纯函数，px 进 px 出，便于单测钉住规则）：
- * - 宽度 = 画布宽 − 2×留白（整卡横贯，注释正文可读性优先；x 恒为左留白）；
+ * - 包裹框宽度 = 画布宽 − 2×留白（卡片宽度上限；卡片实际宽随内容收窄、
+ *   在框内贴锚点左沿，见 [inPageNoteCardX]）；x 恒为左留白；
  * - 侧别取**空间更大的一侧**（上方空间 = 锚点上沿 − 间距；下方 = 画布底 −
  *   锚点下沿 − 间距）——注释正文常占多行，与定高且矮的选区操作条「首选
  *   上方」不同：浮层高度随内容走，贴小空间一侧会盖住锚点或只剩一两行；
@@ -97,10 +97,31 @@ internal data class InPageNotePlacement(
 )
 
 /**
+ * 浮层卡片横向位置（纯函数，px）：贴命中链接左沿（就地语义——竖直侧别贴
+ * 上/下沿、横向贴链接左沿），左右夹回画布留白内：
+ * - 链接左沿落在左留白内 → 取左留白；
+ * - 卡片右缘超出右留白 → 夹回右留白；
+ * - 卡片宽达上限（长注释顶满画布）→ 恒为左留白，与原「整卡横贯」一致。
+ * 卡片实宽测量前未知，由布局 pass 测得后调用（单次测量定位，无二段跳变）。
+ */
+internal fun inPageNoteCardX(
+    anchorLeftPx: Float,
+    cardWidthPx: Float,
+    canvasWidthPx: Float,
+    sideMarginPx: Float,
+): Float = anchorLeftPx
+    .coerceAtLeast(sideMarginPx)
+    .coerceAtMost((canvasWidthPx - sideMarginPx - cardWidthPx).coerceAtLeast(sideMarginPx))
+
+/**
  * 页内注释浮层（0.8.5 改版）：点按书内链接后在**命中链接周围**就地展示注释
  * 正文，阅读位置不动。形态对齐选区操作条卡片（[EInkShapes.large] 圆角 +
  * 1dp 描边 + surface 实底，真机验证过的墨水屏浮层语言）——原底部面板离
  * 内容远、标头冗余（真机反馈）；无标头无按钮，点框外与系统返回关闭。
+ *
+ * 卡片宽度随内容收窄（真机反馈「内容不够多也横向撑满全屏」）：单行放得下
+ * 按内容实宽，放不下或多行顶满上限（画布宽 − 2×留白）换行；横向贴锚点
+ * 左沿、夹回画布留白（[inPageNoteCardX]），顶满上限时与原整卡横贯同位。
  *
  * 跳转不提供：跳到注释位置回不来（真机反馈），注释只在当前界面展示；正文
  * 超出摆位高度限内滚动。无可展示正文（JumpOnly）与目标无法定位（NotFound）
@@ -109,8 +130,8 @@ internal data class InPageNotePlacement(
  * 等正文到达一次成型（一整次刷新）；加载期点浮层外仍可取消请求。
  *
  * 摆位经 [inPageNotePlacement]：包裹框定死位置与高度上限，卡片在框内按侧别
- * 贴锚点对齐（上方贴底、下方贴顶）。整卡消费点击：点卡片内空白不穿透成
- * 「收浮层」。
+ * 贴锚点对齐（上方贴底、下方贴顶）、按实宽贴锚点左沿。整卡消费点击：点卡片
+ * 内空白不穿透成「收浮层」。
  *
  * 正文字体与字号都随阅读页（宿主正文画笔的 typeface / textSizePx 跨桥），字号
  * 比正文**小六档**（正文调大浮层跟着变大但不盖过正文）——字号写死会在正文
@@ -140,44 +161,63 @@ internal fun ReaderInPageNotePopup(
     ) ?: return
     val wrapperWidth = with(density) { placement.width.toDp() }
     val wrapperHeight = with(density) { placement.height.toDp() }
-    Box(
+    // 卡片实宽在测量前未知（随内容收窄），横向贴锚点只能由布局 pass 定位：
+    // Layout 单次测量即得实宽并就地放置，无「先测量再挪位」的二段跳变
+    Layout(
+        content = {
+            Column(
+                modifier = Modifier
+                    // 卡片宽度随内容收窄，上限 = 包裹框宽（画布宽 − 2×留白）。
+                    // 背景/描边/内边距在 verticalScroll **之前**：属于固定的
+                    // 卡片外观，不随内容滚走（真机反馈「上下边框随滚动移动」
+                    // ——写在 scroll 之后会被卷进滚动内容）
+                    .heightIn(max = wrapperHeight)
+                    .background(EInkTheme.colorScheme.surface, shape = EInkShapes.large)
+                    .border(1.dp, EInkTheme.colorScheme.outline, EInkShapes.large)
+                    // 消费卡片内空白点击，避免透传成下层「点浮层外收浮层」
+                    .einkClickable(onClick = {})
+                    .padding(PopupPadding)
+                    .verticalScroll(rememberScrollState()),
+            ) {
+                // 正文随阅读页：字体与字号取宿主正文画笔（typeface / textSizePx 跨桥），
+                // 字号比正文小六档（真机反馈逐轮收敛：同号 → 四档 → 六档）。行高按
+                // 浮层字号同比例放大；null（宿主默认字体 / 页快照未就绪）回落主题排版
+                val contentStyle = contentTextSizePx?.let { textSizePx ->
+                    val popupSizeSp =
+                        with(density) { (textSizePx.toSp().value - PopupFontSizeStepsSmaller.value).sp }
+                    EInkTheme.typography.bodyMedium.copy(
+                        fontSize = popupSizeSp,
+                        lineHeight = popupSizeSp * PopupLineHeightFactor,
+                    )
+                } ?: EInkTheme.typography.bodyMedium
+                EInkText(
+                    text = shown.text,
+                    style = contentStyle,
+                    fontFamily = contentFontFamily,
+                )
+            }
+        },
         modifier = modifier
             .offset { IntOffset(placement.x.roundToInt(), placement.top.roundToInt()) }
             .width(wrapperWidth)
             .height(wrapperHeight),
-    ) {
-        Column(
-            modifier = Modifier
-                .align(if (placement.useAbove) Alignment.BottomCenter else Alignment.TopCenter)
-                .fillMaxWidth()
-                // 卡片贴内容自适应高度，超出包裹框上限（= 该侧可用空间与画布
-                // 高上限的较小者）即滚动。背景/描边/内边距在 verticalScroll
-                // **之前**：属于固定的卡片外观，不随内容滚走（真机反馈「上下
-                // 边框随滚动移动」——写在 scroll 之后会被卷进滚动内容）
-                .heightIn(max = wrapperHeight)
-                .background(EInkTheme.colorScheme.surface, shape = EInkShapes.large)
-                .border(1.dp, EInkTheme.colorScheme.outline, EInkShapes.large)
-                // 消费卡片内空白点击，避免透传成下层「点浮层外收浮层」
-                .einkClickable(onClick = {})
-                .padding(PopupPadding)
-                .verticalScroll(rememberScrollState()),
-        ) {
-            // 正文随阅读页：字体与字号取宿主正文画笔（typeface / textSizePx 跨桥），
-            // 字号比正文小六档（真机反馈逐轮收敛：同号 → 四档 → 六档）。行高按
-            // 浮层字号同比例放大；null（宿主默认字体 / 页快照未就绪）回落主题排版
-            val contentStyle = contentTextSizePx?.let { textSizePx ->
-                val popupSizeSp =
-                    with(density) { (textSizePx.toSp().value - PopupFontSizeStepsSmaller.value).sp }
-                EInkTheme.typography.bodyMedium.copy(
-                    fontSize = popupSizeSp,
-                    lineHeight = popupSizeSp * PopupLineHeightFactor,
-                )
-            } ?: EInkTheme.typography.bodyMedium
-            EInkText(
-                text = shown.text,
-                style = contentStyle,
-                fontFamily = contentFontFamily,
-            )
+    ) { measurables, constraints ->
+        val card = measurables.first().measure(
+            Constraints(maxWidth = constraints.maxWidth, maxHeight = constraints.maxHeight)
+        )
+        // 横向贴锚点左沿、夹回画布留白（换算到包裹框内）；竖直按侧别贴锚点
+        // （上方贴底、下方贴顶）——卡高未达上限时仍紧贴链接
+        val x = (
+            inPageNoteCardX(
+                anchorLeftPx = anchor.left,
+                cardWidthPx = card.width.toFloat(),
+                canvasWidthPx = canvasWidthPx,
+                sideMarginPx = placement.x,
+            ) - placement.x
+            ).roundToInt()
+        val y = if (placement.useAbove) constraints.maxHeight - card.height else 0
+        layout(constraints.maxWidth, constraints.maxHeight) {
+            card.place(x, y)
         }
     }
 }

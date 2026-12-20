@@ -7,9 +7,11 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * 页内注释浮层摆位规则（0.8.5 改版）：宽度横贯画布（x 恒为左留白）；侧别
- * 取空间更大的一侧；高度 = 可用空间与画布高上限（45%）的较小者。
- * 全 px 纯函数，无 Android 依赖。
+ * 页内注释浮层摆位规则（0.8.5 改版）：包裹框宽度 = 画布宽 − 2×留白
+ * （x 恒为左留白，卡片宽度上限）；侧别取空间更大的一侧；高度 = 可用空间
+ * 与画布高上限（45%）的较小者。卡片实际宽度随内容收窄（2026-12-20 真机
+ * 反馈「内容不够多也横向撑满全屏」），横向贴锚点左沿由 [inPageNoteCardX]
+ * 夹回画布留白内。全 px 纯函数，无 Android 依赖。
  */
 class ReaderInPageNotePopupPlacementTest {
 
@@ -56,13 +58,37 @@ class ReaderInPageNotePopupPlacementTest {
     }
 
     @Test
-    fun `x 恒为左留白且宽度横贯画布`() {
-        // 浮层宽 = 画布宽 − 2×留白，x 不随锚点横移（贴锚点靠竖直侧别表达）
+    fun `包裹框宽度为画布减两侧留白的上限且 x 恒为左留白`() {
+        // 包裹框是卡片宽度的上限与定位容器；卡片实宽随内容收窄、
+        // 横向贴锚点由 inPageNoteCardX 在布局期定位（x 不随锚点横移，
+        // 贴锚点靠竖直侧别 + 卡片实宽横向夹取表达）
         val p = inPageNotePlacement(
             ReaderLinkAnchor(50f, 700f, 150f, 720f), canvasW, canvasH, margin, gap,
         )!!
         assertEquals(margin, p.x)
         assertEquals(canvasW - margin * 2f, p.width)
+    }
+
+    @Test
+    fun `短卡贴链接左沿`() {
+        assertEquals(200f, inPageNoteCardX(anchorLeftPx = 200f, cardWidthPx = 300f, canvasWidthPx = canvasW, sideMarginPx = margin))
+    }
+
+    @Test
+    fun `卡片右缘超右留白时夹回`() {
+        // 右留白界 = 1000 − 32 − 200 = 768
+        assertEquals(768f, inPageNoteCardX(anchorLeftPx = 900f, cardWidthPx = 200f, canvasWidthPx = canvasW, sideMarginPx = margin))
+    }
+
+    @Test
+    fun `长注释顶满上限时恒为左留白`() {
+        // 卡片宽 = 上限（画布宽 − 2×留白 = 936）：夹取区间收敛到左留白单点
+        assertEquals(margin, inPageNoteCardX(anchorLeftPx = 500f, cardWidthPx = canvasW - margin * 2f, canvasWidthPx = canvasW, sideMarginPx = margin))
+    }
+
+    @Test
+    fun `链接落在左留白内取左留白`() {
+        assertEquals(margin, inPageNoteCardX(anchorLeftPx = 10f, cardWidthPx = 300f, canvasWidthPx = canvasW, sideMarginPx = margin))
     }
 
     @Test
