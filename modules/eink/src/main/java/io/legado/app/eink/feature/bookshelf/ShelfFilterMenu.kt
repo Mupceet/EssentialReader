@@ -192,7 +192,8 @@ private fun FilterMenuRow(
  * 调整筛选器面板（2026-10-17 更名自「管理筛选器」并改底部弹框）：
  * 共用 [BottomAdjustPanel] 骨架——全量系统筛选器（含隐藏），行 = 位次 +
  * 名称 + 显隐开关 + ▲▼，退出一次性整表提交 order+show；「无筛选」为
- * 固定默认态不参与管理；翻页由界面底部操作栏 ▲▼ 驱动。
+ * 固定默认态不参与管理；翻页由界面底部操作栏 ▲▼ 与面板内上下滑动
+ * 驱动（[onPageUp]/[onPageDown]）。
  */
 @Composable
 fun FilterAdjustPanel(
@@ -202,6 +203,8 @@ fun FilterAdjustPanel(
     onPageSizeMeasured: (Int) -> Unit,
     onApplyAdjustments: (orderedFilterIds: List<Long>, shownFilterIds: Set<Long>) -> Unit,
     onHideBlocked: () -> Unit,
+    onPageUp: () -> Unit,
+    onPageDown: () -> Unit,
     onDismiss: () -> Unit,
 ) {
     BottomAdjustPanel(
@@ -212,6 +215,8 @@ fun FilterAdjustPanel(
         onPageSizeMeasured = onPageSizeMeasured,
         onApplyAdjustments = onApplyAdjustments,
         onHideBlocked = onHideBlocked,
+        onPageUp = onPageUp,
+        onPageDown = onPageDown,
         onDismiss = onDismiss,
     )
 }

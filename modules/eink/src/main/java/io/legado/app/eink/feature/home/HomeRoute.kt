@@ -56,6 +56,7 @@ import io.legado.app.eink.feature.bookshelf.ShelfFilterMenu
 import io.legado.app.eink.feature.bookshelf.GroupAdjustPanel
 import io.legado.app.eink.feature.bookshelf.ShelfGroupEntryDialogs
 import io.legado.app.eink.feature.bookshelf.adaptiveGridColumns
+import io.legado.app.eink.feature.bookshelf.adjustPanelTargetPage
 import io.legado.app.eink.feature.bookshelf.bookshelfGridCellWidth
 import io.legado.app.eink.feature.bookshelf.bookshelfListRowHeight
 import io.legado.app.eink.feature.common.EInkCoverHeight
@@ -266,8 +267,8 @@ internal fun HomeRoute(
             EInkPageArrows(
                 pageUpEnabled = filterManagePage > 0,
                 pageDownEnabled = filterManagePage < pageCount - 1,
-                onPageUp = { if (filterManagePage > 0) filterManagePage -= 1 },
-                onPageDown = { if (filterManagePage < pageCount - 1) filterManagePage += 1 },
+                onPageUp = { filterManagePage = adjustPanelTargetPage(filterManagePage, -1, uiState.manageableFilters.size, adjustPageSizeState.intValue) },
+                onPageDown = { filterManagePage = adjustPanelTargetPage(filterManagePage, +1, uiState.manageableFilters.size, adjustPageSizeState.intValue) },
             )
         } else if (isBookshelfTab && sortPanel != null) {
             // 调整分组面板在场：同款底部翻页
@@ -275,8 +276,8 @@ internal fun HomeRoute(
             EInkPageArrows(
                 pageUpEnabled = groupAdjustPage > 0,
                 pageDownEnabled = groupAdjustPage < pageCount - 1,
-                onPageUp = { if (groupAdjustPage > 0) groupAdjustPage -= 1 },
-                onPageDown = { if (groupAdjustPage < pageCount - 1) groupAdjustPage += 1 },
+                onPageUp = { groupAdjustPage = adjustPanelTargetPage(groupAdjustPage, -1, uiState.userGroups.size, adjustPageSizeState.intValue) },
+                onPageDown = { groupAdjustPage = adjustPanelTargetPage(groupAdjustPage, +1, uiState.userGroups.size, adjustPageSizeState.intValue) },
             )
         } else {
             val activePager: EInkPageController = if (isBookshelfTab) pager else minePager
@@ -410,6 +411,9 @@ internal fun HomeRoute(
                         onPageSizeMeasured = { adjustPageSizeState.intValue = it },
                         onApplyAdjustments = viewModel::applyGroupAdjustments,
                         onHideBlocked = viewModel::notifyLastShownGuard,
+                        // 面板内上下滑动整页翻动（与底部 ▲▼ 同一夹取判据）
+                        onPageUp = { groupAdjustPage = adjustPanelTargetPage(groupAdjustPage, -1, uiState.userGroups.size, adjustPageSizeState.intValue) },
+                        onPageDown = { groupAdjustPage = adjustPanelTargetPage(groupAdjustPage, +1, uiState.userGroups.size, adjustPageSizeState.intValue) },
                         onDismiss = { sortPanel = null },
                     )
                 }
@@ -423,6 +427,9 @@ internal fun HomeRoute(
                         onPageSizeMeasured = { adjustPageSizeState.intValue = it },
                         onApplyAdjustments = viewModel::applyFilterAdjustments,
                         onHideBlocked = viewModel::notifyLastShownGuard,
+                        // 面板内上下滑动整页翻动（与底部 ▲▼ 同一夹取判据）
+                        onPageUp = { filterManagePage = adjustPanelTargetPage(filterManagePage, -1, uiState.manageableFilters.size, adjustPageSizeState.intValue) },
+                        onPageDown = { filterManagePage = adjustPanelTargetPage(filterManagePage, +1, uiState.manageableFilters.size, adjustPageSizeState.intValue) },
                         onDismiss = { showFilterManage = false },
                     )
                 }

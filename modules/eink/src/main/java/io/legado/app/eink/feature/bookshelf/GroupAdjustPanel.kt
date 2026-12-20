@@ -28,6 +28,7 @@ import io.legado.app.eink.designsystem.content.EInkHorizontalDivider
 import io.legado.app.eink.designsystem.control.EInkCloseButton
 import io.legado.app.eink.designsystem.content.EInkText
 import io.legado.app.eink.designsystem.interaction.einkClickable
+import io.legado.app.eink.designsystem.pager.EInkPageSwipe
 import io.legado.app.eink.designsystem.theme.EInkSpacing
 import io.legado.app.eink.designsystem.theme.EInkTheme
 
@@ -35,7 +36,8 @@ import io.legado.app.eink.designsystem.theme.EInkTheme
  * 调整分组面板（2026-10-17 改版）：底部弹框（同调整筛选器，共用
  * [BottomAdjustPanel] 骨架）——全量用户组（含隐藏组，行名置灰），
  * 每行 位次 + 组名 + 显隐开关 + ▲▼，退出时一次性整表提交 order+show；
- * 翻页由界面底部操作栏 ▲▼ 驱动（[pageIndex] 由承载层传入）。
+ * 翻页由界面底部操作栏 ▲▼ 与面板内上下滑动（[onPageUp]/[onPageDown]）
+ * 驱动（[pageIndex] 由承载层传入）。
  */
 @Composable
 fun GroupAdjustPanel(
@@ -45,6 +47,8 @@ fun GroupAdjustPanel(
     onPageSizeMeasured: (Int) -> Unit,
     onApplyAdjustments: (orderedGroupIds: List<Long>, shownGroupIds: Set<Long>) -> Unit,
     onHideBlocked: () -> Unit,
+    onPageUp: () -> Unit,
+    onPageDown: () -> Unit,
     onDismiss: () -> Unit,
 ) {
     BottomAdjustPanel(
@@ -55,6 +59,8 @@ fun GroupAdjustPanel(
         onPageSizeMeasured = onPageSizeMeasured,
         onApplyAdjustments = onApplyAdjustments,
         onHideBlocked = onHideBlocked,
+        onPageUp = onPageUp,
+        onPageDown = onPageDown,
         onDismiss = onDismiss,
     )
 }
@@ -77,8 +83,9 @@ internal fun adjustPageSizeMeasured(capDp: Dp, headerDp: Dp, rowDp: Dp): Int =
  * 底部调整面板骨架（调整分组/调整筛选器共用，2026-10-17 真机反馈改版）：
  * 内容区底部锚定、**样式与书架一致**（通宽 surface 底 + 上缘 1dp 分隔线，
  * 无圆角无边框盒）；标题行右置「完成」；行 = 位次 + 名称 + 显隐开关 + ▲▼
- * （隐藏项行名置灰）；翻页复用界面底部操作栏（无自带页脚，多页时仅提示
- * 页码）；退出（完成/面板外点击）时一次性整表提交新序与显隐集。
+ * （隐藏项行名置灰）；翻页复用界面底部操作栏 ▲▼ 与面板内上下滑动（真机
+ * 反馈「调整时上下滑动不能翻页」——与书架/目录页同一套整页手势语义），
+ * 多页时仅提示页码；退出（完成/面板外点击）时一次性整表提交新序与显隐集。
  * 外层全屏点击层同时阻断对底层书架的输入。
  */
 @Composable
@@ -90,6 +97,8 @@ internal fun BottomAdjustPanel(
     onPageSizeMeasured: (Int) -> Unit,
     onApplyAdjustments: (orderedIds: List<Long>, shownIds: Set<Long>) -> Unit,
     onHideBlocked: () -> Unit,
+    onPageUp: () -> Unit,
+    onPageDown: () -> Unit,
     onDismiss: () -> Unit,
 ) {
     var orderedIds by remember(items.map { it.groupId }) {
@@ -153,7 +162,11 @@ internal fun BottomAdjustPanel(
                 // 高度上限：内容区高的 75%（与 pageSize 推导同口径；超出即
                 // 由分页承接，面板不无限撑高）
                 .heightIn(max = maxHeight * ADJUST_PANEL_HEIGHT_RATIO)
-                .einkClickable(onClick = {}),  // 消费面板内空白点击，不透传收起
+                .einkClickable(onClick = {})  // 消费面板内空白点击，不透传收起
+                // 面板内上下滑动整页翻动（真机反馈）：与分页列表同款手势——
+                // 上滑下一页、下滑上一页；行程过翻页阈值才接管，行内按钮的
+                // 点击/按压不受小位移影响（EInkPageSwipe 接管语义）
+                .EInkPageSwipe(onPageUp = onPageUp, onPageDown = onPageDown),
         ) {
             // 上缘分隔线（书架样式：直线分界，无圆角边框盒）
             EInkHorizontalDivider()
@@ -242,6 +255,17 @@ internal fun swapAdjust(ids: List<Long>, index: Int, delta: Int): List<Long>? {
     val target = index + delta
     if (target < 0 || target >= ids.size) return null
     return ids.toMutableList().apply { add(target, removeAt(index)) }
+}
+
+/**
+ * 底部调整面板翻页目标页（滑动手势与底部操作栏 ▲▼ 共用的纯函数判据）：
+ * 按条目总数与每页行数推页数，目标页夹回 [0, 页数−1]，越界翻页静默不动
+ * （单页面板滑动手势不产生任何效果）。
+ */
+internal fun adjustPanelTargetPage(current: Int, delta: Int, itemCount: Int, pageSize: Int): Int {
+    val perPage = pageSize.coerceAtLeast(1)
+    val pageCount = ((itemCount + perPage - 1) / perPage).coerceAtLeast(1)
+    return (current + delta).coerceIn(0, pageCount - 1)
 }
 
 /** 排序箭头文本按钮（底部调整面板共用）。 */
