@@ -6,6 +6,7 @@ import io.legado.app.data.entities.Book
 import io.legado.app.data.entities.BookChapter
 import io.legado.app.data.model.BookChapterCacheInfo
 import io.legado.app.eink.contract.ChapterUiModel
+import io.legado.app.eink.contract.StartCacheResult
 import io.legado.app.eink.contract.TocBookUiModel
 import io.legado.app.eink.contract.TocEngine
 import io.legado.app.eink.contract.TocFetchResult
@@ -14,6 +15,8 @@ import io.legado.app.help.book.ChapterCacheTheme
 import io.legado.app.help.book.addType
 import io.legado.app.help.book.isLocal
 import io.legado.app.model.CacheBook
+import io.legado.app.model.cache.CacheDownloadRequest
+import io.legado.app.model.cache.ChapterSelection
 import io.legado.app.model.webBook.WebBook
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -23,6 +26,8 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import java.util.concurrent.ConcurrentHashMap
 import kotlin.coroutines.cancellation.CancellationException
+import kotlin.math.min
+import splitties.init.appCtx
 
 /**
  * 会话级目录缓存项。章节 UI 模型已含缓存文件名（标题 MD5 一次性算好），
@@ -205,6 +210,37 @@ internal object TocEngineImpl : TocEngine {
     /** 章节缓存落盘事件（对齐宿主目录 _cachedChapterIndices 的事件源）。 */
     override val chapterCacheSaved: Flow<String> =
         CacheBook.cacheSuccessFlow.map { it.bookUrl }
+
+    /**
+     * 章节缓存发起（无会话路径）：与 [ReaderEngineImpl.startCache] 同位，
+     * 差异只在定位——按 bookUrl 解析落库书（resolveBook 已保证搜索书入库），
+     * 起点由模块显式给出（目录页 = 当前阅读章），不读 ReadBook 会话。
+     * 起点越界（章节表为空/追更后章数收缩）与书不存在同归 NothingToCache。
+     */
+    override suspend fun startCache(
+        bookUrl: String,
+        fromChapterIndex: Int,
+        count: Int,
+        cacheAll: Boolean,
+    ): StartCacheResult {
+        val book = appDb.bookDao.getBook(bookUrl) ?: return StartCacheResult.NothingToCache
+        if (book.isLocal) return StartCacheResult.LocalBook
+        val total = book.totalChapterNum
+        if (total <= 0 || fromChapterIndex !in 0 until total) {
+            return StartCacheResult.NothingToCache
+        }
+        val end = if (cacheAll) total - 1 else min(fromChapterIndex + count, total - 1)
+        // 本上游 CacheBook.start(book, start, end) 为 suspend，等价改为
+        // 直接构造请求走非 suspend 重载（与阅读页发起路径一致）
+        CacheBook.start(
+            appCtx,
+            CacheDownloadRequest(
+                bookUrl = book.bookUrl,
+                selection = ChapterSelection.Range(fromChapterIndex, end),
+            ),
+        )
+        return StartCacheResult.Started
+    }
 
     override suspend fun saveReadingProgress(
         bookUrl: String,
