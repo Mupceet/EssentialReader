@@ -690,12 +690,17 @@ internal fun ReaderMarginDialog(
         onClose = onClose,
         onBackdropClick = onBackdropClick,
         showActions = false,
+        // 页签行放面板级插槽（无横向内边距）：底部结构线与标题分隔线一样
+        // 通到面板左右边缘。放进 content 会被其横向内边距收进去，线两端
+        // 各留一段边距（真机反馈）
+        belowTitle = {
+            EInkTabs(
+                labels = listOf("正文", "页眉", "页脚"),
+                selectedIndex = selectedTab,
+                onSelect = { selectedTab = it },
+            )
+        },
     ) {
-        EInkTabs(
-            labels = listOf("正文", "页眉", "页脚"),
-            selectedIndex = selectedTab,
-            onSelect = { selectedTab = it }
-        )
         when (selectedTab) {
             0 -> MarginRows(
                 topDp = style.paddingTop,

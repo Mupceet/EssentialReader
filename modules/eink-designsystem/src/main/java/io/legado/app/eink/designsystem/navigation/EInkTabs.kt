@@ -47,6 +47,12 @@ private val RuleHeight = 1.dp
  * `Modifier.width(IntrinsicSize.Min)`——CJK 的最小固有宽度是「最短可
  * 断行宽度」即一个字宽，会把标签压成逐字竖排。
  *
+ * 结构线随组件宽度通到两端：组件嵌在带横向内边距的容器里时（如
+ * [io.legado.app.eink.designsystem.control.EInkDialog] 的 content 插槽），
+ * 线两端会留出那段内边距——要求线通到面板边缘的场合，把本组件放到面板
+ * 级插槽（[io.legado.app.eink.designsystem.control.EInkDialog] 的
+ * belowTitle）。
+ *
  * 无障碍：每项 `Role.Tab` 并暴露 `selected` 状态。
  *
  * @param labels 页签文案，从左到右
