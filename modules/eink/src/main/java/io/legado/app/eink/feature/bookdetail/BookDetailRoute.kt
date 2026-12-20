@@ -346,6 +346,7 @@ internal fun BookDetailScreen(
                     EInkOperationBarIcon(
                         icon = painterResource(DesignSystemR.drawable.eink_ic_arrow_back),
                         contentDescription = "返回",
+                        label = "返回",
                         width = bottomSlotWidth,
                         onClick = onBack
                     )
@@ -354,6 +355,7 @@ internal fun BookDetailScreen(
                     EInkOperationBarIcon(
                         icon = painterResource(R.drawable.eink_ic_play_outline_24dp),
                         contentDescription = "阅读",
+                        label = "阅读",
                         width = bottomSlotWidth,
                         onClick = onRead
                     )
@@ -366,6 +368,7 @@ internal fun BookDetailScreen(
                                 else R.drawable.eink_ic_book_add
                             ),
                             contentDescription = if (state.isInBookshelf) "移出书架" else "加入书架",
+                            label = if (state.isInBookshelf) "移出" else "加书架",
                             width = bottomSlotWidth,
                             onClick = if (state.isInBookshelf) onRemoveFromShelf else onAddToShelf
                         )
@@ -373,12 +376,14 @@ internal fun BookDetailScreen(
                             EInkOperationBarIcon(
                                 icon = painterResource(R.drawable.eink_ic_toc),
                                 contentDescription = "目录",
+                                label = "目录",
                                 width = bottomSlotWidth,
                                 onClick = onOpenToc
                             )
                             EInkOperationBarIcon(
                                 icon = painterResource(R.drawable.eink_ic_exchange),
                                 contentDescription = "切换书源",
+                                label = "换源",
                                 width = bottomSlotWidth,
                                 onClick = onChangeSource
                             )

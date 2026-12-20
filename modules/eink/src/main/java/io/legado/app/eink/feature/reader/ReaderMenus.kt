@@ -77,7 +77,7 @@ internal enum class ReaderPanel { LAYOUT, PROGRESS, OTHER, CACHE }
 internal val ReaderPanel.keepsTopBar: Boolean
     get() = this == ReaderPanel.CACHE
 
-/** 操作条高度（与全局顶/底栏一致）。 */
+/** 操作条高度（与全局顶/底栏一致；带文本两行块 42dp 竖排其中，栏高不变，真机反馈周边不留旷边）。 */
 private val BarHeight = 56.dp
 
 /** 底部操作条总占位（操作条 + 顶部分隔线），面板/弹框覆盖层据此避让，保持操作条可见可点。 */
@@ -125,12 +125,16 @@ internal fun ReaderTopBar(
                     selectedIcon = painterResource(R.drawable.eink_ic_bookmark_remove),
                     selected = bookmarkBadge,
                     onClick = onToggleBookmark,
+                    // 2026-12-20 UX 改版：文本随状态切换（加书签/删书签），
+                    // 与图标素材对同步；contentDescription 同口径
+                    label = if (bookmarkBadge) "删书签" else "加书签",
                     contentDescription = if (bookmarkBadge) "移除书签" else "添加书签",
                 )
             }
             EInkOperationBarIcon(
                 icon = painterResource(R.drawable.eink_ic_exchange),
                 contentDescription = "换源",
+                label = "换源",
                 enabled = !state.isLocalBook,
                 onClick = onChangeSource,
             )
@@ -140,11 +144,13 @@ internal fun ReaderTopBar(
             EInkOperationBarIcon(
                 icon = painterResource(R.drawable.eink_ic_refresh_black_24dp),
                 contentDescription = "刷新本章",
+                label = "刷新",
                 onClick = onRefresh,
             )
             EInkOperationBarIcon(
                 icon = painterResource(R.drawable.eink_ic_download_line),
                 contentDescription = "缓存",
+                label = "缓存",
                 enabled = !state.isLocalBook,
                 onClick = onOpenCachePanel,
             )
@@ -300,7 +306,8 @@ private fun SourceMenuActionRow(
 // ====================================================================
 
 /**
- * 底部操作条：返回 / 目录 / 进度与翻页 / 排版 / 其它，全部为图标按钮。
+ * 底部操作条：返回 / 目录 / 进度与翻页 / 排版 / 其它，全部为图标+文本
+ * 竖排按钮（2026-12-20 UX 改版，标签 ≤3 字）。
  *
  * 图标沿用 View 版：目录 ic_toc、进度与翻页 ic_progress（水平滑杆
  * 旋钮，Material commit）、排版（View 版"界面"）ic_interface_setting、
@@ -333,28 +340,33 @@ internal fun ReaderBottomBar(
             EInkOperationBarIcon(
                 icon = painterResource(DesignSystemR.drawable.eink_ic_arrow_back),
                 contentDescription = "返回",
+                label = "返回",
                 onClick = onBarBack,
             )
             BottomIconAction(
                 iconRes = R.drawable.eink_ic_toc,
                 contentDescription = "目录",
+                label = "目录",
                 onClick = onOpenToc,
             )
             BottomIconAction(
                 iconRes = R.drawable.eink_ic_progress,
                 contentDescription = "进度与翻页",
+                label = "进度",
                 selected = selectedPanel == ReaderPanel.PROGRESS,
                 onClick = { onOpenPanel(ReaderPanel.PROGRESS) },
             )
             BottomIconAction(
                 iconRes = R.drawable.eink_ic_typography,
                 contentDescription = "排版",
+                label = "排版",
                 selected = selectedPanel == ReaderPanel.LAYOUT,
                 onClick = { onOpenPanel(ReaderPanel.LAYOUT) },
             )
             BottomIconAction(
                 iconRes = R.drawable.eink_ic_settings,
                 contentDescription = "其它设置",
+                label = "设置",
                 selected = selectedPanel == ReaderPanel.OTHER,
                 onClick = { onOpenPanel(ReaderPanel.OTHER) },
             )
@@ -364,20 +376,23 @@ internal fun ReaderBottomBar(
 
 /**
  * 底部操作条图标按钮：复用 [EInkOperationBarIcon] 默认尺寸（高度撑满
- * 操作条，宽度自适应 min(屏幕宽/6, 1.7 倍高)，28dp 图标）。
- * 按下瞬时反色；选中无素材对，回落实心色块 + 反白图标（规范 §35/§42），
- * 按压瞬时覆盖选中。
+ * 操作条，宽度自适应 min(屏幕宽/6, 1.7 倍高)，24dp 图标 + 12sp 标签
+ * 竖排，2026-12-20 UX 改版）。
+ * 按下瞬时反色；选中无素材对，回落实心色块 + 反白图标与标签（规范
+ * §35/§42），按压瞬时覆盖选中。
  */
 @Composable
 private fun BottomIconAction(
     iconRes: Int,
     contentDescription: String,
+    label: String,
     selected: Boolean = false,
     onClick: () -> Unit,
 ) {
     EInkOperationBarIcon(
         icon = painterResource(iconRes),
         contentDescription = contentDescription,
+        label = label,
         onClick = onClick,
         selected = selected,
     )

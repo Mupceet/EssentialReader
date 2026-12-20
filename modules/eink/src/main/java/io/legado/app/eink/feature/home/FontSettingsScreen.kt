@@ -489,6 +489,7 @@ private fun FontSettingsScreen(
                 EInkOperationBarIcon(
                     icon = painterResource(DesignSystemR.drawable.eink_ic_arrow_back),
                     contentDescription = "返回",
+                    label = "返回",
                     onClick = onBack,
                 )
             },
@@ -496,6 +497,7 @@ private fun FontSettingsScreen(
                 EInkOperationBarIcon(
                     icon = painterResource(R.drawable.eink_ic_folder),
                     contentDescription = "选择字体文件夹",
+                    label = "文件夹",
                     onClick = onPickFolder,
                 )
             },

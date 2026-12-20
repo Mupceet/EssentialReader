@@ -304,6 +304,7 @@ fun SearchRoute(
                     EInkOperationBarIcon(
                         icon = painterResource(DesignSystemR.drawable.eink_ic_arrow_back),
                         contentDescription = "返回",
+                        label = "返回",
                         onClick = onBack
                     )
                 },

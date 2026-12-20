@@ -104,6 +104,10 @@ fun EInkOperationBar(
                             icon = tab.icon,
                             selectedIcon = tab.selectedIcon,
                             contentDescription = tab.contentDescription,
+                            // 2026-12-20 真机反馈：底栏 Tab（书架/我的）保持
+                            // 纯图标不加文本（图标对已表达选中态）；带文本
+                            // Tab 由调用方显式传 label
+                            label = tab.label,
                             selected = index == selectedTabIndex,
                             role = Role.Tab,
                             onClick = { onTabSelect(index) },
@@ -136,7 +140,9 @@ class EInkOperationTab(
     val icon: Painter,
     val selectedIcon: Painter,
     val contentDescription: String,
+    /** 按钮下方的固定文本标签；缺省 null = 纯图标 Tab（2026-12-20 真机反馈：底栏 Tab 不加文本）。 */
+    val label: String? = null,
 )
 
-/** 操作栏高度（触控目标 ≥48dp + 上下留白），图标按钮高度撑满该值。 */
+/** 操作栏高度（触控目标 ≥48dp；带文本形态两行块 42dp 竖排其中，栏高与改版前一致），图标按钮高度撑满该值。 */
 private val BarHeight = 56.dp

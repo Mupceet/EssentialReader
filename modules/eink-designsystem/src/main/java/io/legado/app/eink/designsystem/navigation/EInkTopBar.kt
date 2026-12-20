@@ -2,10 +2,12 @@ package io.legado.app.eink.designsystem.navigation
 
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -22,6 +24,7 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import io.legado.app.eink.designsystem.R
 import io.legado.app.eink.designsystem.content.EInkHorizontalDivider
 import io.legado.app.eink.designsystem.content.EInkText
@@ -47,7 +50,8 @@ import io.legado.app.eink.designsystem.theme.EInkTheme
  *
  * E-Ink 约束:
  *  - 零涟漪（全局 NoIndication）、零阴影，层次仅靠分隔线；
- *  - 返回键使用统一的 arrow_back 图标，触控目标 48dp；
+ *  - 返回键使用统一的 arrow_back 图标 +「返回」标签，触控目标 48dp 宽、
+ *    高度撑满顶栏（带文本两行块 42dp 竖排其中）；
  *  - 高度与底部操作栏一致（56dp），上下形成稳定的对称骨架；
  *  - 不透明 surface 背景：支持作为覆盖层浮在内容之上（如阅读页），
  *    普通页面下与页面背景同色、渲染无差异。
@@ -224,29 +228,52 @@ private fun TopBarPlainTitle(
 }
 
 /**
- * 顶栏返回按钮：统一 arrow_back 图标，48dp 触控目标，按压瞬时反色（规范 §13/§35）。
+ * 顶栏返回按钮：统一 arrow_back 图标 +「返回」标签（2026-12-20 UX 改版：
+ * 操作按钮统一图标+文本竖排），48dp 宽触控目标、高度撑满顶栏，
+ * 按压瞬时反色（规范 §13/§35）。
  */
 @Composable
 private fun TopBarBackButton(onClick: () -> Unit) {
     EInkPressBlock(
         onClick = onClick,
         onClickLabel = "返回",
-        modifier = Modifier.size(TouchTarget),
+        modifier = Modifier
+            .width(TouchTarget)
+            .height(BarHeight),
     ) { colors, _ ->
-        Image(
-            painter = painterResource(R.drawable.eink_ic_arrow_back),
-            contentDescription = "返回",
-            modifier = Modifier.size(IconSize),
-            colorFilter = ColorFilter.tint(colors.contentColor)
-        )
+        Column(
+            modifier = Modifier.fillMaxSize(),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center,
+        ) {
+            Image(
+                painter = painterResource(R.drawable.eink_ic_arrow_back),
+                contentDescription = null,
+                modifier = Modifier.size(IconSize),
+                colorFilter = ColorFilter.tint(colors.contentColor)
+            )
+            Spacer(modifier = Modifier.height(BackLabelGap))
+            BasicText(
+                text = "返回",
+                style = EInkTheme.typography.labelSmall.copy(
+                    color = colors.contentColor,
+                    fontSize = 12.sp,
+                    lineHeight = 16.sp,
+                ),
+                maxLines = 1,
+            )
+        }
     }
 }
 
-/** 返回按钮触控目标（边缘区规范 48dp）。 */
+/** 返回按钮触控目标宽度（边缘区规范 48dp，高度撑满顶栏）。 */
 private val TouchTarget = 48.dp
 
 /** 返回按钮图标尺寸。 */
 private val IconSize = 24.dp
+
+/** 返回按钮图标与标签间距（与 EInkOperationBarIcon 带文本形态同口径）。 */
+private val BackLabelGap = 2.dp
 
 /** 顶栏高度（与底部通用操作栏一致）。 */
 private val BarHeight = 56.dp

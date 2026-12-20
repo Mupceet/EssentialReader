@@ -746,6 +746,7 @@ private fun RefreshAction(isRefreshing: Boolean, onClick: () -> Unit) {
     EInkOperationBarIcon(
         icon = painterResource(R.drawable.eink_ic_refresh_black_24dp),
         contentDescription = if (isRefreshing) "刷新中" else "刷新",
+        label = "刷新",
         enabled = !isRefreshing,
         onClick = onClick,
     )
@@ -760,6 +761,7 @@ private fun StyleConfigAction(onClick: () -> Unit) {
     EInkOperationBarIcon(
         icon = painterResource(R.drawable.eink_ic_style_edit),
         contentDescription = "书架个性化配置",
+        label = "定制",
         onClick = onClick,
     )
 }
@@ -773,6 +775,7 @@ private fun SearchAction(onClick: () -> Unit) {
     EInkOperationBarIcon(
         icon = painterResource(R.drawable.eink_ic_search),
         contentDescription = "搜索",
+        label = "搜索",
         onClick = onClick,
     )
 }

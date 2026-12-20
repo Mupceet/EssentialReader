@@ -532,11 +532,13 @@ internal fun TocScreen(
                                     else R.drawable.eink_ic_toc_sort_asc
                                 ),
                                 contentDescription = if (state.isReversed) "倒序" else "正序",
+                                label = if (state.isReversed) "倒序" else "正序",
                                 onClick = onToggleReverse,
                             )
                             EInkOperationBarIcon(
                                 icon = painterResource(R.drawable.eink_ic_download_line),
                                 contentDescription = "缓存",
+                                label = "缓存",
                                 enabled = state.canCache,
                                 onClick = onOpenCache,
                             )
@@ -546,6 +548,7 @@ internal fun TocScreen(
                         TocTab.Notes -> EInkOperationBarIcon(
                             icon = painterResource(R.drawable.eink_ic_note_export),
                             contentDescription = "导出笔记",
+                            label = "导出",
                             enabled = state.canExport,
                             onClick = onExport,
                         )
@@ -642,6 +645,7 @@ internal fun TocScreen(
                     EInkOperationBarIcon(
                         icon = painterResource(DesignSystemR.drawable.eink_ic_arrow_back),
                         contentDescription = "返回",
+                        label = "返回",
                         onClick = onBack
                     )
                 },
@@ -649,11 +653,13 @@ internal fun TocScreen(
                     EInkOperationBarIcon(
                         icon = painterResource(R.drawable.eink_ic_toc_locate),
                         contentDescription = "回到当前",
+                        label = "回当前",
                         onClick = onBackToCurrent
                     )
                     EInkOperationBarIcon(
                         icon = painterResource(R.drawable.eink_ic_toc_to_bottom),
                         contentDescription = "去底部",
+                        label = "到底部",
                         onClick = onGoToBottom
                     )
                 },

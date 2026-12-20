@@ -820,11 +820,13 @@ private fun TopBarSamples() {
                 EInkOperationBarIcon(
                     icon = painterResource(R.drawable.eink_ic_book_add),
                     contentDescription = "加入书架",
+                    label = "书架",
                     onClick = {}
                 )
                 EInkOperationBarIcon(
                     icon = painterResource(R.drawable.eink_ic_settings),
                     contentDescription = "设置",
+                    label = "设置",
                     onClick = {}
                 )
             }
@@ -841,6 +843,7 @@ private fun TopBarSamples() {
                 EInkOperationBarIcon(
                     icon = painterResource(R.drawable.eink_ic_toc),
                     contentDescription = "目录",
+                    label = "目录",
                     onClick = {}
                 )
             }

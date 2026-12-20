@@ -23,7 +23,7 @@ import io.legado.app.eink.designsystem.interaction.einkClickable
 import io.legado.app.eink.designsystem.theme.EInkSpacing
 import io.legado.app.eink.designsystem.theme.EInkTheme
 
-/** 目录页顶栏/底部操作栏高度（与 DS 全局顶/底栏一致）。 */
+/** 目录页顶栏/底部操作栏高度（与 DS 全局顶/底栏一致；带文本形态栏高不变）。 */
 private val BarHeight = 56.dp
 
 /**

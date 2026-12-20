@@ -153,6 +153,7 @@ fun ChangeSourceRoute(
                         else R.drawable.eink_ic_refresh_black_24dp
                     ),
                     contentDescription = if (uiState.isSearching) "中止搜索" else "重新搜索",
+                    label = if (uiState.isSearching) "中止" else "搜索",
                     onClick = onRefreshToggle,
                 )
             }
@@ -188,6 +189,7 @@ fun ChangeSourceRoute(
                 EInkOperationBarIcon(
                     icon = painterResource(DesignSystemR.drawable.eink_ic_arrow_back),
                     contentDescription = "返回",
+                    label = "返回",
                     onClick = onBack
                 )
             },
