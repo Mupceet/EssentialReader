@@ -398,8 +398,8 @@ private fun PressSample(modifier: Modifier = Modifier) {
         containerColor = colors.containerColor,
         contentColor = colors.contentColor,
         modifier = modifier
-            .then(press.modifier)
             .einkClickable(onClickLabel = "按压示例", onClick = {})
+            .then(press.modifier)
     )
 }
 

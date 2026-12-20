@@ -1,9 +1,7 @@
 package io.legado.app.eink.feature.bookshelf
 
-import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -45,6 +43,7 @@ import io.legado.app.eink.designsystem.content.EInkInfoRow
 import io.legado.app.eink.designsystem.content.EInkInfoRowIconSize
 import io.legado.app.eink.designsystem.content.EInkLoading
 import io.legado.app.eink.designsystem.content.EInkText
+import io.legado.app.eink.designsystem.interaction.einkLongClickable
 import io.legado.app.eink.app.EInkPagerInput
 import io.legado.app.eink.designsystem.theme.EInkShapes
 import io.legado.app.eink.designsystem.theme.EInkSpacing
@@ -356,7 +355,6 @@ private fun BookGrid(
  * 行高为 sp，字体缩放放大时随之增长但不破坏对齐。不用 minLines：
  * 实际行数不足时它会补一次段落排版，整页组合时在弱 SoC 上被放大。
  */
-@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun BookGridItem(
     book: BookshelfItemUiModel,
@@ -371,7 +369,7 @@ private fun BookGridItem(
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .combinedClickable(
+            .einkLongClickable(
                 onClick = { onBookClick(book.bookUrl) },
                 onLongClick = { onBookLongClick(book) }
             )
@@ -445,7 +443,6 @@ private fun BookGridItem(
  * 行距固定 xs、整组纵向居中，行数不足的条目（无进度/未开最新章节）
  * 整组居中、仍占满行高。
  */
-@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun BookListItem(
     book: BookshelfItemUiModel,
@@ -460,7 +457,7 @@ private fun BookListItem(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .combinedClickable(
+            .einkLongClickable(
                 onClick = { onBookClick(book.bookUrl) },
                 onLongClick = { onBookLongClick(book) }
             )
@@ -624,7 +621,6 @@ private fun ShelfBadge(
 
 
 /** 用户组网格条目：嵌套封面拼贴磁贴 + 组名（spec D9 2026-10-16 修订，计数在磁贴缺角角标）。 */
-@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun GroupGridItem(
     group: BookshelfShelfEntryUiModel.Group,
@@ -636,7 +632,7 @@ private fun GroupGridItem(
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .combinedClickable(
+            .einkLongClickable(
                 onClick = { onGroupClick(group) },
                 onLongClick = { onGroupLongClick(group) },
             )
@@ -671,7 +667,6 @@ private fun GroupGridItem(
 }
 
 /** 用户组列表条目：拼贴磁贴（与封面等高等宽）+ 组名行，整行等高不破坏分页。 */
-@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun GroupListItem(
     group: BookshelfShelfEntryUiModel.Group,
@@ -684,7 +679,7 @@ private fun GroupListItem(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .combinedClickable(
+            .einkLongClickable(
                 onClick = { onGroupClick(group) },
                 onLongClick = { onGroupLongClick(group) },
             )

@@ -905,8 +905,9 @@ private fun MarkChapterHeader(
  *
  * [deletePress] 为时间行「删除」钮的按压态（本层创建、经 [content] 下传），
  * 卡与钮的按压反馈按落点分层：按在**钮**上时整卡不反色、只有钮自身反色
- * （钮不触发跳转由子节点消费抬起事件保证，这里收敛视觉）；按在**卡面
- * 其余位置**时整卡反色，钮文字（[content] 收到的 primary）随之翻转。
+ * ——按下已被钮消费，整卡的按压态不置位（与 clickable 同口径；钮不触发
+ * 跳转也由此保证，下面的抑制式只在多指同时按住卡面与钮时兜底）；按在
+ * **卡面其余位置**时整卡反色，钮文字（[content] 收到的 primary）随之翻转。
  *
  * 刻意不用 [EInkPressBlock]：配色解析含跨节点抑制（cardPressed = 卡按压
  * ∧ ¬删除钮按压），原语的配色是自身按压态内部解析，接管需开联动口，
@@ -930,9 +931,11 @@ private fun MarkCard(
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .then(press.modifier)
             .background(colors.containerColor)
             .einkClickable(role = Role.Button, onClick = onClick)
+            // 按压状态排在 clickable 内侧（同 EInkPressBlock）：按下被子节点
+            // 消费的手势不置位——按在删除钮上的那一笔，整卡从头就不反色
+            .then(press.modifier)
             // 左缩进多一档（卡片从属于章节头）；点击区域与底色仍是整行
             .padding(start = CardStartPadding, end = EInkSpacing.m, top = EInkSpacing.s, bottom = EInkSpacing.s),
         verticalArrangement = Arrangement.spacedBy(CardBlockGap),
@@ -981,9 +984,10 @@ private fun MarkCardHead(
         // 抬起事件，不会连带触发跳转
         Box(
             modifier = Modifier
-                .then(deletePress.modifier)
                 .background(if (deletePress.isPressed) scheme.onSurface else Color.Transparent)
                 .einkClickable(role = Role.Button, onClickLabel = "删除", onClick = onDelete)
+                // 按压状态排在 clickable 内侧（同 EInkPressBlock）
+                .then(deletePress.modifier)
                 // 只扩大触控与按压反色块，不影响静止观感
                 .padding(horizontal = 8.dp, vertical = 6.dp),
         ) {

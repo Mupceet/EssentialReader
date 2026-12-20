@@ -284,6 +284,18 @@ afterEvaluate {
     //         EInkInfoRowIconSize / OperationBarIconButtonMaxWidth /
     //         awaitPositionReady；
     //         - 书架长按菜单行获得按压反色；边距调整弹框页签改下划线式。
+        //         - 按压反色与点击取消同口径：指针移出控件（含最小触控目标外扩
+        //         范围）或手势被消费后立即撤下，不再等到抬指；按下已被内层控件
+        //         消费时外层不进入按压态；
+        //         - 容器在能产生动作之前不抢手势（控件内移动后抬手照常响应）：
+        //         EInkPageSwipe 累计行程达到翻页阈值才消费指针事件（松手翻页
+        //         判定不变）；新增 DS einkVerticalScroll / einkHorizontalScroll
+        //         （内容溢出视口才启用滚动手势），阅读菜单面板、信息配置弹层、
+        //         翻页设置与 WebDAV 同步页改用；
+        //         - 书架条目长按改为移动超过触摸容差即作废（新增 DS
+        //         einkLongClickable，书/分组条目改用；点击、无障碍语义不变）：
+        //         分页容器不再在容差处消费事件，长按须自带移动作废，否则慢
+        //         滑动时先触发长按、吃掉翻页。
                 version = "0.8.5"
             }
         }

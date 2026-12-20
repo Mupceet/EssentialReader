@@ -17,8 +17,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -41,6 +39,7 @@ import io.legado.app.eink.designsystem.R as DesignSystemR
 import io.legado.app.eink.designsystem.content.EInkHorizontalDivider
 import io.legado.app.eink.designsystem.content.EInkListItem
 import io.legado.app.eink.designsystem.content.EInkText
+import io.legado.app.eink.designsystem.content.einkVerticalScroll
 import io.legado.app.eink.designsystem.control.EInkButton
 import io.legado.app.eink.designsystem.control.EInkCloseButton
 import io.legado.app.eink.designsystem.control.EInkDialog
@@ -495,8 +494,9 @@ private fun PageProgressRow(
  * （参数变化触发的重排会保留旧页面直到新页面就绪，不闪白）。
  * 逐级回退（× / 系统返回 / 操作条返回）经 [onClose] 只关本面板；
  * 点击面板外空白区域经 [onBackdropClick] 一次性收起到干净阅读界面。
- * 零动画直接出现/消失。内容不限高完整展开（不出半截滚动），
- * verticalScroll 仅作小屏兜底。
+ * 零动画直接出现/消失。内容不限高完整展开（不出半截滚动）；
+ * [einkVerticalScroll] 仅作小屏兜底（内容放得下时不接管手势，
+ * 行上手指略有移动后抬手照常点击）。
  */
 @Composable
 internal fun ReaderPanelContainer(
@@ -545,7 +545,7 @@ internal fun ReaderPanelContainer(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .verticalScroll(rememberScrollState())
+                    .einkVerticalScroll()
                     .padding(
                         horizontal = contentHorizontalPadding,
                         vertical = EInkSpacing.s,

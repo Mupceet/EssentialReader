@@ -711,6 +711,24 @@ small selected marker
 content emphasis
 ```
 
+Pressed 只在「抬手会触发点击」期间保持：
+
+- 指针移出控件、或事件被滚动/父级消费后，手势已不可能触发点击，必须
+  立即退出 Pressed，不等抬指；
+- 仍显示反色但抬手无响应，是反馈与结果脱节，不允许；
+- 落点判定与点击一致：小于最小触控目标的控件按外扩后的可点范围算；
+- 按下事件已被内层控件消费时，外层不进入 Pressed；
+- 手势容器在能产生动作之前不得抢走手势：手指在控件内移动后抬手必须
+  照常触发点击（Pressed 随之保持）。分页容器累计行程达到翻页阈值才
+  消费指针事件；滚动容器内容溢出视口才启用滚动手势；
+- 长按按住期间移动超过触摸容差即作废（经典 View 语义），点击仍由抬手
+  落点判定。分页区里带长按的条目不得依赖「被滚动容器消费」来取消长按。
+
+（已实现：`interaction/ImmediatePress.kt` 的手势跟踪与 clickable 的
+`awaitFirstDown` / `waitForUpOrCancellation` 逐条对齐；`pager/EInkPageSwipe.kt`
+与 `content/EInkScroll.kt` 按上述时机接管手势；长按见
+`interaction/EInkLongClickable.kt`，2026-12-20。）
+
 ---
 
 # 14. Selected State

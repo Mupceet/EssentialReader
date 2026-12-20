@@ -30,9 +30,9 @@ import androidx.compose.ui.semantics.Role
  * 按钮在有界行内被撑满（搜索历史 chip 回归的根因）。
  *
  * 尺寸、边距、形状裁剪等布局属性由调用方经 [modifier] 与 [shape] 决定；
- * 原语只在修饰链上追加按压状态、背景与点击（顺序：
- * `modifier → press → background → clickable`），行为与既有手写样板
- * 逐字节一致。
+ * 原语只在修饰链上追加背景、点击与按压状态（顺序：
+ * `modifier → background → clickable → press`；按压状态必须排在
+ * [einkClickable] 内侧，原因见 [rememberImmediatePressState]）。
  *
  * @param onClick 点击回调（[enabled] 为 false 时不响应）
  * @param modifier 布局定位与尺寸（如 weight / height / size）；原语的
@@ -65,14 +65,17 @@ fun EInkPressBlock(
     )
     Box(
         modifier = modifier
-            .then(press.modifier)
             .background(color = colors.containerColor, shape = shape)
             .einkClickable(
                 enabled = enabled,
                 role = role,
                 onClickLabel = onClickLabel,
                 onClick = onClick,
-            ),
+            )
+            // 按压状态必须排在 clickable 之后（更靠内）：clickable 会在 Main
+            // 阶段消费按下事件，而同一节点内侧的修饰符先收到事件——排在外侧
+            // 只能看到已被消费的按下，按压态永不置位
+            .then(press.modifier),
         contentAlignment = contentAlignment,
     ) {
         content(colors, press.isPressed)
