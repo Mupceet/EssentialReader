@@ -79,7 +79,7 @@
 | `GlobalSettings`     | 模块全部设置项的唯一出入口      | 写入语义三档（fire-and-forget / 快照状态 / attach 期），见接口 KDoc |
 | `BookshelfEngine`    | 书架流、目录批量刷新管线、预缓存联动 | 刷新单本书不抛异常；`lastReadBookUrl` 主线程同步单行查询              |
 | `SearchEngine`       | 搜索历史 + 多书源搜索会话     | 回调事件顺序约定见 `SearchSessionCallback`；搜索范围解析在宿主侧       |
-| `TocEngine`          | 目录页：书籍解析、目录拉取、进度写回 | 拉取失败经 `TocFetchResult` 返回，不抛异常                     |
+| `TocEngine`          | 目录页：书籍解析、目录拉取、进度写回、章节缓存发起 | 拉取失败经 `TocFetchResult` 返回，不抛异常；缓存发起按 bookUrl 独立解析（无会话依赖，起点模块显式给出），结果经 `StartCacheResult` |
 | `BookDetailEngine`   | 详情页：查找链、目录预取、书架操作  | 预取静默失败（`Skipped`）；句柄可能被预取/重定向更新                    |
 | `ChangeSourceEngine` | 跨源搜索 + 换源迁移        | 成功后重载会话并发射 `bookChanged`；进度迁移完整                    |
 | `CoverEngine`        | 封面字节抓取（防盗链/源规则/解密/持久缓存） | 纯 Kotlin 签名（`fetchCoverBytes`），不暴露图片框架类型；失败返回 null 不抛异常；非 http(s) 封面不经端口 |

@@ -8,6 +8,7 @@ import io.legado.app.eink.contract.ChapterUiModel
 import io.legado.app.eink.contract.EInkEngineRegistry
 import io.legado.app.eink.contract.JumpResolution
 import io.legado.app.eink.contract.MarkingUiModel
+import io.legado.app.eink.contract.StartCacheResult
 import io.legado.app.eink.contract.TocBookUiModel
 import io.legado.app.eink.contract.TocFetchResult
 import io.legado.app.eink.session.ReaderSessionCache
@@ -70,6 +71,14 @@ data class TocUiState(
     /** 笔记 Tab 可导出：有笔记且不在导出中（导出入口置灰依据）。 */
     val canExport: Boolean
         get() = markings.isNotEmpty() && !exporting
+
+    /**
+     * 目录 Tab「缓存」入口可用（置灰依据）：非本地书且章节表就绪。
+     * 本地书与阅读页缓存入口同口径置灰；加载中/空目录（书籍未解析、
+     * 目录未拉到）同样置灰，避免对不存在的章节表发起缓存。
+     */
+    val canCache: Boolean
+        get() = !isLoading && !isLocalBook && displayChapters.isNotEmpty()
 }
 
 /**
@@ -274,6 +283,39 @@ class TocViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     /**
+     * 缓存章节（当前阅读章起向后，效果与阅读页缓存面板一致）。
+     *
+     * 起点 = 当前阅读章节（[TocUiState.currentChapterIndex]，「在读」标记
+     * 章）——不经阅读会话定位（目录页可能从书籍详情进入，无活动会话），
+     * 由 [TocEngine.startCache] 按 bookUrl 独立解析。Started 提示「开始
+     * 缓存章节」后，缓存标记经 chapterCacheSaved 流实时跟进；
+     * NothingToCache 静默（书不存在/起点越界，入口已按章节表就绪置灰，
+     * 本分支为兜底）；LocalBook 提示本地书无需缓存（入口已置灰，兜底）。
+     *
+     * @param count 向后缓存的章节数；[CACHE_ALL] 表示缓存全本
+     */
+    fun cacheChapters(count: Int) {
+        val book = _uiState.value.book ?: return
+        viewModelScope.launch {
+            when (
+                engine.startCache(
+                    book.bookUrl,
+                    fromChapterIndex = book.currentChapterIndex,
+                    count = count,
+                    cacheAll = count == CACHE_ALL,
+                )
+            ) {
+                StartCacheResult.NothingToCache -> Unit
+                // 文案与阅读页共用语义（阅读页经 res：eink_reader_cache_started /
+                // eink_reader_local_no_cache）；本 VM 消息流为字面量形态
+                // （既有先例），两侧修改须同步
+                StartCacheResult.LocalBook -> _messages.tryEmit("本地书籍无需缓存")
+                StartCacheResult.Started -> _messages.tryEmit("开始缓存章节")
+            }
+        }
+    }
+
+    /**
      * 章节点按：经 [jumpTarget] 与书签/笔记同一条链路分发，Route 层统一
      * 执行「先落库 →（有活动会话）直跳 → 导航」。
      *
@@ -381,3 +423,9 @@ class TocViewModel(application: Application) : AndroidViewModel(application) {
 
 /** 缓存标记跟进的防抖窗口（毫秒）：持续缓存连发事件合并为一次重枚举。 */
 internal const val CHAPTER_CACHE_REFRESH_DEBOUNCE_MS = 500L
+
+/**
+ * 「缓存全本」哨兵值（与阅读页 ReaderViewModel.CACHE_ALL 同位）：经
+ * [TocViewModel.cacheChapters] 转为 cacheAll 标记跨桥，数值本身不出模块。
+ */
+internal const val CACHE_ALL = -1

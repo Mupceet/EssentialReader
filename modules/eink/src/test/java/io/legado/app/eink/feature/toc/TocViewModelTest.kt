@@ -4,6 +4,7 @@ import android.app.Application
 import io.legado.app.eink.contract.ChapterUiModel
 import io.legado.app.eink.contract.EInkEngineRegistry
 import io.legado.app.eink.contract.JumpResolution
+import io.legado.app.eink.contract.StartCacheResult
 import io.legado.app.eink.contract.TocBookUiModel
 import io.legado.app.eink.contract.TocEngine
 import io.legado.app.eink.contract.TocFetchResult
@@ -131,6 +132,122 @@ class TocViewModelTest {
         }
     }
 
+    @Test
+    fun `缓存章节按当前章发起引擎调用并提示开始缓存`() = runBlocking {
+        val engine = FakeTocEngine()
+        withTocEnginePatched(engine) {
+            val viewModel = TocViewModel(Application())
+            viewModel.loadBook("book-1")
+            withTimeout(10_000) {
+                viewModel.uiState.first { it.book != null && it.chapters.isNotEmpty() }
+            }
+            // 乐观跟进当前章到第 2 章：缓存起点必须随最新当前章（「在读」章），
+            // 不停留在进页时的旧进度
+            viewModel.onChapterClick(2)
+            assertEquals(2, viewModel.uiState.value.currentChapterIndex)
+
+            val messages = mutableListOf<String>()
+            val messageCollector = launch(Dispatchers.Unconfined) {
+                viewModel.messages.collect { messages += it }
+            }
+            try {
+                viewModel.cacheChapters(50)
+
+                // Unconfined 收集器在 tryEmit 时同步收件，调用返回即可断言
+                assertEquals(
+                    FakeTocEngine.StartCacheCall(
+                        bookUrl = "book-1",
+                        fromChapterIndex = 2,
+                        count = 50,
+                        cacheAll = false,
+                    ),
+                    engine.startCacheCalls.single(),
+                )
+                assertEquals("开始缓存章节", messages.single())
+            } finally {
+                messageCollector.cancel()
+            }
+        }
+    }
+
+    @Test
+    fun `缓存全本以cacheAll标记按当前章发起`() = runBlocking {
+        val engine = FakeTocEngine()
+        withTocEnginePatched(engine) {
+            val viewModel = TocViewModel(Application())
+            viewModel.loadBook("book-1")
+            withTimeout(10_000) {
+                viewModel.uiState.first { it.book != null && it.chapters.isNotEmpty() }
+            }
+
+            viewModel.cacheChapters(CACHE_ALL)
+
+            // 全本与阅读页同口径：自当前章起到最后一章（此前章节不回补），
+            // 跨桥以 cacheAll 标记表达
+            assertEquals(
+                FakeTocEngine.StartCacheCall(
+                    bookUrl = "book-1",
+                    fromChapterIndex = 0,
+                    count = CACHE_ALL,
+                    cacheAll = true,
+                ),
+                engine.startCacheCalls.single(),
+            )
+        }
+    }
+
+    @Test
+    fun `本地书缓存提示无需缓存`() = runBlocking {
+        val engine = FakeTocEngine(startCacheResult = StartCacheResult.LocalBook)
+        withTocEnginePatched(engine) {
+            val viewModel = TocViewModel(Application())
+            viewModel.loadBook("book-1")
+            withTimeout(10_000) {
+                viewModel.uiState.first { it.book != null && it.chapters.isNotEmpty() }
+            }
+
+            val messages = mutableListOf<String>()
+            val messageCollector = launch(Dispatchers.Unconfined) {
+                viewModel.messages.collect { messages += it }
+            }
+            try {
+                viewModel.cacheChapters(50)
+
+                // 入口已按 canCache 置灰，引擎 LocalBook 分支为兜底路径
+                assertEquals("本地书籍无需缓存", messages.single())
+            } finally {
+                messageCollector.cancel()
+            }
+        }
+    }
+
+    @Test
+    fun `缓存无可发起时静默`() = runBlocking {
+        val engine = FakeTocEngine(startCacheResult = StartCacheResult.NothingToCache)
+        withTocEnginePatched(engine) {
+            val viewModel = TocViewModel(Application())
+            viewModel.loadBook("book-1")
+            withTimeout(10_000) {
+                viewModel.uiState.first { it.book != null && it.chapters.isNotEmpty() }
+            }
+
+            val messages = mutableListOf<String>()
+            val messageCollector = launch(Dispatchers.Unconfined) {
+                viewModel.messages.collect { messages += it }
+            }
+            try {
+                viewModel.cacheChapters(50)
+
+                // 与阅读页同口径：NothingToCache 静默（书不存在/起点越界的
+                // 兜底分支，无用户反馈）
+                delay(200)
+                assertTrue(messages.isEmpty())
+            } finally {
+                messageCollector.cancel()
+            }
+        }
+    }
+
     /** 反射替换注册表目录端口（marks 显式置空防他测残留），用毕还原。 */
     private suspend fun withTocEnginePatched(engine: TocEngine, block: suspend () -> Unit) {
         val tocField = registryField("_tocEngine")
@@ -150,8 +267,35 @@ class TocViewModelTest {
     private fun registryField(name: String): Field =
         EInkEngineRegistry::class.java.getDeclaredField(name).apply { isAccessible = true }
 
-    /** 目录端口假实现：单书三章直读，无联网、无缓存标记。 */
-    private class FakeTocEngine : TocEngine {
+    /**
+     * 目录端口假实现：单书三章直读，无联网、无缓存标记。
+     *
+     * [startCacheResult] 决定缓存发起分支（默认 Started）；每次调用记入
+     * [startCacheCalls] 供起点/标记断言。
+     */
+    private class FakeTocEngine(
+        var startCacheResult: StartCacheResult = StartCacheResult.Started,
+    ) : TocEngine {
+
+        /** [TocEngine.startCache] 调用记录（参数原样）。 */
+        data class StartCacheCall(
+            val bookUrl: String,
+            val fromChapterIndex: Int,
+            val count: Int,
+            val cacheAll: Boolean,
+        )
+
+        val startCacheCalls = mutableListOf<StartCacheCall>()
+
+        override suspend fun startCache(
+            bookUrl: String,
+            fromChapterIndex: Int,
+            count: Int,
+            cacheAll: Boolean,
+        ): StartCacheResult {
+            startCacheCalls += StartCacheCall(bookUrl, fromChapterIndex, count, cacheAll)
+            return startCacheResult
+        }
 
         override suspend fun resolveBook(bookUrl: String): TocBookUiModel =
             TocBookUiModel(

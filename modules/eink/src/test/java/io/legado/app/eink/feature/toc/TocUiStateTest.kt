@@ -93,6 +93,29 @@ class TocUiStateTest {
     }
 
     @Test
+    fun `缓存入口可用判定——非本地书且章节就绪`() {
+        val chapters = listOf(chapter(0, "第一章"))
+        // 本地书不可缓存（与阅读页缓存入口同口径）
+        assertFalse(
+            TocUiState(
+                chapters = chapters, isLoading = false, isLocalBook = true,
+            ).canCache
+        )
+        // 加载中（章节表未就绪）置灰
+        assertFalse(
+            TocUiState(chapters = chapters, isLoading = true, isLocalBook = false).canCache
+        )
+        // 加载完成但目录为空置灰
+        assertFalse(
+            TocUiState(isLoading = false, isLocalBook = false).canCache
+        )
+        // 非本地书且章节就绪可用
+        assertTrue(
+            TocUiState(chapters = chapters, isLoading = false, isLocalBook = false).canCache
+        )
+    }
+
+    @Test
     fun `确认弹层状态可置入`() {
         val confirm = PendingJumpConfirm("msg", JumpResolution.Located(1, 2))
         val s = TocUiState(pendingJump = confirm)

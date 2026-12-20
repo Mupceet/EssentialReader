@@ -111,13 +111,19 @@ sealed interface ReaderPrepareResult {
     ) : ReaderPrepareResult
 }
 
-/** [ReaderEngine.startCache] 的结果（0.8.0 起取代三态 Boolean?）。 */
+/**
+ * 章节缓存启动的结果（0.8.0 起取代三态 Boolean?）。
+ *
+ * 阅读页（[ReaderEngine.startCache]，会话定位）与目录页
+ * （[TocEngine.startCache]，0.8.6 起按 bookUrl 定位）共用本类型：
+ * 三分支语义对齐，模块侧文案也共用。
+ */
 sealed interface StartCacheResult {
 
-    /** 已启动缓存下载（模块提示「缓存已开始」）。 */
+    /** 已启动缓存下载（模块提示「开始缓存章节」）。 */
     data object Started : StartCacheResult
 
-    /** 无会话书或章节已全部缓存——无操作（模块静默）。 */
+    /** 无会话书、章节表为空或起点越界——无操作（模块静默）。 */
     data object NothingToCache : StartCacheResult
 
     /** 本地书无需缓存（模块提示本地书不缓存）。 */

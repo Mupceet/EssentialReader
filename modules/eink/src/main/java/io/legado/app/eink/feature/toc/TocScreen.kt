@@ -1,6 +1,7 @@
 package io.legado.app.eink.feature.toc
 
 import android.widget.Toast
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -123,6 +124,8 @@ private val CardBodyGap = EInkSpacing.s
  * 快速删除（契约 deleteBookmark/deleteMarking）。跳转目标（书签 / 划线 / 想法）
  * 由本层执行引擎动作（有会话即时跳章 / 无会话落进度）后交
  * [onJumpToLocation] 做纯导航；笔记导出经 SAF 取 uri 交 ViewModel。
+ * 目录 Tab 顶栏「缓存」打开底部面板（[TocCachePanel]，阅读页缓存面板
+ * 同款），点选项交 [TocViewModel.cacheChapters] 从当前阅读章起向后缓存。
  */
 @Composable
 fun TocRoute(
@@ -158,6 +161,13 @@ fun TocRoute(
             viewModel.exportMarkdown(bookUrl, uri.toString())
         }
         pendingExport = false
+    }
+
+    // 缓存面板（目录 Tab 顶栏「缓存」进入）：面板期系统返回只收面板，
+    // 不退出目录（蒙层内 BackHandler 组合优先于 Route 链，与阅读页同口径）
+    var showCachePanel by remember { mutableStateOf(false) }
+    BackHandler(enabled = showCachePanel) {
+        showCachePanel = false
     }
 
     /** 当前阅读章节在当前展示顺序中的下标。 */
@@ -410,6 +420,23 @@ fun TocRoute(
             pendingExport = true
             exportLauncher.launch("${uiState.book?.name.orEmpty()}-笔记.md")
         },
+        onOpenCache = { showCachePanel = true },
+        // 缓存面板（阅读页同款底部面板）：面板期点选项收起并经 VM 发起
+        // 缓存（起点 = 当前阅读章）；× / 背景点击 / 系统返回只收面板
+        cachePanel = if (showCachePanel) {
+            {
+                TocCachePanel(
+                    onClose = { showCachePanel = false },
+                    onBackdropClick = { showCachePanel = false },
+                    onCache = { count ->
+                        showCachePanel = false
+                        viewModel.cacheChapters(count)
+                    },
+                )
+            }
+        } else {
+            null
+        },
         onConfirmJump = viewModel::confirmPendingJump,
         onDismissJump = viewModel::dismissPendingJump,
     )
@@ -418,8 +445,8 @@ fun TocRoute(
 /**
  * 无状态目录 Screen。
  *
- * 结构：顶栏（书名 + Tab 相关动作按钮：目录 Tab 为正/倒序、笔记 Tab 为
- * 导出）→ **标题下三段切换（目录 / 书签 / 笔记）** → 内容区
+ * 结构：顶栏（书名 + Tab 相关动作按钮：目录 Tab 为正/倒序 + 缓存、笔记
+ * Tab 为导出）→ **标题下三段切换（目录 / 书签 / 笔记）** → 内容区
  * （目录 Tab：章节列表定高计数分页 + 右侧快速滑动手柄；
  *  书签 / 笔记 Tab：按章节聚合的卡片列表，**变高分页**
  *  [io.legado.app.eink.designsystem.pager.EInkFlowPagerState]）→
@@ -470,6 +497,8 @@ internal fun TocScreen(
     onSwipeLeft: () -> Unit,
     onSwipeRight: () -> Unit,
     onExport: () -> Unit,
+    onOpenCache: () -> Unit,
+    cachePanel: (@Composable () -> Unit)?,
     onConfirmJump: () -> Unit,
     onDismissJump: () -> Unit,
 ) {
@@ -493,15 +522,25 @@ internal fun TocScreen(
                 actionsFillMax = true,
                 actions = {
                     when (tab) {
-                        // 目录 Tab：正/倒序按钮（图标随状态互换，asc/desc 成对素材）
-                        TocTab.Chapters -> EInkOperationBarIcon(
-                            icon = painterResource(
-                                if (state.isReversed) R.drawable.eink_ic_toc_sort_desc
-                                else R.drawable.eink_ic_toc_sort_asc
-                            ),
-                            contentDescription = if (state.isReversed) "倒序" else "正序",
-                            onClick = onToggleReverse,
-                        )
+                        // 目录 Tab：正/倒序 + 缓存（图标随状态互换，asc/desc
+                        // 成对素材；缓存入口本地书/章节未就绪置灰，与阅读页
+                        // 缓存入口同口径）
+                        TocTab.Chapters -> {
+                            EInkOperationBarIcon(
+                                icon = painterResource(
+                                    if (state.isReversed) R.drawable.eink_ic_toc_sort_desc
+                                    else R.drawable.eink_ic_toc_sort_asc
+                                ),
+                                contentDescription = if (state.isReversed) "倒序" else "正序",
+                                onClick = onToggleReverse,
+                            )
+                            EInkOperationBarIcon(
+                                icon = painterResource(R.drawable.eink_ic_download_line),
+                                contentDescription = "缓存",
+                                enabled = state.canCache,
+                                onClick = onOpenCache,
+                            )
+                        }
 
                         // 笔记 Tab：导出 Markdown（无笔记或导出中置灰）
                         TocTab.Notes -> EInkOperationBarIcon(
@@ -621,6 +660,9 @@ internal fun TocScreen(
                 pageArrows = pageArrows
             )
         }
+        // 缓存面板（阅读页同款底部面板）：覆盖整屏（根 Box 子级，见根
+        // Box 说明），先于跳转确认弹层组合
+        cachePanel?.invoke()
         // 书签跳转目标存疑时的「仍跳转/取消」确认（覆盖整屏，见根 Box 说明）
         state.pendingJump?.let { pending ->
             EInkDialog(

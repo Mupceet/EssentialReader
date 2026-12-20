@@ -103,6 +103,30 @@ interface TocEngine {
     val chapterCacheSaved: Flow<String> get() = emptyFlow()
 
     /**
+     * 启动章节缓存下载（[bookUrl] 书籍自 [fromChapterIndex] 章起向后
+     * [count] 章；[cacheAll] = 全本——自 [fromChapterIndex] 起到最后一章，
+     * 与阅读页口径一致，此前章节不回补）。
+     *
+     * 与 [ReaderEngine.startCache] 同位语义，差异只在定位方式：目录页
+     * 可能没有活动阅读会话（从书籍详情等路径进入），书籍按 bookUrl 独立
+     * 解析（落库记录），起点由调用方显式给出（目录页 = 当前阅读章节，
+     * 「在读」标记章），不读任何会话状态。
+     *
+     * 结果经 [StartCacheResult] 返回：书籍不存在、章节表为空或起点越界
+     * （[fromChapterIndex] 超出章节表）→ [StartCacheResult.NothingToCache]；
+     * 本地书 → [StartCacheResult.LocalBook]（模块侧入口已置灰，本分支为
+     * 兜底）；其余 → [StartCacheResult.Started]。启动后下载由宿主缓存
+     * 管线异步执行，每章成功经 [chapterCacheSaved] 广播（目录页缓存
+     * 标记实时跟进）。
+     */
+    suspend fun startCache(
+        bookUrl: String,
+        fromChapterIndex: Int,
+        count: Int,
+        cacheAll: Boolean,
+    ): StartCacheResult
+
+    /**
      * 写回阅读进度到指定章节：更新章节下标与标题、写回章内位置、
      * 刷新阅读时间（书架排序依据）。
      *

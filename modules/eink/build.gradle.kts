@@ -296,6 +296,18 @@ afterEvaluate {
         //         einkLongClickable，书/分组条目改用；点击、无障碍语义不变）：
         //         分页容器不再在容差处消费事件，长按须自带移动作废，否则慢
         //         滑动时先触发长按、吃掉翻页。
+        //         - 目录页新增章节缓存入口（契约破坏——TocEngine 新增抽象
+        //         成员 startCache(bookUrl, fromChapterIndex, count, cacheAll)，
+        //         结果复用 StartCacheResult）：目录页可能无活动阅读会话
+        //         （书籍详情进目录），缓存发起按 bookUrl 独立解析书籍、起点
+        //         由模块显式给出（当前阅读章），不复用绑会话的
+        //         ReaderEngine.startCache（无会话时旧实现静默失效甚至缓存
+        //         错书）；宿主实现参照 TocEngineImpl（落库书解析 + CacheBook
+        //         Range 请求，语义以接口 KDoc 为权威）。目录 Tab 顶栏「缓存」
+        //         钮（本地书/章节未就绪置灰）打开阅读页同款底部面板（后
+        //         50/100/200 章、全本，起点 = 当前章，与阅读页缓存面板同位
+        //         规格），发起后提示与阅读页同文案，缓存标记经既有
+        //         chapterCacheSaved 流实时跟进。
                 version = "0.8.5"
             }
         }
