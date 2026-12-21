@@ -31,6 +31,14 @@ class TocEngineObserveChaptersTest {
             override suspend fun fetchChaptersFromSource(bookUrl: String) =
                 TocFetchResult.NoSource
             override suspend fun cachedChapterFileNames(bookUrl: String): Set<String> = emptySet()
+            // 契约 0.8.6 起必实现（无缺省体）：本测试只锚定 observeChapters
+            // 快照语义，startCache 不被触达，返回恒定 Started 即可
+            override suspend fun startCache(
+                bookUrl: String,
+                fromChapterIndex: Int,
+                count: Int,
+                cacheAll: Boolean,
+            ) = StartCacheResult.Started
             override suspend fun saveReadingProgress(
                 bookUrl: String,
                 chapterIndex: Int,
@@ -54,6 +62,14 @@ class TocEngineObserveChaptersTest {
             override suspend fun fetchChaptersFromSource(bookUrl: String) =
                 TocFetchResult.NoSource
             override suspend fun cachedChapterFileNames(bookUrl: String): Set<String> = emptySet()
+            // 契约 0.8.6 起必实现（无缺省体）：本测试只锚定 observeChapters
+            // 快照语义，startCache 不被触达，返回恒定 Started 即可
+            override suspend fun startCache(
+                bookUrl: String,
+                fromChapterIndex: Int,
+                count: Int,
+                cacheAll: Boolean,
+            ) = StartCacheResult.Started
             override suspend fun saveReadingProgress(
                 bookUrl: String,
                 chapterIndex: Int,
