@@ -5,6 +5,7 @@ import io.legado.app.eink.contract.MarkingUiModel
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import java.util.TimeZone
 
 /**
  * 书签/笔记 Tab 的扁平行：章节聚合头 + 卡片。LazyColumn 直接按它渲染，
@@ -88,6 +89,7 @@ private const val MIN_VALID_TIME_MILLIS = 946_684_800_000L
 /** 容差：允许略超当前时间（设备时钟回拨/时区边界）。 */
 private const val TIME_FUTURE_TOLERANCE_MILLIS = 86_400_000L
 
+/** 标记时间格式器（复用免重分配；时区不可在此烤死——每次格式化前回设，见 [formatMarkTime]）。 */
 private val markTimeFormatter = SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.getDefault())
 
 /**
@@ -97,6 +99,12 @@ private val markTimeFormatter = SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.getD
  * 历史数据/异常值（早于 2000 或明显在未来）返回 null —— 卡片第一行只留图标，
  * 不显示伪造时间。用 [SimpleDateFormat] 而非 java.time：模块 minSdk 21，
  * 不引入 core library desugaring 依赖。
+ *
+ * 时区语义：按**调用时刻**的默认时区显示——[SimpleDateFormat] 构造时会烤死
+ * 当时区（顶层 val 即进程启动时区），设备运行中改时区后旧值会一直错下去；
+ * 且测试内 setDefault 也因此不生效（CI UTC 起始时区暴露此缺陷）。故每次
+ * 调用先回设默认时区再 format（复用同一 formatter 实例免重分配，同步块内
+ * 回设线程安全）。
  */
 fun formatMarkTime(
     epochMillis: Long,
@@ -104,5 +112,8 @@ fun formatMarkTime(
 ): String? {
     if (epochMillis < MIN_VALID_TIME_MILLIS) return null
     if (epochMillis > nowMillis + TIME_FUTURE_TOLERANCE_MILLIS) return null
-    return synchronized(markTimeFormatter) { markTimeFormatter.format(Date(epochMillis)) }
+    return synchronized(markTimeFormatter) {
+        markTimeFormatter.timeZone = TimeZone.getDefault()
+        markTimeFormatter.format(Date(epochMillis))
+    }
 }
