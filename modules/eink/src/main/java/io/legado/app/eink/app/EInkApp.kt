@@ -49,6 +49,7 @@ import io.legado.app.eink.debug.ComponentGalleryRoute
 import io.legado.app.eink.debug.ThemeDebugRoute
 import io.legado.app.eink.designsystem.content.EInkText
 import io.legado.app.eink.designsystem.control.EInkDialog
+import io.legado.app.eink.designsystem.navigation.LocalOperationBarLabelsEnabled
 import io.legado.app.eink.designsystem.theme.EInkSpacing
 import io.legado.app.eink.designsystem.theme.EInkTheme
 import io.legado.app.eink.feature.bookdetail.BookDetailRoute
@@ -151,7 +152,15 @@ fun EInkApp(
     }
 
     stateHolder.SaveableStateProvider(key = entryId) {
-        CompositionLocalProvider(LocalViewModelStoreOwner provides viewModelStoreOwner) {
+        // 操作栏文本标签开关（快照档）：根部读取宿主快照状态（读取即订阅），
+        // 经环境值下发设计系统组件——「我的」页切换后全部操作栏立即重组生效。
+        // 与 per-entry 的 ViewModelStoreOwner 同处提供：本值全域一致，
+        // 放同层只是复用既有 provider 调用点，无作用域语义
+        val operationBarLabelsEnabled = EInkEngineRegistry.globalSettings.operationBarLabels
+        CompositionLocalProvider(
+            LocalViewModelStoreOwner provides viewModelStoreOwner,
+            LocalOperationBarLabelsEnabled provides operationBarLabelsEnabled,
+        ) {
             if (screen is EInkScreen.Reader) {
                 // 阅读界面自管系统栏避让与状态栏显隐（「隐藏状态栏」开关
                 // 恒定语义，见 ReaderScreen 沉浸效应），不经本层 safeDrawing

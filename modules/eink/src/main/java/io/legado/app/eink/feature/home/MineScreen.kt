@@ -159,6 +159,19 @@ internal fun MineScreen(
                 }
             )
         }
+        item { EInkHorizontalDivider() }
+        item {
+            EInkSwitchRow(
+                label = "操作栏显示文字",
+                description = "关闭后按钮只显示图标",
+                // 快照档同 useDefaultCover：根部经环境值下发设计系统组件，
+                // 切换后全部操作栏动作按钮立即重组生效，无需本地乐观状态
+                checked = globalSettings.operationBarLabels,
+                onToggle = {
+                    globalSettings.operationBarLabels = !globalSettings.operationBarLabels
+                }
+            )
+        }
         if (appUpdateEngine != null) {
             item { EInkHorizontalDivider() }
             item {

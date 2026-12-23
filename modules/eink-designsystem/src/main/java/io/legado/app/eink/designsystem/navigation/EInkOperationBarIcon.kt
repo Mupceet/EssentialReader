@@ -25,6 +25,14 @@ import io.legado.app.eink.designsystem.interaction.EInkPressBlock
 import io.legado.app.eink.designsystem.theme.EInkTheme
 
 /**
+ * 操作栏文本标签开关的环境值：false 时带 [label] 的按钮降级为纯图标
+ * 形态（图标尺寸回 28dp、Image 无障碍描述恢复）。默认 true（图标+文本）。
+ * 由应用根部从 GlobalSettings.operationBarLabels（快照档）读取后提供，
+ * 切换即全栏重组生效。
+ */
+val LocalOperationBarLabelsEnabled = staticCompositionLocalOf { true }
+
+/**
  * 操作栏图标按钮（公共组件，规范 §35/§42 操作条图标按钮层）。
  *
  * 形态（2026-12-20 UX 改版）：
@@ -88,11 +96,15 @@ fun EInkOperationBarIcon(
         screenWidth / AdaptiveButtonCount,
         height * LocalOperationBarWidthRatio.current
     )
+    // 文本标签显隐：label 非 null 且开关开启才走带文本形态；开关关闭
+    // （LocalOperationBarLabelsEnabled = false）降级纯图标——图标尺寸回
+    // 28dp、Image 无障碍描述恢复（纯图标形态下语义名只能由 Image 承载）
+    val showLabel = label != null && LocalOperationBarLabelsEnabled.current
     // 图标尺寸：显式传入优先；缺省时纯图标形态 28dp（与 48dp 按钮配
     // 24dp 图标同比例），带文本形态降为 24dp——文本已锚定语义，图标
     // 让出一档保持两行块的重心平衡
     val resolvedIconSize = iconSize
-        ?: if (label != null) LabeledIconSize else DefaultIconSize
+        ?: if (showLabel) LabeledIconSize else DefaultIconSize
     // 有素材对时选中只切换素材，配色保持白底（selected 不入配色解析）；
     // 无素材对时选中回落实心色块（按压反色块原语共享配色，规范 §35）
     EInkPressBlock(
@@ -105,7 +117,7 @@ fun EInkOperationBarIcon(
         role = role,
         onClickLabel = contentDescription,
     ) { colors, _ ->
-        if (label == null) {
+        if (!showLabel) {
             Image(
                 painter = if (selected && selectedIcon != null) selectedIcon else icon,
                 contentDescription = contentDescription,

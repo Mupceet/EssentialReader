@@ -231,36 +231,54 @@ private fun TopBarPlainTitle(
  * 顶栏返回按钮：统一 arrow_back 图标 +「返回」标签（2026-12-20 UX 改版：
  * 操作按钮统一图标+文本竖排），48dp 宽触控目标、高度撑满顶栏，
  * 按压瞬时反色（规范 §13/§35）。
+ *
+ * [LocalOperationBarLabelsEnabled] 关闭时降级改版前纯图标形态
+ * （48dp 方形触控目标，语义名回到 Image 描述）。
  */
 @Composable
 private fun TopBarBackButton(onClick: () -> Unit) {
-    EInkPressBlock(
-        onClick = onClick,
-        onClickLabel = "返回",
-        modifier = Modifier
-            .width(TouchTarget)
-            .height(BarHeight),
-    ) { colors, _ ->
-        Column(
-            modifier = Modifier.fillMaxSize(),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.Center,
-        ) {
+    if (LocalOperationBarLabelsEnabled.current) {
+        EInkPressBlock(
+            onClick = onClick,
+            onClickLabel = "返回",
+            modifier = Modifier
+                .width(TouchTarget)
+                .height(BarHeight),
+        ) { colors, _ ->
+            Column(
+                modifier = Modifier.fillMaxSize(),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.Center,
+            ) {
+                Image(
+                    painter = painterResource(R.drawable.eink_ic_arrow_back),
+                    contentDescription = null,
+                    modifier = Modifier.size(IconSize),
+                    colorFilter = ColorFilter.tint(colors.contentColor)
+                )
+                Spacer(modifier = Modifier.height(BackLabelGap))
+                BasicText(
+                    text = "返回",
+                    style = EInkTheme.typography.labelSmall.copy(
+                        color = colors.contentColor,
+                        fontSize = 12.sp,
+                        lineHeight = 16.sp,
+                    ),
+                    maxLines = 1,
+                )
+            }
+        }
+    } else {
+        EInkPressBlock(
+            onClick = onClick,
+            onClickLabel = "返回",
+            modifier = Modifier.size(TouchTarget),
+        ) { colors, _ ->
             Image(
                 painter = painterResource(R.drawable.eink_ic_arrow_back),
-                contentDescription = null,
+                contentDescription = "返回",
                 modifier = Modifier.size(IconSize),
                 colorFilter = ColorFilter.tint(colors.contentColor)
-            )
-            Spacer(modifier = Modifier.height(BackLabelGap))
-            BasicText(
-                text = "返回",
-                style = EInkTheme.typography.labelSmall.copy(
-                    color = colors.contentColor,
-                    fontSize = 12.sp,
-                    lineHeight = 16.sp,
-                ),
-                maxLines = 1,
             )
         }
     }
