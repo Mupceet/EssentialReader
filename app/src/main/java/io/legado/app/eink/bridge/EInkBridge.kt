@@ -64,6 +64,9 @@ internal object EinkLegacyPrefsStore {
     /** 阅读界面「书源信息行」开关的自有键（默认 false）。 */
     const val KEY_READER_SOURCE_INFO_BAR = "einkReaderSourceInfoBar"
 
+    /** 操作栏按钮文本标签开关的自有键（默认 true = 图标+文本竖排）。 */
+    const val KEY_OPERATION_BAR_LABELS = "einkOperationBarLabels"
+
     /** 「我的 → 字体设置」反显记录：所选字体文件夹枚举项 path（源）。 */
     const val KEY_APP_FONT_SOURCE = "einkAppFontSourcePath"
 
@@ -208,6 +211,8 @@ object EInkBridge {
         // 封面开关为快照状态缓存：每次进入 E-Ink 与宿主设置快照对齐，
         // 防止完整模式（或上一会话）修改后的陈旧值
         GlobalSettingsImpl.syncUseDefaultCover()
+        // 操作栏文本标签开关同为快照状态缓存：与 eink 自有偏好对齐
+        GlobalSettingsImpl.syncOperationBarLabels()
     }
 }
 
@@ -273,6 +278,18 @@ private object GlobalSettingsImpl : GlobalSettings, KoinComponent {
 
     fun syncUseDefaultCover() {
         useDefaultCoverState.value = coverSettingsGateway.currentSettings.useDefaultCover
+    }
+
+    /**
+     * 操作栏文本标签开关快照状态（install 时与 eink 自有偏好对齐，防跨
+     * 模式往返陈旧值）。默认 true = 图标+文本竖排（2026-12-20 改版形态）。
+     */
+    private val operationBarLabelsState = mutableStateOf(true)
+
+    fun syncOperationBarLabels() {
+        operationBarLabelsState.value = einkLegacyPrefs.getBoolean(
+            EinkLegacyPrefsStore.KEY_OPERATION_BAR_LABELS, true
+        )
     }
 
     /** E-InK 自有偏好的存储位（[EinkLegacyPrefsStore] 专属文件，历史键名不变）。 */
@@ -486,6 +503,16 @@ private object GlobalSettingsImpl : GlobalSettings, KoinComponent {
             einkSettingsWriteScope.launch {
                 coverSettingsGateway.update { it.copy(useDefaultCover = value) }
             }
+        }
+
+    override var operationBarLabels: Boolean
+        get() = operationBarLabelsState.value
+        set(value) {
+            // 同步更新快照状态（根部环境值即时下发，全部操作栏重组），
+            // 落盘异步承接（自有 prefs 文件）
+            operationBarLabelsState.value = value
+            einkLegacyPrefs.edit()
+                .putBoolean(EinkLegacyPrefsStore.KEY_OPERATION_BAR_LABELS, value).apply()
         }
 
     override val preDownloadChapterCount: Int
