@@ -451,6 +451,10 @@ internal class ReaderPageSnapshotPainter {
 
         linePaint.style = Paint.Style.STROKE
         linePaint.strokeWidth = style.density
+        // 圆头连接：折角左尖点 (left, top) 夹角仅约 31°，默认斜接会让描边
+        // 沿角平分线外探约 1.87dp，在尖点左上方探出一截细尖刺（状态栏
+        // 显示时折角不在屏幕上缘、不被裁切，2026-12-24 真机反馈）
+        linePaint.strokeJoin = Paint.Join.ROUND
         linePaint.color = style.textColorArgb
         linePaint.pathEffect = null
         val outline = Path().apply {
@@ -459,7 +463,17 @@ internal class ReaderPageSnapshotPainter {
             lineTo(flapX, flapY)
             close()
         }
+        // 描边以路径为中心、自带半宽：圆头在尖点处仍会探出顶边约 0.5dp，
+        // 在顶边左端留一个小凸点。描边约束在顶边之下，左上角收成与顶边
+        // 齐平的小圆角
+        val checkpoint = canvas.save()
+        canvas.clipRect(
+            left - style.density, top, right + style.density, flapY + style.density,
+        )
         canvas.drawPath(outline, linePaint)
+        canvas.restoreToCount(checkpoint)
+        // linePaint 为共享画笔：恢复默认连接方式，不影响后续实线/虚线绘制
+        linePaint.strokeJoin = Paint.Join.MITER
     }
 
     private fun drawSolidLine(
