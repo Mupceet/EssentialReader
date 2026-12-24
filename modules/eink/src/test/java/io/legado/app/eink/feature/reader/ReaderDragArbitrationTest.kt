@@ -14,7 +14,10 @@ import org.junit.Test
  * 抢走后，书签触发不了（需净下拉 80dp）、翻页检测器已取消，滑动被吞。
  * 统一仲裁对齐完整模式 ReaderCanvasSurface / PullBookmarkGesture：
  * 书签只在累计位移向下且 |Σy| > |Σx|×1.5 时认领，主导性翻转即交接
- * 翻页并锁存（本次手势不再回书签，防对角摇摆）。
+ * 翻页并锁存（本次手势不再回书签，防对角摇摆）。另加空间门控（eink
+ * 自有，完整模式阅读页不隐藏系统状态栏、无此冲突）：起手在状态栏
+ * 框架内（忽略可见性 statusBars inset）不认领书签——该区下拉归属
+ * 系统「下滑显示状态栏」。
  */
 class ReaderDragArbitrationTest {
 
@@ -25,7 +28,11 @@ class ReaderDragArbitrationTest {
         x: Float,
         y: Float,
         bookmarkReady: Boolean = true,
-    ): ReaderDragArbitrationState = ReaderDragArbitration.arbitrate(state, x, y, slop, bookmarkReady)
+        gestureStartY: Float = 0f,
+        statusBarFrameTopPx: Float = 0f,
+    ): ReaderDragArbitrationState = ReaderDragArbitration.arbitrate(
+        state, x, y, slop, bookmarkReady, gestureStartY, statusBarFrameTopPx,
+    )
 
     @Test
     fun `未过 slop 的位移不参与仲裁`() {
@@ -99,6 +106,37 @@ class ReaderDragArbitrationTest {
             y = 100f,
         )
         assertEquals(ReaderDragOwner.HORIZONTAL, state.owner)
+    }
+
+    @Test
+    fun `起手在状态栏框架内的下拉不认领书签`() {
+        // 2026-12-24 真机反馈：隐藏状态栏时，顶缘下拉是系统「下滑显示状态栏」
+        // 手势区（BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE，框架高度
+        // = 忽略可见性 statusBars inset），应用侧再认领书签会同笔双触发。
+        // 顶部排除区内起手只留给系统，且整笔锁存（中途坠入正文也不回书签）。
+        val state = arbitrate(x = 3f, y = 10f, gestureStartY = 50f, statusBarFrameTopPx = 132f)
+        assertEquals(ReaderDragOwner.PENDING, state.owner)
+        assertTrue(state.pullLockedOut)
+    }
+
+    @Test
+    fun `起手在状态栏框架下缘及以下仍认领书签`() {
+        assertEquals(
+            ReaderDragOwner.PULL,
+            arbitrate(x = 3f, y = 10f, gestureStartY = 132f, statusBarFrameTopPx = 132f).owner,
+        )
+        assertEquals(
+            ReaderDragOwner.PULL,
+            arbitrate(x = 3f, y = 10f, gestureStartY = 133f, statusBarFrameTopPx = 132f).owner,
+        )
+    }
+
+    @Test
+    fun `状态栏框架内起手不影响横向翻页认领`() {
+        assertEquals(
+            ReaderDragOwner.HORIZONTAL,
+            arbitrate(x = 9f, y = 1f, gestureStartY = 50f, statusBarFrameTopPx = 132f).owner,
+        )
     }
 
     @Test

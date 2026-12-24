@@ -859,6 +859,10 @@ fun ReaderRoute(
             bottomBarVisible = uiState.controlsVisible && styleDialog == null,
             contentPaddingValues = contentPaddingValues,
             contentPaddingPx = contentPadding,
+            // 下拉书签顶部排除区 = 状态栏框架高度（忽略可见性采样，隐藏时
+            // 非 0；与 contentPadding 的「隐藏时为 0」口径不同，见
+            // ReaderDragArbitration 空间门控）
+            statusBarFrameTopPx = systemBarsIgnoringVisibility?.top ?: 0,
             onPrevPage = viewModel::prevPage,
             onNextPage = viewModel::nextPage,
             onCenterTap = {
@@ -1440,6 +1444,11 @@ internal fun ReaderScreen(
     bottomBarVisible: Boolean,
     contentPaddingValues: PaddingValues,
     contentPaddingPx: ReaderEngine.ReaderContentPadding,
+    // 状态栏框架高度（getInsetsIgnoringVisibility(systemBars()).top，
+    // 隐藏时非 0）：下拉书签认领的顶部排除区——隐藏状态栏时该区下拉
+    // 归属系统「下滑显示状态栏」手势（BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE），
+    // 应用侧再认领会双触发（见 ReaderDragArbitration 空间门控）
+    statusBarFrameTopPx: Int,
     onPrevPage: () -> Unit,
     onNextPage: () -> Unit,
     onCenterTap: () -> Unit,
@@ -1520,6 +1529,9 @@ internal fun ReaderScreen(
         // 下拉添加书签开关同法实时读：其它设置面板中途切换时在途手势
         // 不重启，下一手势即按新值参与书签认领
         val currentPullDownBookmark by rememberUpdatedState(state.pullDownBookmark)
+        // 顶部排除区（状态栏框架高度）同法实时读：分屏/旋转导致 inset
+        // 变化时不重启手势检测器
+        val currentStatusBarFrameTop by rememberUpdatedState(statusBarFrameTopPx.toFloat())
         // 与页画布同规格的测量闭包（applySpec 幂等，重复设置无害）：
         // 长按命中测试与浮条锚点按引擎同款字体度量
         val themeForeground = EInkTheme.colorScheme.onBackground
@@ -1725,7 +1737,9 @@ internal fun ReaderScreen(
                         // 翻页检测器已取消，整次滑动被吞。
                         // - 书签认领：向下且 |Σy| > |Σx|×1.5 且当前可达（「下拉
                         //   添加书签」开关开（默认关）/端口在位/操作条收起/
-                        //   无选区/无排版错误）；认领后主导性
+                        //   无选区/无排版错误）；起手不在状态栏框架内（隐藏
+                        //   状态栏时该区下拉归属系统「下滑显示状态栏」，同笔
+                        //   认领会双触发）；认领后主导性
                         //   翻转即交接翻页并锁存（本次手势不再回书签）；
                         // - 翻页认领：|Σx| ≥ 触摸 slop（与原独立横向检测器的
                         //   认领时机一致）；触发距离 = 引擎 pageTouchSlop（px），
@@ -1778,6 +1792,8 @@ internal fun ReaderScreen(
                                         pageBookmarkEnabled &&
                                         !currentControlsVisible && currentError == null &&
                                         currentSelection == null,
+                                    gestureStartY = down.position.y,
+                                    statusBarFrameTopPx = currentStatusBarFrameTop,
                                 )
                                 val justClaimedHorizontal =
                                     next.owner == ReaderDragOwner.HORIZONTAL &&
