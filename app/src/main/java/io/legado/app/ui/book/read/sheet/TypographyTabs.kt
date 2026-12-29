@@ -65,6 +65,7 @@ import androidx.core.net.toUri
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.legado.app.R
 import io.legado.app.constant.ReadTipType
+import io.legado.app.constant.TIP_TYPE_PICKER_VALUES
 import io.legado.app.data.repository.ReadSettingsRepository
 import io.legado.app.ui.book.read.ConfigUpdate
 import io.legado.app.ui.book.read.ReadBookIntent
@@ -1234,21 +1235,11 @@ private fun applyTipValue(
 // endregion
 
 /**
- * 页眉页脚每个位置的可选项取值。**顺序必须与 `R.array.read_tip` 一致**——
- * 下拉项的显示名从那个数组取、取值从这里取，两者按下标配对。
- *
- * 放在唯一消费方旁边而不是 `ReadBookConfig` 里：它是静态选项表，不是配置状态，
- * 留在那个全局 object 上会让「弹层不得直读 ReadBookConfig」的护栏被迫开白名单。
+ * 页眉页脚每个位置的可选项取值：顺序与 `R.array.read_tip` 一致的静态选项表。
+ * 定义移到 `TIP_TYPE_PICKER_VALUES`——墨水屏桥接的槽位选项目录要与这里
+ * 共用同一份顺序契约；本文件保留原名引用，消费处不动。
  */
-private val tipTypeValues = with(ReadTipType) {
-    arrayOf(
-        tipNone, tipBookName, tipChapterTitle, tipChapterTitleArrow, tipChapterTitleArrowClassic,
-        tipTime, tipBattery, tipBatteryClassic, tipBatteryInside, tipBatteryIcon,
-        tipBatteryPercentage, tipPage, tipTotalProgress, tipTotalProgress1, tipPageAndTotal,
-        tipTimeBattery, tipTimeBatteryClassic, tipTimeBatteryPercentage, tipWholeBookPage,
-        tipWholeBookPageAndProgress, tipCustom
-    )
-}
+private val tipTypeValues: Array<Int> = TIP_TYPE_PICKER_VALUES
 
 private fun headerModes(context: Context): LinkedHashMap<Int, String> = linkedMapOf(
     Pair(0, context.getString(R.string.hide_when_status_bar_show)),

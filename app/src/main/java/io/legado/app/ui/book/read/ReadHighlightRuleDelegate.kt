@@ -245,26 +245,9 @@ class ReadHighlightRuleDelegate(
         }
     }
 
-    private suspend fun importSourceAwait(text: String): List<HighlightRule> {
-        return when {
-            text.isJsonArray() -> GSON.fromJsonArray<HighlightRule>(text).getOrThrow()
-            text.isJsonObject() -> listOf(
-                GSON.fromJsonObject<HighlightRule>(text).getOrThrow()
-            )
-            text.isAbsUrl() -> {
-                val body = okHttpClient.newCallResponseBody {
-                    if (text.endsWith("#requestWithoutUA")) {
-                        url(text.substringBeforeLast("#requestWithoutUA"))
-                        header(AppConst.UA_NAME, "null")
-                    } else {
-                        url(text)
-                    }
-                }.decompressed().text()
-                importSourceAwait(body)
-            }
-            else -> throw NoStackTraceException(context.getString(R.string.wrong_format))
-        }
-    }
+    // 解析口径与墨水屏高亮规则端口共用（见文件末 parseHighlightRuleImport）
+    private suspend fun importSourceAwait(text: String): List<HighlightRule> =
+        parseHighlightRuleImport(context, text)
 
     fun importFile(uri: Uri) {
         Coroutine.async<String?>(scope, Dispatchers.IO) {
@@ -382,5 +365,33 @@ class ReadHighlightRuleDelegate(
             context.sendToClip(url)
             host.showToast(context.getString(R.string.copy_url))
         }
+    }
+}
+
+/**
+ * 高亮规则导入源解析：阅读页弹层与墨水屏高亮规则端口（eink 桥
+ * HighlightRuleEngineImpl）共用同一口径。规则 JSON 数组、单个规则对象、
+ * 或规则网址（取回正文后按前两种再解析）；都不是即抛错。
+ *
+ * 含阻塞网络调用，调用方须在 IO 调度器上执行。
+ */
+internal suspend fun parseHighlightRuleImport(context: Context, text: String): List<HighlightRule> {
+    return when {
+        text.isJsonArray() -> GSON.fromJsonArray<HighlightRule>(text).getOrThrow()
+        text.isJsonObject() -> listOf(
+            GSON.fromJsonObject<HighlightRule>(text).getOrThrow()
+        )
+        text.isAbsUrl() -> {
+            val body = okHttpClient.newCallResponseBody {
+                if (text.endsWith("#requestWithoutUA")) {
+                    url(text.substringBeforeLast("#requestWithoutUA"))
+                    header(AppConst.UA_NAME, "null")
+                } else {
+                    url(text)
+                }
+            }.decompressed().text()
+            parseHighlightRuleImport(context, body)
+        }
+        else -> throw NoStackTraceException(context.getString(R.string.wrong_format))
     }
 }

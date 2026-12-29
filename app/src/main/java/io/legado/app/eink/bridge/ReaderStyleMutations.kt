@@ -15,17 +15,20 @@ internal const val INDENT_CHAR = "　"
  * ReaderTextStyle → 宿主配置 mutation 列表（纯函数，applyStyle 消费）。
  *
  * 部分写入：可空扩展字段为 null 时跳过对应键（不触碰宿主值）。
- * 字体跟随：FollowBody 展开为正文当前有效路径——本次快照已带正文字体
- * 用之，否则用宿主当前值；正文为系统预设时无路径可写，回落空串
- * （宿主语义 = 系统默认字体；标题键空串原生回落正文字体）。
- * 正文字体带 FollowBody 属非法态，按系统预设处理（写空路径）。
+ * 字体跟随（0.8.7 起）：[ReaderFontSelection.FollowBody] 对标题 / 页眉 /
+ * 页脚字体键写**空串**——宿主语义为「空 = 回落正文字体」，由引擎在排版
+ * 时动态解析；此前写成正文当前路径的副本，正文换字体后跟随者不再跟随。
+ * 系统预设（正文非法携带 FollowBody 同此处理）同样写空串（宿主 = 系统
+ * 默认字体）。
+ *
+ * 不经本函数的样式字段：两端对齐、底部对齐存于全局阅读设置而非样式键，
+ * 由 ReaderEngineImpl.applyStyle 经 ReadSettingsRepository 单独写入。
  */
-internal fun buildStyleMutations(
-    style: ReaderTextStyle,
-    currentBodyFontPath: String,
-): List<ReadStyleMutation> = buildList {
+internal fun buildStyleMutations(style: ReaderTextStyle): List<ReadStyleMutation> = buildList {
     fun int(key: ReadStyleIntKey, value: Int) = add(ReadStyleMutation.IntValue(key, value))
     fun str(key: ReadStyleStringKey, value: String) = add(ReadStyleMutation.StringValue(key, value))
+    fun bool(key: ReadStyleBooleanKey, value: Boolean) =
+        add(ReadStyleMutation.BooleanValue(key, value))
 
     int(ReadStyleIntKey.TextSize, style.textSize)
     add(ReadStyleMutation.FloatValue(ReadStyleFloatKey.LetterSpacing, style.letterSpacing))
@@ -48,7 +51,12 @@ internal fun buildStyleMutations(
     int(ReadStyleIntKey.FooterPaddingLeft, style.footerPaddingLeft)
     int(ReadStyleIntKey.FooterPaddingRight, style.footerPaddingRight)
 
-    style.titleSize?.let { int(ReadStyleIntKey.TitleSize, it) }
+    style.titleSize?.let {
+        int(ReadStyleIntKey.TitleSize, it)
+        // 墨水屏侧标题字号是绝对 sp；写回时固定为绝对模式，避免宿主当前处于
+        // 「相对正文」时把绝对值当成偏移量（实际字号 = 正文字号 + 标题字号）。
+        bool(ReadStyleBooleanKey.TitleSizeRelative, false)
+    }
     style.titleMode?.let { int(ReadStyleIntKey.TitleMode, it.coerceIn(0, 2)) }
     style.titleTopSpacing?.let { int(ReadStyleIntKey.TitleTopSpacing, it) }
     style.titleBottomSpacing?.let { int(ReadStyleIntKey.TitleBottomSpacing, it) }
@@ -57,15 +65,11 @@ internal fun buildStyleMutations(
     style.titleWeight?.let { int(ReadStyleIntKey.TitleBold, weightForHost(it)) }
 
     // 整页文字下划线族 + 标题分段（0.8.1 参数总账补全，见契约总账 KDoc）
-    style.bodyUnderline?.let { add(ReadStyleMutation.BooleanValue(ReadStyleBooleanKey.Underline, it)) }
+    style.bodyUnderline?.let { bool(ReadStyleBooleanKey.Underline, it) }
     style.bodyUnderlineWidth?.let { int(ReadStyleIntKey.UnderlineHeight, it) }
     style.bodyUnderlineOffset?.let { int(ReadStyleIntKey.UnderlinePadding, it) }
-    style.bodyUnderlineExtend?.let {
-        add(ReadStyleMutation.BooleanValue(ReadStyleBooleanKey.UnderlineExtend, it))
-    }
-    style.bodyUnderlineDashed?.let {
-        add(ReadStyleMutation.BooleanValue(ReadStyleBooleanKey.DottedLine, it))
-    }
+    style.bodyUnderlineExtend?.let { bool(ReadStyleBooleanKey.UnderlineExtend, it) }
+    style.bodyUnderlineDashed?.let { bool(ReadStyleBooleanKey.DottedLine, it) }
     style.bodyUnderlineDashOn?.let { add(ReadStyleMutation.FloatValue(ReadStyleFloatKey.DottedBase, it)) }
     style.bodyUnderlineDashOff?.let { add(ReadStyleMutation.FloatValue(ReadStyleFloatKey.DottedRatio, it)) }
     style.titleSegmentMode?.let { int(ReadStyleIntKey.TitleSegType, it.coerceIn(0, 3)) }
@@ -77,40 +81,38 @@ internal fun buildStyleMutations(
     // 副标题间距（0.8.3 勘误入账）：钳到宿主 UI 同源值域（-30..30）
     style.titleSegmentSpacing?.let { int(ReadStyleIntKey.TitleLineSpacingSub, it.coerceIn(-30, 30)) }
 
-    val effectiveBodyPath = when (val body = style.bodyFont) {
-        null -> currentBodyFontPath
-        is ReaderFontSelection.File -> body.path
-        else -> ""
-    }
-    style.bodyFont?.let { str(ReadStyleStringKey.TextFont, effectiveBodyPath) }
-    style.titleFont?.let { str(ReadStyleStringKey.TitleFont, fontPathForHost(it, effectiveBodyPath)) }
-    style.headerFont?.let { str(ReadStyleStringKey.HeaderFont, fontPathForHost(it, effectiveBodyPath)) }
+    style.bodyFont?.let { str(ReadStyleStringKey.TextFont, fontPathForHost(it)) }
+    style.titleFont?.let { str(ReadStyleStringKey.TitleFont, fontPathForHost(it)) }
+    style.headerFont?.let { str(ReadStyleStringKey.HeaderFont, fontPathForHost(it)) }
 
     style.headerSize?.let { int(ReadStyleIntKey.HeaderFontSize, it) }
     style.footerSize?.let { int(ReadStyleIntKey.FooterFontSize, it) }
     // 分隔线 0.8.2 起恢复跨桥写入（目录已重新声明，snapshotStyle 读真值）
-    style.headerDivider?.let {
-        add(ReadStyleMutation.BooleanValue(ReadStyleBooleanKey.ShowHeaderLine, it))
-    }
-    style.footerDivider?.let {
-        add(ReadStyleMutation.BooleanValue(ReadStyleBooleanKey.ShowFooterLine, it))
-    }
+    style.headerDivider?.let { bool(ReadStyleBooleanKey.ShowHeaderLine, it) }
+    style.footerDivider?.let { bool(ReadStyleBooleanKey.ShowFooterLine, it) }
     style.headerMode?.let { int(ReadStyleIntKey.HeaderMode, it.coerceIn(0, 2)) }
     style.footerVisible?.let { int(ReadStyleIntKey.FooterMode, if (it) 0 else 1) }
 
-    // 正文斜体（0.8.2 起支持）+ 页脚字体（值通道先行，呈现待后续）
-    style.bodyItalic?.let { add(ReadStyleMutation.BooleanValue(ReadStyleBooleanKey.TextItalic, it)) }
-    style.footerFont?.let { str(ReadStyleStringKey.FooterFont, fontPathForHost(it, effectiveBodyPath)) }
+    style.bodyItalic?.let { bool(ReadStyleBooleanKey.TextItalic, it) }
+    style.footerFont?.let { str(ReadStyleStringKey.FooterFont, fontPathForHost(it)) }
+
+    // 0.8.7 入账：页脚跟随页眉开关 + 六个槽位内容类型（宿主 ReadTipType 同构直传）
+    style.footerFollowHeader?.let { bool(ReadStyleBooleanKey.ApplyHeaderStyle, it) }
+    style.headerLeftContent?.let { int(ReadStyleIntKey.TipHeaderLeft, it) }
+    style.headerMiddleContent?.let { int(ReadStyleIntKey.TipHeaderMiddle, it) }
+    style.headerRightContent?.let { int(ReadStyleIntKey.TipHeaderRight, it) }
+    style.footerLeftContent?.let { int(ReadStyleIntKey.TipFooterLeft, it) }
+    style.footerMiddleContent?.let { int(ReadStyleIntKey.TipFooterMiddle, it) }
+    style.footerRightContent?.let { int(ReadStyleIntKey.TipFooterRight, it) }
 }
 
-/** FollowBody 展开为正文有效路径；系统预设 → 空串（宿主 = 系统字体）。 */
-private fun fontPathForHost(
-    selection: ReaderFontSelection,
-    effectiveBodyPath: String,
-): String = when (selection) {
+/**
+ * 字体选择 → 宿主字体键的路径：文件字体写路径；跟随正文与系统预设都写
+ * 空串（宿主：空 = 回落正文字体 / 系统默认字体）。
+ */
+internal fun fontPathForHost(selection: ReaderFontSelection): String = when (selection) {
     is ReaderFontSelection.File -> selection.path
-    ReaderFontSelection.FollowBody -> effectiveBodyPath
-    ReaderFontSelection.Sans, ReaderFontSelection.Serif, ReaderFontSelection.Mono -> ""
+    else -> ""
 }
 
 /** 字重域收口：0/1/2 预设直传（宿主下拉语义），其余钳到自定义区间 100..900。 */

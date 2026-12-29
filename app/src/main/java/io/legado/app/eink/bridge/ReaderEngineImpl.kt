@@ -7,10 +7,12 @@ import android.os.BatteryManager
 import androidx.core.net.toUri
 import androidx.lifecycle.lifecycleScope
 import com.script.rhino.runScriptWithContext
+import io.legado.app.R
 import io.legado.app.constant.AppConst
 import io.legado.app.constant.AppLog
 import io.legado.app.constant.AppConst.timeFormat
 import io.legado.app.constant.BookType
+import io.legado.app.constant.TIP_TYPE_PICKER_VALUES
 import io.legado.app.data.appDb
 import io.legado.app.data.entities.Book
 import io.legado.app.data.repository.BookRepository
@@ -29,10 +31,12 @@ import io.legado.app.eink.contract.ReaderEngineCallback
 import io.legado.app.eink.contract.ReaderFontOption
 import io.legado.app.eink.contract.ReaderFontSelection
 import io.legado.app.eink.contract.ReaderHeaderFooterVisibility
+import io.legado.app.eink.contract.ReaderHighlightRuleEngine
 import io.legado.app.eink.contract.ReaderPageSnapshot
 import io.legado.app.eink.contract.ReaderPrepareResult
 import io.legado.app.eink.contract.ReaderSourceInfo
 import io.legado.app.eink.contract.ReaderStyleCatalog
+import io.legado.app.eink.contract.ReaderStyleParamIds as Ids
 import io.legado.app.eink.contract.ReaderSyncTrigger
 import io.legado.app.eink.contract.ReaderTextStyle
 import io.legado.app.eink.contract.ReaderTipSlot
@@ -210,6 +214,8 @@ internal object ReaderEngineImpl : ReaderEngine, KoinComponent {
     }
 
     override fun unregister(callback: ReaderEngineCallback) {
+        // 离开阅读页：把防抖窗口内尚未落盘的排版改动立即落盘（ViewModel 销毁即注销）
+        styleSaveDebouncer.flush()
         val adapter = adapterFor(callback)
         ReadBook.unregisterRender(adapter)
         ReadBook.unregister(adapter)
@@ -231,6 +237,8 @@ internal object ReaderEngineImpl : ReaderEngine, KoinComponent {
     }
 
     override fun syncCloudProgress(trigger: ReaderSyncTrigger) {
+        // 阅读页暂停走这里同步进度：顺带把防抖窗口内的排版改动立即落盘
+        styleSaveDebouncer.flush()
         // 提示回调绑定到当前注册的模块回调（迟绑定：注册可能晚于触发）
         progressSyncer.onCloudProgressNewer = { progress ->
             cachedAdapter?.callback?.onCloudProgressNewer(progress)
@@ -577,11 +585,7 @@ internal object ReaderEngineImpl : ReaderEngine, KoinComponent {
         get() = chapterPager.hasViewport
 
     override fun applyStyle(style: ReaderTextStyle) {
-        val mutations = buildStyleMutations(
-            style = style,
-            currentBodyFontPath = ReadBookConfig.durConfig.textFont,
-        )
-        mutations.forEach(readStyleGateway::updateCurrentStyle)
+        buildStyleMutations(style).forEach(readStyleGateway::updateCurrentStyle)
         // 正文系统预设写入全局 systemTypefaces（ReadSettings，非样式键）；
         // 同值重复写无害，DataStore 异步落盘。必须 UNDISPATCHED（与
         // ReadStyleDelegate.selectSystemTypeface 同款）：onStyleChanged 的
@@ -593,7 +597,21 @@ internal object ReaderEngineImpl : ReaderEngine, KoinComponent {
             ReaderFontSelection.Mono -> styleScope.launch(start = CoroutineStart.UNDISPATCHED) { readSettingsRepository.setSystemTypefaces(2) }
             else -> Unit
         }
-        readStyleGateway.save()
+        // 两端对齐 / 底部对齐是全局阅读设置（ReadSettings，不随书），没有样式键：
+        // 与 systemTypefaces 同款单独写入，内存值须在 onStyleChanged 之前就位
+        style.bodyFullJustify?.let { value ->
+            styleScope.launch(start = CoroutineStart.UNDISPATCHED) {
+                readSettingsRepository.setTextFullJustify(value)
+            }
+        }
+        style.bodyBottomJustify?.let { value ->
+            styleScope.launch(start = CoroutineStart.UNDISPATCHED) {
+                readSettingsRepository.setTextBottomJustify(value)
+            }
+        }
+        // 落盘防抖：内存配置已同步更新（预览不依赖落盘），连续调参只在停止
+        // 变化后落盘一次；离开阅读页与进度同步时经 flush 立即落盘
+        styleSaveDebouncer.submit()
         chapterPager.onStyleChanged()
     }
 
@@ -622,7 +640,9 @@ internal object ReaderEngineImpl : ReaderEngine, KoinComponent {
         bodyWeight = durConfig.textBold,
         titleWeight = durConfig.titleBold,
         titleMode = titleMode,
-        titleSize = durConfig.titleSize,
+        // 墨水屏侧标题字号按绝对 sp 解释；宿主开启「标题字号相对正文」时，
+        // 快照必须给实际渲染字号，不能把相对偏移当绝对字号展示。
+        titleSize = durConfig.resolvedTitleSizeSp(),
         titleTopSpacing = durConfig.titleTopSpacing,
         titleBottomSpacing = durConfig.titleBottomSpacing,
         titleLineSpacing = durConfig.titleLineSpacingExtra,
@@ -669,6 +689,19 @@ internal object ReaderEngineImpl : ReaderEngine, KoinComponent {
         titleSegmentSpacing = durConfig.titleLineSpacingSub,
         bodyItalic = durConfig.textItalic,
         footerFont = followBodyIfSame(durConfig.footerFont, durConfig.textFont),
+        // 0.8.7 入账：页脚跟随开关读宿主真值。footerSize 仍是有效值（跟随时
+        // 即页眉字号）——页脚字号行只在跟随关闭时呈现，届时有效值即独立值
+        footerFollowHeader = durConfig.applyHeaderStyle,
+        // 槽位内容类型与 headerFooterTipSlots 的解析读同一份配置（config 感知取值）
+        headerLeftContent = tipHeaderLeft,
+        headerMiddleContent = tipHeaderMiddle,
+        headerRightContent = tipHeaderRight,
+        footerLeftContent = tipFooterLeft,
+        footerMiddleContent = tipFooterMiddle,
+        footerRightContent = tipFooterRight,
+        // 两端对齐 / 底部对齐：全局阅读设置，不随书
+        bodyFullJustify = textFullJustify,
+        bodyBottomJustify = textBottomJustify,
     )
 
     /** 正文正文字体取值：有文件用文件，否则按全局 systemTypefaces 映射系统预设。 */
@@ -704,6 +737,11 @@ internal object ReaderEngineImpl : ReaderEngine, KoinComponent {
         ReadBook.removeLoading(index + 1)
         ReadBook.loadContent(resetPageOffset = false)
     }
+
+    // ---- 高亮规则 ----
+
+    /** 规则管理的数据面（实体↔投影互转、落库后重排都在 HighlightRuleEngineImpl）。 */
+    override val highlightRules: ReaderHighlightRuleEngine = HighlightRuleEngineImpl
 
     // ---- 图片动作 ----
 
@@ -1013,7 +1051,23 @@ internal object ReaderEngineImpl : ReaderEngine, KoinComponent {
         )
     }
 
-    override fun styleCatalog(): ReaderStyleCatalog = HostStyleCatalog.create()
+    override fun styleCatalog(): ReaderStyleCatalog = HostStyleCatalog.create(
+        // 槽位内容类型的文案与完整模式同出 R.array.read_tip，按 TIP_TYPE_PICKER_VALUES
+        // 的下标配对（顺序契约见其 KDoc）
+        tipContentLabels = TIP_TYPE_PICKER_VALUES.withIndex().associate { (index, type) ->
+            type to appCtx.resources.getStringArray(R.array.read_tip).getOrElse(index) { "" }
+        },
+        slotsWithCustomTemplate = slotsWithCustomTemplate(
+            mapOf(
+                Ids.HEADER_LEFT_CONTENT to ReadBookConfig.customTipHeaderLeft,
+                Ids.HEADER_MIDDLE_CONTENT to ReadBookConfig.customTipHeaderMiddle,
+                Ids.HEADER_RIGHT_CONTENT to ReadBookConfig.customTipHeaderRight,
+                Ids.FOOTER_LEFT_CONTENT to ReadBookConfig.customTipFooterLeft,
+                Ids.FOOTER_MIDDLE_CONTENT to ReadBookConfig.customTipFooterMiddle,
+                Ids.FOOTER_RIGHT_CONTENT to ReadBookConfig.customTipFooterRight,
+            ),
+        ),
+    )
 
     override suspend fun availableFonts(): List<ReaderFontOption> {
         val folder = readSettingsRepository.currentSettings.fontFolder
@@ -1033,8 +1087,17 @@ internal object ReaderEngineImpl : ReaderEngine, KoinComponent {
     override fun formatTimeNow(): String =
         AppConst.timeFormat.format(Date()).toString()
 
-    /** 排版副作用作用域：applyStyle 内的异步全局设置写入（systemTypefaces）。 */
+    /**
+     * 排版副作用作用域：applyStyle 内的异步全局设置写入（systemTypefaces、
+     * 两端/底部对齐）与落盘防抖计时。
+     */
     private val styleScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
+    /** 排版落盘防抖：applyStyle 提交，注销与进度同步时立即落盘。 */
+    private val styleSaveDebouncer = StyleSaveDebouncer(
+        scope = styleScope,
+        save = { readStyleGateway.save() },
+    )
 
     /**
      * 宿主双轨回调适配（每回调实例缓存一份，恒等比较安全）：

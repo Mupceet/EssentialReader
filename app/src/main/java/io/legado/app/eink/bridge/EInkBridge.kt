@@ -503,6 +503,10 @@ private object GlobalSettingsImpl : GlobalSettings, KoinComponent {
     override val hideNavigationBar: Boolean
         get() = readSettingsGateway.currentSettings.hideNavigationBar
 
+    /** 只读（同键同源完整模式「共享排版」）：模块只用来提示排版设置的作用范围。 */
+    override val sharedLayout: Boolean
+        get() = readSettingsGateway.currentSettings.shareLayout
+
 
     override var showReviewBubbles: Boolean
         get() = readSettingsGateway.currentSettings.showReviewBubbles

@@ -1,7 +1,6 @@
 package io.legado.app.feature.reader.legacy
 
 import android.os.Build
-import io.legado.app.domain.gateway.AppUiConfigurationGateway
 import io.legado.app.domain.gateway.ReadSettingsGateway
 import io.legado.app.feature.reader.core.layout.ReaderColumnMode
 import io.legado.app.feature.reader.core.layout.ReaderPageUnderline
@@ -25,10 +24,8 @@ import splitties.init.appCtx
 /** Builds the direct renderer's shaping snapshot from persisted reader settings. */
 object LegacyReaderPaginationStyleFactory : KoinComponent {
     private val readSettings: ReadSettingsGateway by inject()
-    private val appUiConfiguration: AppUiConfigurationGateway by inject()
     fun create(): ReaderAndroidPaginationStyle {
         val settings = readSettings.currentSettings
-        val isEInkMode = appUiConfiguration.currentConfiguration.isEInkTheme
         val bodyStyle = ReaderTextStyle(
             colorArgb = ReadBookConfig.textColor,
             fontSizePx = ReadBookConfig.textSize.toFloat().spToPx(),
@@ -74,7 +71,10 @@ object LegacyReaderPaginationStyleFactory : KoinComponent {
                         widthPx = ReadBookConfig.underlineHeight.toFloat(),
                         offsetPx = (ReadBookConfig.underlinePadding - 10).dpToPx().toFloat(),
                         extendToColumn = ReadBookConfig.underlineExtend,
-                        dashed = ReadBookConfig.dottedLine && !isEInkMode,
+                        // 0.8.7 起对 E-Ink 会话放开虚线：此前恒强制实线（墨水屏
+                        // 门控随排版核心重写一并带入），而虚线参数早已随页级
+                        // Rule 元素跨桥、模块画笔按 dashOn/dashOff 绘制
+                        dashed = ReadBookConfig.dottedLine,
                         dashOnPx = ReadBookConfig.durConfig.dottedBase,
                         dashOffPx = ReadBookConfig.durConfig.dottedRatio,
                     )

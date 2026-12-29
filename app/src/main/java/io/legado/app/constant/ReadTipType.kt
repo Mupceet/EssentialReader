@@ -34,3 +34,22 @@ object ReadTipType {
     const val tipWholeBookPage = 19
     const val tipWholeBookPageAndProgress = 20
 }
+
+/**
+ * 页眉页脚每个位置的可选项取值。**顺序必须与 `R.array.read_tip` 一致**——
+ * 显示名从那个数组取、取值从这里取，两者按下标配对。
+ *
+ * 它是静态选项表、不是配置状态，所以不进 `ReadBookConfig`（否则「弹层
+ * 不得直读 ReadBookConfig」的护栏要被迫开白名单）。两个消费方共用这一
+ * 份顺序契约：完整模式排版设置的槽位下拉（TypographyTabs），以及墨水屏
+ * 桥接的槽位选项目录（HostStyleCatalog 按此序把数组文案配给各类型）。
+ */
+val TIP_TYPE_PICKER_VALUES: Array<Int> = with(ReadTipType) {
+    arrayOf(
+        tipNone, tipBookName, tipChapterTitle, tipChapterTitleArrow, tipChapterTitleArrowClassic,
+        tipTime, tipBattery, tipBatteryClassic, tipBatteryInside, tipBatteryIcon,
+        tipBatteryPercentage, tipPage, tipTotalProgress, tipTotalProgress1, tipPageAndTotal,
+        tipTimeBattery, tipTimeBatteryClassic, tipTimeBatteryPercentage, tipWholeBookPage,
+        tipWholeBookPageAndProgress, tipCustom
+    )
+}
