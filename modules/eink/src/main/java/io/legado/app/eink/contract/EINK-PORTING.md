@@ -309,6 +309,12 @@ maven-publish 接线（release 单变体 + sources jar，坐标
   挂载/卸载）——段评半屏 WebView 等 DialogFragment 的事务宿主与生命
   周期作用域来源；无前台活动时相关分派静默放弃（PageTurnEffect 旋转
   读数 0.8.4 起改由模块内置实现经入口基类前台挂载自取，不再同源）。
+- **高亮规则管理端口（2026-12）**：`ReaderEngine.highlightRules` 可选子端口
+  由 `HighlightRuleEngineImpl` 实现（`HighlightRuleProjection` 做实体↔投影
+  互转）——读写走 `HighlightRuleRepository` 按当前排版名的 load / save 口径，
+  每次落库后 `relayout()`；预设取 `HighlightRulePresets`，导入源解析与阅读页
+  规则弹层共用 `parseHighlightRuleImport`，取链走 `UploadRepository`。移植到
+  没有高亮规则的宿主时不提供该子端口即可（排版弹框不出「高亮规则」格）。
 
 ### 3.3 develop@01ee1e956（legado-with-MD3 旧栈，2026-09-05 全量回放实测）
 

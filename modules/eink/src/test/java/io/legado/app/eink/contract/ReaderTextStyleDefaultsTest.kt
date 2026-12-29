@@ -41,6 +41,16 @@ class ReaderTextStyleDefaultsTest {
         assertNull(style.titleSegmentSpacing)
         assertNull(style.bodyItalic)
         assertNull(style.footerFont)
+        // 0.8.7 入账：两端/底部对齐、页脚跟随开关、六个槽位内容类型
+        assertNull(style.bodyFullJustify)
+        assertNull(style.bodyBottomJustify)
+        assertNull(style.footerFollowHeader)
+        assertNull(style.headerLeftContent)
+        assertNull(style.headerMiddleContent)
+        assertNull(style.headerRightContent)
+        assertNull(style.footerLeftContent)
+        assertNull(style.footerMiddleContent)
+        assertNull(style.footerRightContent)
     }
 
     @Test

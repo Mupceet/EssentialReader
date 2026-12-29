@@ -94,6 +94,10 @@
 上表后六行为可选端口：不注册即降级，UI 以入口消失明示缺席，不以空实现
 伪造能力；全部裁剪表达与降级形态见 §5 的能力裁剪方言总表。
 
+`ReaderEngine` 另有一个可选子端口 `highlightRules: ReaderHighlightRuleEngine?`
+（高亮规则管理的数据面，成员默认 null）：不提供时排版弹框不出「高亮规则」格，
+规则本身仍照数据参与排版。
+
 ## 4. 跨界数据类型（宿主构造/映射）
 
 - **各页 UiModel**（`*UiModel` / `*UiModels` 文件）：宿主把引擎实体映射
@@ -109,7 +113,7 @@
   `SearchResultHandle`：引擎实体的不透明句柄。宿主 bridge 包装真实实体，
   模块只持有回传，不解读；实体被替换时的句柄语义见各端口方法 KDoc。
 - **`ReaderTextStyle.kt`** — 排版参数快照：设置面板编辑 →
-  `ReaderEngine.applyStyle` 整体写入；另含 30 个可空协商扩展字段
+  `ReaderEngine.applyStyle` 整体写入；另含 39 个可空协商扩展字段
   （null = 不跨桥写，保持宿主值）。字段单位与编辑区间见文件头 KDoc。
 - **`ReaderStyleCatalog.kt`** — 排版参数协商目录（`ReaderStyleParam`
   描述符 + 稳定 id 集 `ReaderStyleParamIds` + 旧宿主回落基线
@@ -147,6 +151,27 @@
   KDoc）。**序号的字号与颜色是映射义务**：取条目首个文本字形（墨水屏序号
   与条目文字同大同色；引擎给的「行内首个文本项」在带注入缩进的列表项里
   是零宽隐藏的缩进字形），有意偏离完整模式。
+- **排版设置弹框入账（0.8.7 起）** — `ReaderStyleParam` 新增 `Text`（文本
+  参数，目录只声明可用性与是否影响分页，输入约束由行组件处理）；
+  `ReaderStyleParamIds` 新增 9 个 id（`body.full-justify` / `body.bottom-justify`
+  全局阅读设置、`footer.follow-header`、页眉页脚六个 `{left,middle,right}-content`
+  槽位内容类型），`title.segment-delimiter` 与 `footer.font` 入目录；
+  `ReaderTextStyle` 对应新增 9 个可空字段（均带默认，旧宿主零改动即不跨桥
+  写）；`GlobalSettings` 增只读位 `sharedLayout`（默认 false，模块只用来提示
+  排版作用范围）。要启用须宿主目录声明这些行并在 applyStyle 写入（两端/
+  底部对齐存全局阅读设置而非样式键，不随书）。
+- **高亮规则管理（0.8.7 之后新增，版本串待发布时抬）** —
+  `ReaderHighlightRule.kt`：规则投影 `ReaderHighlightRule`（只带墨水屏渲染
+  得到的字段；实体其余字段——SVG 下划线、背景图与九宫格、边框、夜间色、
+  预览示例——不投影，保存按字段打补丁、原样保留）、取值范围
+  `ReaderHighlightRuleLimits`（与宿主落库清洗的钳制口径一致）、灰阶档位
+  `ReaderHighlightRuleGrays`，以及 `ReaderEngine` 上带默认 null 的可选子端口
+  `highlightRules`（规则读写、预设与导入、导出；导入 / 导出结果是 sealed 的
+  `Ready | Failed` 与 `Saved | Link | Failed`）。旧宿主零改动即降级（排版
+  弹框不出「高亮规则」格；规则仍照数据参与排版）；要启用须按阅读引擎当前
+  会话的排版名接规则仓的 load / save 口径（整表提交，保存负责清洗、钳制、
+  位次），并在每次落库后重排正文（参照实现 `eink/bridge/
+  HighlightRuleEngineImpl`；导入源解析与完整模式规则弹层共用同一函数）。
 
 ## 5. 通用约定
 
@@ -163,6 +188,7 @@
   | 裁剪表达 | 适用特性 | 模块 UI 降级形态 |
   |---|---|---|
   | 可选端口不注册 | app 更新 / 书签笔记（`MarksEngine`，阅读内与目录页两表面一起降级） / 书架分组 / 云端备份（启动检查静默跳过）/ 翻页波纹（档位行不渲染）/ 书源管理（入口不渲染） | 对应入口整体不渲染 |
+  | 引擎端口上的可选子端口（成员默认 null） | 高亮规则（`ReaderEngine.highlightRules`） | 排版弹框「高亮规则」格不渲染；规则仍照数据参与排版 |
   | 端口能力声明 = false | 段评气泡（`supportsReviewBubbles`）；书签/笔记两特性粒度（`supportsMarkings`/`supportsBookmarks`，各管阅读内+目录页两表面） | 仅隐藏该能力入口，端口其余功能保留 |
   | 列表式能力声明 | 应用字体系统预设档（`supportedAppFontPresets`，档位值集即能力；0 = 系统默认恒在） | 未声明的预设档不渲染 |
   | 会话级动态门控 | 章节付费（`hasPayAction`）、书源信息行（`sessionSourceInfo` 返回 null） | 入口/信息段按当前会话状态显隐（能力随书籍/书源变化，非装配期恒定） |

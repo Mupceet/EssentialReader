@@ -48,6 +48,18 @@ sealed interface ReaderStyleParam {
         val default: Boolean,
     ) : ReaderStyleParam
 
+    /**
+     * 文本参数（如标题分段判断符）。值经 [ReaderTextStyle] 对应字段读写；
+     * 目录只声明可用性与是否影响分页——输入约束按参数语义由行组件处理
+     * （如正则须可编译），不设通用长度/格式限制。
+     */
+    data class Text(
+        override val id: String,
+        override val available: Boolean,
+        override val affectsLayout: Boolean,
+        val default: String = "",
+    ) : ReaderStyleParam
+
     /** 字体选择参数；选项动态来自 ReaderEngine.availableFonts()，不入目录。 */
     data class Font(
         override val id: String,
@@ -105,17 +117,16 @@ class ReaderStyleCatalog(val params: List<ReaderStyleParam>) {
  *
  * **① 目录协商参数**——有 id + 宿主目录行 + [ReaderTextStyle] 快照字段
  * （currentStyle 读 / applyStyle 写），模块按目录呈现：
- * 正文五标量/字体/字重/斜体/四边距、标题字体/字重/位置/字号/上下留白/
- * 行距/分段（模式/位置/缩放/间距）、页眉字体/模式/字号/分隔线、页脚
- * 字号/显隐/分隔线、页眉页脚四边距，及**整页文字下划线族**（总开关/
- * 线粗/
- * 间距/延伸/虚线开关/虚线墨长/虚线空长——引擎以页级 Rule 元素产出，
- * 经页快照 ruleLines 跨桥，eink 直接渲染）。
+ * 正文五标量/字体/字重/斜体/四边距/两端对齐/底部对齐、标题字体/字重/
+ * 位置/字号/上下留白/行距/分段（模式/位置/判断符/缩放/间距）、页眉
+ * 字体/模式/字号/分隔线/左中右内容类型、页脚字体/字号/显隐/分隔线/
+ * 左中右内容类型/跟随页眉开关、页眉页脚四边距，及**整页文字下划线族**
+ * （总开关/线粗/间距/延伸/虚线开关/虚线墨长/虚线空长——引擎以页级
+ * Rule 元素产出，经页快照 ruleLines 跨桥，eink 直接渲染；0.8.7 起宿主
+ * 解除对 E-Ink 会话的实线门控）。
  *
- * **② 仅快照通道参数**——有 id + 快照字段、无目录行（呈现待模块 UI 排期）：
- * [TITLE_SEGMENT_DELIMITER]（文本参数，目录控件类型无 String 档）、
- * [FOOTER_FONT]（后续与宿主同构支持独立配置，届时配套 applyHeaderStyle
- * 语义一并入目录）。
+ * **② 仅快照通道参数**——0.8.7 起为空（[TITLE_SEGMENT_DELIMITER] 经
+ * [ReaderStyleParam.Text]、[FOOTER_FONT] 经 [ReaderStyleParam.Font] 入目录）。
  *
  * **③ 刻意排除参数**——宿主引擎/配置存在、eink 契约面**有意不设通道**，
  * 逐项声明处置（新参数入账前先对照本清单选边）：
@@ -124,8 +135,9 @@ class ReaderStyleCatalog(val params: List<ReaderStyleParam>) {
  *  - 颜色族（正文/标题/强调/页眉页脚/分隔线/下划线颜色，背景色/背景图/
  *    背景透明度）：eink 黑白主题立场（正文色模块自涂）；**装饰性**颜色
  *    （下划线/高亮/规则色）由排版产物以 BT.709 灰度自动携带，不经参数面；
- *  - `footer-follow-header`（宿主 applyHeaderStyle）：eink 统一字体原则
- *    ——页脚跟随页眉；FOOTER_FONT 后续独立配置落地时一并评估；
+ *  - （0.8.7 移出）`footer-follow-header`：原按「eink 统一字体原则」
+ *    排除，现经 [FOOTER_FOLLOW_HEADER] 入账——页脚跟随/独立由用户显式
+ *    选择；
  *  - `title.size-relative`：eink 以「titleSize == textSize 即随正文」表达；
  *  - 翻页动画族 / 状态栏图标 / 菜单外观：非排版参数，不入账。
  *
@@ -139,6 +151,14 @@ class ReaderStyleCatalog(val params: List<ReaderStyleParam>) {
  * 核心测量未消费」而排除；实为分页测量输入（宿主排版核心以
  * titleSegmentSpacingPx = 标题字高 × 值/10 计入分段行距，宿主排版
  * 设置有活跃滑条 -30..30）。本版补全 id/目录行/快照字段/写入映射。
+ *
+ * **0.8.7 入账**（排版设置分页弹框）：[BODY_FULL_JUSTIFY] /
+ * [BODY_BOTTOM_JUSTIFY]（宿主全局阅读设置，不随书——此前总账三组均
+ * 漏记，属勘误）、[FOOTER_FOLLOW_HEADER]、[HEADER_LEFT_CONTENT] 等六个
+ * 页眉页脚槽位内容类型（宿主 ReadTipType 同构 Int，选项与文案由宿主
+ * 目录提供）、[TITLE_SEGMENT_DELIMITER]（经 [ReaderStyleParam.Text]）与
+ * [FOOTER_FONT] 入目录。两端对齐、底部对齐存于全局阅读设置而非样式键，
+ * 宿主在 applyStyle 内单独写入。
  *
  * ## 高亮规则样式词汇表（per-rule，非全局设置参数）
  *
@@ -161,6 +181,15 @@ object ReaderStyleParamIds {
 
     /** 正文斜体（0.8.2 起支持：合成斜体 skew 经 ReaderPaintSpec.textSkewX 跨桥渲染）。 */
     const val BODY_ITALIC = "body.italic"
+
+    /** 文字两端对齐（宿主 textFullJustify；**全局阅读设置，不随书**；默认开）。 */
+    const val BODY_FULL_JUSTIFY = "body.full-justify"
+
+    /**
+     * 文字底部对齐（页末行距内容区底部不足一行时把余量均摊到各行、末行
+     * 贴底；宿主 textBottomJustify；**全局阅读设置，不随书**；默认开）。
+     */
+    const val BODY_BOTTOM_JUSTIFY = "body.bottom-justify"
     const val BODY_PADDING_TOP = "body.padding-top"
     const val BODY_PADDING_BOTTOM = "body.padding-bottom"
     const val BODY_PADDING_LEFT = "body.padding-left"
@@ -178,7 +207,10 @@ object ReaderStyleParamIds {
     /** 下划线延伸至栏宽。 */
     const val BODY_UNDERLINE_EXTEND = "body.underline-extend"
 
-    /** 虚线下划线开关（宿主排版层当前对 E-Ink 会话恒输出实线——既有硬门控，值通道先行声明）。 */
+    /**
+     * 虚线下划线开关（0.8.7 起宿主解除对 E-Ink 会话的实线门控——虚线
+     * 参数随页级 Rule 元素跨桥，模块画笔按 dashOn/dashOff 绘制）。
+     */
     const val BODY_UNDERLINE_DASHED = "body.underline-dashed"
 
     /** 虚线墨长（px，宿主 dottedBase）。 */
@@ -200,7 +232,10 @@ object ReaderStyleParamIds {
     /** 分段判断位置（第几个字符开始分段）。 */
     const val TITLE_SEGMENT_DISTANCE = "title.segment-distance"
 
-    /** 分段判断符/正则（文本参数：仅快照通道，目录无 String 控件类型、不声明协商行）。 */
+    /**
+     * 分段判断符/正则（文本参数；0.8.7 起经 [ReaderStyleParam.Text] 入目录，
+     * 按符号 / 按正则两种分段模式下呈现）。
+     */
     const val TITLE_SEGMENT_DELIMITER = "title.segment-delimiter"
 
     /** 副标题字号缩放（第二段与第一段的字体大小比例）。 */
@@ -213,7 +248,7 @@ object ReaderStyleParamIds {
      */
     const val TITLE_SEGMENT_SPACING = "title.segment-spacing"
     const val HEADER_FONT = "header.font"
-    /** 页脚字体（0.8.2 起 id+快照通道先行，呈现待后续——届时与宿主同构支持独立配置，配套 applyHeaderStyle 语义一并处理）。 */
+    /** 页脚字体（0.8.2 起 id+快照通道先行；0.8.7 入目录，[FOOTER_FOLLOW_HEADER] 关闭时独立配置）。 */
     const val FOOTER_FONT = "footer.font"
     /** 0.8.0 起由 header.visibility 更名——对齐快照字段 headerMode（仅常量名与 id 串变更，语义不变）。 */
     const val HEADER_MODE = "header.mode"
@@ -226,10 +261,21 @@ object ReaderStyleParamIds {
     const val HEADER_PADDING_RIGHT = "header.padding-right"
     const val FOOTER_VISIBILITY = "footer.visibility"
     const val FOOTER_DIVIDER = "footer.divider"
+
+    /** 页脚应用页眉样式（字体与字号跟随页眉；宿主 applyHeaderStyle，默认开）。 */
+    const val FOOTER_FOLLOW_HEADER = "footer.follow-header"
     const val FOOTER_PADDING_TOP = "footer.padding-top"
     const val FOOTER_PADDING_BOTTOM = "footer.padding-bottom"
     const val FOOTER_PADDING_LEFT = "footer.padding-left"
     const val FOOTER_PADDING_RIGHT = "footer.padding-right"
+
+    // ---- 页眉/页脚槽位内容类型（0.8.7）：宿主 ReadTipType 同构 Int，选项与文案由宿主目录提供 ----
+    const val HEADER_LEFT_CONTENT = "header.left-content"
+    const val HEADER_MIDDLE_CONTENT = "header.middle-content"
+    const val HEADER_RIGHT_CONTENT = "header.right-content"
+    const val FOOTER_LEFT_CONTENT = "footer.left-content"
+    const val FOOTER_MIDDLE_CONTENT = "footer.middle-content"
+    const val FOOTER_RIGHT_CONTENT = "footer.right-content"
 }
 
 /**

@@ -27,6 +27,9 @@ private val TabHeight = 44.dp
 /** 选中指示条高度。 */
 private val IndicatorHeight = 3.dp
 
+/** 紧凑形态（二级页签）的选中指示条高度。 */
+private val CompactIndicatorHeight = 2.dp
+
 /** 页签行底部结构线高度：1dp 实灰，给下方内容一个视觉起点。 */
 private val RuleHeight = 1.dp
 
@@ -59,6 +62,9 @@ private val RuleHeight = 1.dp
  * @param selectedIndex 当前选中的下标
  * @param onSelect 点击页签的回调，参数为下标
  * @param modifier 布局定位；组件在其上追加 [fillMaxWidth]
+ * @param compact 紧凑形态：叠在一级页签之下的二级页签用——同一种样式，
+ *   字号小一档（bodyMedium）、指示条 2dp；底部结构线与一级页签一致
+ *   （指示条叠在线上、随组件宽度通到两端）
  */
 @Composable
 fun EInkTabs(
@@ -66,9 +72,11 @@ fun EInkTabs(
     selectedIndex: Int,
     onSelect: (Int) -> Unit,
     modifier: Modifier = Modifier,
+    compact: Boolean = false,
 ) {
     Box(modifier = modifier.fillMaxWidth()) {
-        // 结构线先画：垫在页签之下，选中指示条覆盖它
+        // 结构线先画：垫在页签之下，选中指示条覆盖它（紧凑形态同样画线，
+        // 与一级页签同效果）
         Box(
             modifier = Modifier
                 .align(Alignment.BottomStart)
@@ -83,6 +91,7 @@ fun EInkTabs(
                     selected = index == selectedIndex,
                     modifier = Modifier.weight(1f),
                     onClick = { onSelect(index) },
+                    compact = compact,
                 )
             }
         }
@@ -100,12 +109,15 @@ private fun EInkTab(
     selected: Boolean,
     modifier: Modifier,
     onClick: () -> Unit,
+    compact: Boolean,
 ) {
     val scheme = EInkTheme.colorScheme
     val contentColor = if (selected) scheme.onBackground else scheme.secondaryContent
     val density = LocalDensity.current
     val tabHeightPx = with(density) { TabHeight.toPx() }
-    val indicatorHeightPx = with(density) { IndicatorHeight.toPx() }
+    val indicatorHeightPx = with(density) {
+        (if (compact) CompactIndicatorHeight else IndicatorHeight).toPx()
+    }
     Box(
         modifier = modifier
             .height(TabHeight)
@@ -117,7 +129,7 @@ private fun EInkTab(
     ) {
         EInkText(
             text = text,
-            style = EInkTheme.typography.titleMedium,
+            style = if (compact) EInkTheme.typography.bodyMedium else EInkTheme.typography.titleMedium,
             fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
             color = contentColor,
             modifier = Modifier.drawBehind {

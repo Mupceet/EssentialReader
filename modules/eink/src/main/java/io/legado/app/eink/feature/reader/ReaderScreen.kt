@@ -2,14 +2,11 @@ package io.legado.app.eink.feature.reader
 
 import android.app.Activity
 import android.content.ClipData
-import android.content.Intent
 import android.graphics.Paint
 import android.os.SystemClock
 import android.view.WindowManager
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
@@ -46,6 +43,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -82,10 +80,10 @@ import io.legado.app.eink.app.hubPagingKeyEvent
 import io.legado.app.eink.app.hubWheelPagingEvent
 import io.legado.app.eink.contract.EInkEngineRegistry
 import io.legado.app.eink.R
-import io.legado.app.eink.contract.EInkHostActivity
 import io.legado.app.eink.contract.MarkingNoteUpdate
 import io.legado.app.eink.contract.PageBookmarkToggle
 import io.legado.app.eink.contract.ReaderEngine
+import io.legado.app.eink.contract.ReaderFontArea
 import io.legado.app.eink.contract.ReaderPageSnapshot
 import io.legado.app.eink.designsystem.content.EInkText
 import io.legado.app.eink.designsystem.control.EInkDialog
@@ -132,9 +130,6 @@ import io.legado.app.eink.feature.reader.screensaver.ReaderScreensaverColors
 import io.legado.app.eink.feature.reader.screensaver.ReaderScreensaverPublisher
 import io.legado.app.eink.feature.reader.screensaver.toScreensaverRequest
 import kotlinx.coroutines.launch
-
-/** 排版设置的居中弹层形态。 */
-private enum class ReaderStyleDialog { Fonts, Info, Margin }
 
 /**
  * 点按标记浮条状态（v2 Task 6）：命中 markingId + run 派生选区——浮条
@@ -189,7 +184,8 @@ private data class ReaderThoughtDraft(
  *   一律先弹同一操作条**，想法键再开编辑更新弹框（预填 note + 复制/删除）
  *   ——两个入口（选区落在标记上 / 点按标记）的弹框形态与内容完全一致；
  *   标记失效静默回落分区行为；
- * - 面板开关为 UI 局部状态（remember），排版数据来自 [ReaderUiState]。
+ * - 面板开关为 UI 局部状态（remember）；排版走全屏弹框，开关同样
+ *   是 UI 局部状态，数据来自 [ReaderUiState]。
  */
 @Composable
 fun ReaderRoute(
@@ -198,7 +194,8 @@ fun ReaderRoute(
     onOpenToc: (String) -> Unit,
     onChangeSource: (String) -> Unit,
     onOpenDetail: (name: String, author: String, bookUrl: String) -> Unit,
-    onOpenFontSettings: () -> Unit,
+    onOpenFontSettings: (ReaderFontArea) -> Unit,
+    onOpenHighlightRules: () -> Unit,
     viewModel: ReaderViewModel = viewModel(),
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
@@ -300,11 +297,14 @@ fun ReaderRoute(
     val keyEventHub = EInkEngineRegistry.keyEventHub
     val wheelHub = EInkEngineRegistry.wheelHub
     var panel by remember { mutableStateOf<ReaderPanel?>(null) }
-    // 排版设置弹层（字体配置/信息配置/边距调整）：居中透明卡片，
-    // 打开期间面板与操作条隐藏；返回键逐级回退到排版展开态。
-    // 字体文件列表选择（原二级浮层）已提取为独立字体设置页（EInkScreen.
-    // FontSettings），经 onOpenFontSettings 导航进入，自阅读页进入选完即返回
-    var styleDialog by remember { mutableStateOf<ReaderStyleDialog?>(null) }
+    // 更多排版设置弹框（居中分页，承载全部排版参数）：居中透明卡片，
+    // 打开期间操作条与顶栏隐藏；返回键逐级回退到操作条在场态。开关用
+    // rememberSaveable 保存——去独立字体设置页（EInkScreen.FontSettings）
+    // 选完返回后弹框仍在、停在原页
+    var showTypographyDialog by rememberSaveable { mutableStateOf(false) }
+    // 边距调整弹框（首层排版面板入口）：居中透明卡片，操作条与面板隐藏，
+    // 保证正文四周边距实时可见；关闭回到排版面板展开态
+    var showMarginDialog by rememberSaveable { mutableStateOf(false) }
     // 点击区域蒙层（九宫格简化版，其它面板入口）：全屏覆盖含操作条，
     // 自持返回键（蒙层内 BackHandler 后组合优先于 Route 链）；退出即
     // 落盘生效，面板状态保留——关闭后回到其它面板展开态
@@ -656,28 +656,77 @@ fun ReaderRoute(
         }
     }
 
-    // 字体文件夹选择（SAF）：持久化读权限后交 VM 落库并刷新字体列表
-    val fontFolderLauncher = rememberLauncherForActivityResult(
-        ActivityResultContracts.OpenDocumentTree()
-    ) { uri ->
-        uri?.let {
-            runCatching {
-                context.contentResolver.takePersistableUriPermission(
-                    it, Intent.FLAG_GRANT_READ_URI_PERMISSION
-                )
-            }
-            viewModel.setFontFolder(it.toString())
+    // 字体文件列表：更多排版设置弹框打开时拉取（只用于显示字体名；选字体
+    // 跳转完整的字体设置页，换文件夹也在那一页）
+    val fontOptions by viewModel.fontOptions.collectAsStateWithLifecycle()
+    LaunchedEffect(showTypographyDialog) {
+        if (showTypographyDialog) {
+            viewModel.loadFontOptions()
         }
     }
 
-    // 字体文件列表：字体弹层打开时拉取（SAF 换文件夹后由 VM 刷新）
-    val fontOptions by viewModel.fontOptions.collectAsStateWithLifecycle()
-    // 最近文件字体历史（快捷行数据源；fire-and-forget 写入，VM 乐观状态背书）
-    val recentFontPaths by viewModel.recentFontPaths.collectAsStateWithLifecycle()
-    LaunchedEffect(styleDialog) {
-        if (styleDialog == ReaderStyleDialog.Fonts) {
-            viewModel.loadFontOptions()
-        }
+    // 宿主没有高亮规则的数据端口（旧宿主）时不出那一格
+    val highlightRulesSupported = EInkEngineRegistry.readerEngine.highlightRules != null
+
+    // 排版设置的用户动作：全部转发 VM 写入口，格组件不持有排版状态
+    val typographyActions = remember(viewModel, onOpenHighlightRules) {
+        ReaderTypographyActions(
+            setBodySize = viewModel::setTextSize,
+            setBodyLetterSpacing = viewModel::setLetterSpacing,
+            setBodyIndent = viewModel::setIndent,
+            setBodyLineSpacing = viewModel::setLineSpacing,
+            setBodyParagraphSpacing = viewModel::setParagraphSpacing,
+            setBodyFont = viewModel::setBodyFont,
+            setBodyWeight = viewModel::setBodyWeight,
+            setBodyItalic = viewModel::setBodyItalic,
+            setChineseConverterType = viewModel::setChineseConverterType,
+            setBodyPaddingTop = viewModel::setPaddingTop,
+            setBodyPaddingBottom = viewModel::setPaddingBottom,
+            setBodyPaddingLeft = viewModel::setPaddingLeft,
+            setBodyPaddingRight = viewModel::setPaddingRight,
+            setBodyUnderline = viewModel::setBodyUnderline,
+            setBodyUnderlineWidth = viewModel::setBodyUnderlineWidth,
+            setBodyUnderlineOffset = viewModel::setBodyUnderlineOffset,
+            setBodyUnderlineExtend = viewModel::setBodyUnderlineExtend,
+            setBodyUnderlineDashed = viewModel::setBodyUnderlineDashed,
+            setBodyUnderlineDashOn = viewModel::setBodyUnderlineDashOn,
+            setBodyUnderlineDashOff = viewModel::setBodyUnderlineDashOff,
+            setBodyFullJustify = viewModel::setBodyFullJustify,
+            setBodyBottomJustify = viewModel::setBodyBottomJustify,
+            setTitleSize = viewModel::setTitleSize,
+            setTitleSizeFollowBody = viewModel::setTitleSizeFollowBody,
+            setTitleFont = viewModel::setTitleFont,
+            setTitleWeight = viewModel::setTitleWeight,
+            setTitleMode = viewModel::setTitleMode,
+            setTitleTopSpacing = viewModel::setTitleTopSpacing,
+            setTitleBottomSpacing = viewModel::setTitleBottomSpacing,
+            setTitleLineSpacing = viewModel::setTitleLineSpacing,
+            setTitleSegmentMode = viewModel::setTitleSegmentMode,
+            setTitleSegmentDistance = viewModel::setTitleSegmentDistance,
+            setTitleSegmentScale = viewModel::setTitleSegmentScale,
+            setTitleSegmentSpacing = viewModel::setTitleSegmentSpacing,
+            setTitleSegmentDelimiter = viewModel::setTitleSegmentDelimiter,
+            setHeaderMode = viewModel::setHeaderMode,
+            setHeaderFont = viewModel::setHeaderFont,
+            setHeaderSize = viewModel::setHeaderSize,
+            setHeaderDivider = viewModel::setHeaderDivider,
+            setHeaderPaddingTop = viewModel::setHeaderPaddingTop,
+            setHeaderPaddingBottom = viewModel::setHeaderPaddingBottom,
+            setHeaderPaddingLeft = viewModel::setHeaderPaddingLeft,
+            setHeaderPaddingRight = viewModel::setHeaderPaddingRight,
+            setFooterVisible = viewModel::setFooterVisible,
+            setFooterFollowHeader = viewModel::setFooterFollowHeader,
+            setFooterFont = viewModel::setFooterFont,
+            setFooterSize = viewModel::setFooterSize,
+            setFooterDivider = viewModel::setFooterDivider,
+            setFooterPaddingTop = viewModel::setFooterPaddingTop,
+            setFooterPaddingBottom = viewModel::setFooterPaddingBottom,
+            setFooterPaddingLeft = viewModel::setFooterPaddingLeft,
+            setFooterPaddingRight = viewModel::setFooterPaddingRight,
+            setTipContent = viewModel::setTipContent,
+            onOpenFontSettings = onOpenFontSettings,
+            onOpenHighlightRules = onOpenHighlightRules,
+        )
     }
 
     LaunchedEffect(bookUrl) {
@@ -686,6 +735,15 @@ fun ReaderRoute(
     LaunchedEffect(viewModel) {
         viewModel.messages.collect { msg ->
             Toast.makeText(context, msg.format(context), Toast.LENGTH_SHORT).show()
+        }
+    }
+    // 从字体设置页回来（弹框的字体格跳转过去）：Route 重新进入组合——操作
+    // 条被 attach 的兜底收起，而弹框开关是 rememberSaveable、被恢复。恢复
+    // 操作条可见，关闭弹框才回到「操作条在场」的常规态。须排在 attach 之后
+    // （组合顺序即执行顺序），且读实时状态而非组合期快照
+    LaunchedEffect(showTypographyDialog) {
+        if (showTypographyDialog && !viewModel.uiState.value.controlsVisible) {
+            viewModel.toggleControls()
         }
     }
 
@@ -707,8 +765,8 @@ fun ReaderRoute(
     // 操作条顶格排版时图标落进状态栏区域内不可操作；强制显示后操作条经
     // 插图消费链自动下移让位（见顶部操作条顶避让）。顶栏在场条件与
     // [topBarVisible] 同源（缓存面板期顶栏保持可见，状态栏随之保持显示，
-    // 与无面板的菜单态一致）；进度与翻页面板/排版/其它面板与排版弹层
-    // （操作条不在场）不受例外影响，保持跟随开关——排版弹层的页眉调参
+    // 与无面板的菜单态一致；排版弹框期顶栏随弹框隐藏）；进度与翻页/其它
+    // 面板与排版弹框不受例外影响，保持跟随开关——排版弹框的页眉调参
     // 实时预览语义不变。对齐完整模式沉浸条件「开关开启 && 操作条收起」
     // （ReadBookController 的 toolBarHide && 开关，菜单展开期恢复显示）；
     // 正文侧避让只跟随开关本身（contentPadding 按忽略可见性采样解析，
@@ -718,7 +776,8 @@ fun ReaderRoute(
     // LAYOUT_STABLE 下系统栏插图冻结在「栏可见」尺寸、不随 hide() 归零，
     // 不能依赖可见性感知插图收缩。离开阅读页（含去目录/换源）时恢复显示，
     // 其余界面不受影响。
-    val topBarShown = uiState.controlsVisible && (panel?.keepsTopBar ?: true)
+    val topBarShown = uiState.controlsVisible && !showTypographyDialog && !showMarginDialog &&
+        (panel?.keepsTopBar ?: true)
     val statusBarHidden = uiState.hideStatusBar && !topBarShown
     val navigationBarHidden = EInkEngineRegistry.globalSettings.hideNavigationBar && !topBarShown
     DisposableEffect(statusBarHidden, navigationBarHidden) {
@@ -819,11 +878,11 @@ fun ReaderRoute(
         }
     }
 
-    // 返回键逐级回退：排版弹层 → 设置面板 → 收起操作条 → 页内注释浮层 →
-    // 退出阅读（弹层期间排版面板保留，返回即回到排版展开态）
+    // 返回键逐级回退：排版弹框 → 收起操作条 → 页内注释浮层 → 退出阅读
     BackHandler {
         when {
-            styleDialog != null -> styleDialog = null
+            showTypographyDialog -> showTypographyDialog = false
+            showMarginDialog -> showMarginDialog = false
             panel != null -> panel = null
             uiState.controlsVisible -> viewModel.hideControls()
             inPageNoteAnchor != null -> {
@@ -840,8 +899,8 @@ fun ReaderRoute(
     val statusBarTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
 
     // 操作条返回图标：关闭设置面板 → 退出阅读。
-    // 排版弹层期间操作条整体隐藏（保证调参实时可见），其首级返回
-    // 由系统返回键/点击弹框外区域承担，关闭后回到排版展开态
+    // 排版弹框期间操作条整体隐藏（保证调参实时可见），其首级返回
+    // 由系统返回键/点击弹框外区域承担，关闭后回到操作条在场态
     val onBarBack = {
         if (panel != null) panel = null else exitReader()
     }
@@ -856,7 +915,7 @@ fun ReaderRoute(
             // ReaderPanel.keepsTopBar）；底部操作条常驻可见，承载面板期间
             // 的返回与选中态；排版弹层例外：操作条隐藏，保证排版调参实时可见
             topBarVisible = topBarShown,
-            bottomBarVisible = uiState.controlsVisible && styleDialog == null,
+            bottomBarVisible = uiState.controlsVisible && !showTypographyDialog && !showMarginDialog,
             contentPaddingValues = contentPaddingValues,
             contentPaddingPx = contentPadding,
             // 下拉书签顶部排除区 = 状态栏框架高度（忽略可见性采样，隐藏时
@@ -910,10 +969,8 @@ fun ReaderRoute(
             onOpenSourceMenu = { showSourceMenu = true },
             selectedPanel = panel,
             onOpenPanel = { target ->
-                // 再次点击已打开的面板按钮 = 关闭（取消选中）；
-                // 排版弹层打开时点击则先收回弹层、回到面板
-                val toggleOff = panel == target && styleDialog == null
-                styleDialog = null
+                // 再次点击已打开的面板按钮 = 关闭（取消选中）
+                val toggleOff = panel == target
                 panel = if (toggleOff) null else target
             },
             onRetry = { viewModel.attach(bookUrl) },
@@ -1020,13 +1077,14 @@ fun ReaderRoute(
         // （× 与系统返回、操作条返回仍为逐级回退）
         val dismissToCleanReading = {
             panel = null
-            styleDialog = null
+            showTypographyDialog = false
+            showMarginDialog = false
             viewModel.hideControls()
         }
         // 设置面板与阅读内容对齐（Edge-to-Edge 下避免被系统栏遮挡），
         // 底部避开常驻操作条，保持其可见可点；
-        // 排版弹层期间面板隐藏（panel 状态保留），关闭弹层后回到展开态
-        panel?.takeIf { styleDialog == null }?.let { current ->
+        // 排版弹框期间面板隐藏，关闭弹框后回到操作条在场态
+        panel?.takeIf { !showTypographyDialog && !showMarginDialog }?.let { current ->
             val onClose = { panel = null }
             // 面板与阅读内容对齐（Edge-to-Edge 下避免被系统栏遮挡），
             // 避让与正文同源同值（contentPaddingValues：宿主策略按忽略
@@ -1052,16 +1110,21 @@ fun ReaderRoute(
                         onBackdropClick = dismissToCleanReading,
                     ) {
                         ReaderLayoutPanel(
-                            catalog = viewModel.styleCatalog,
-                            style = uiState.style,
-                            onSetTextSize = viewModel::setTextSize,
-                            onSetLetterSpacing = viewModel::setLetterSpacing,
-                            onSetIndent = viewModel::setIndent,
-                            onSetLineSpacing = viewModel::setLineSpacing,
-                            onSetParagraphSpacing = viewModel::setParagraphSpacing,
-                            onOpenFonts = { styleDialog = ReaderStyleDialog.Fonts },
-                            onOpenInfo = { styleDialog = ReaderStyleDialog.Info },
-                            onOpenMargins = { styleDialog = ReaderStyleDialog.Margin },
+                            view = ReaderTypographyView(
+                                style = uiState.style,
+                                titleSizeFollowBody = uiState.titleSizeFollowBody,
+                                catalog = viewModel.styleCatalog,
+                                highlightRulesSupported = highlightRulesSupported,
+                            ),
+                            data = ReaderTypographyRowData(
+                                style = uiState.style,
+                                titleSizeFollowBody = uiState.titleSizeFollowBody,
+                                fontOptions = fontOptions,
+                                chineseConverterType = uiState.chineseConverterType,
+                            ),
+                            actions = typographyActions,
+                            onOpenTypography = { showTypographyDialog = true },
+                            onOpenMargins = { showMarginDialog = true },
                         )
                     }
 
@@ -1117,9 +1180,28 @@ fun ReaderRoute(
             }
         }
 
-        // 排版弹层：居中透明卡片（面板保留不销毁），关闭后回到排版展开态
-        when (styleDialog) {
-            ReaderStyleDialog.Margin -> ReaderMarginDialog(
+        // 更多排版设置：居中分页弹框，背后的阅读内容即实时预览；
+        // × 与系统返回回到操作条在场态，点弹框外一次性收起
+        if (showTypographyDialog) {
+            ReaderTypographyDialog(
+                catalog = viewModel.styleCatalog,
+                style = uiState.style,
+                titleSizeFollowBody = uiState.titleSizeFollowBody,
+                fontOptions = fontOptions,
+                chineseConverterType = uiState.chineseConverterType,
+                chineseConverterSupported = EInkEngineRegistry.globalSettings.supportsChineseConverter,
+                highlightRulesSupported = highlightRulesSupported,
+                sharedLayout = EInkEngineRegistry.globalSettings.sharedLayout,
+                actions = typographyActions,
+                onClose = { showTypographyDialog = false },
+                onBackdropClick = dismissToCleanReading,
+            )
+        }
+
+        // 边距调整弹框：首层排版面板入口，操作条与面板隐藏（见 bottomBarVisible /
+        // 面板组合条件），关闭回到排版面板展开态
+        if (showMarginDialog) {
+            ReaderMarginDialog(
                 catalog = viewModel.styleCatalog,
                 style = uiState.style,
                 onSetPaddingTop = viewModel::setPaddingTop,
@@ -1134,48 +1216,9 @@ fun ReaderRoute(
                 onSetFooterPaddingBottom = viewModel::setFooterPaddingBottom,
                 onSetFooterPaddingLeft = viewModel::setFooterPaddingLeft,
                 onSetFooterPaddingRight = viewModel::setFooterPaddingRight,
-                onClose = { styleDialog = null },
+                onClose = { showMarginDialog = false },
                 onBackdropClick = dismissToCleanReading,
             )
-
-            ReaderStyleDialog.Fonts -> ReaderFontConfigDialog(
-                catalog = viewModel.styleCatalog,
-                style = uiState.style,
-                fontOptions = fontOptions,
-                recentFontPaths = recentFontPaths,
-                chineseConverterType = uiState.chineseConverterType,
-                onSetFont = viewModel::setReaderFont,
-                onSetBodyWeight = viewModel::setBodyWeight,
-                onSetTitleWeight = viewModel::setTitleWeight,
-                onSetChineseConverterType = viewModel::setChineseConverterType,
-                onOpenFontSettings = onOpenFontSettings,
-                // 首次选文件夹与字体设置页同链（FontSettingsRoute.onPickFolder）：
-                // 宿主钩子优先——无系统 DocumentsUI 的墨水屏固件由宿主应用内
-                // 文件浏览器接管（HandleFileContract，完整模式同链）；未接管
-                // 回落模块自带 SAF 选择器
-                onPickFolder = {
-                    val hostHandled = (context as? EInkHostActivity)?.onPickFontFolder { uriString ->
-                        if (uriString != null) viewModel.setFontFolder(uriString)
-                    } ?: false
-                    if (!hostHandled) fontFolderLauncher.launch(null)
-                },
-                onClose = { styleDialog = null },
-                onBackdropClick = dismissToCleanReading,
-            )
-            ReaderStyleDialog.Info -> ReaderInfoConfigDialog(
-                catalog = viewModel.styleCatalog,
-                style = uiState.style,
-                titleSizeFollowBody = uiState.titleSizeFollowBody,
-                onSetTitleMode = viewModel::setTitleMode,
-                onSetTitleSizeFollowBody = viewModel::setTitleSizeFollowBody,
-                onSetTitleSize = viewModel::setTitleSize,
-                onSetHeaderMode = viewModel::setHeaderMode,
-                onSetFooterVisible = viewModel::setFooterVisible,
-                onSetTipSize = viewModel::setTipSize,
-                onClose = { styleDialog = null },
-                onBackdropClick = dismissToCleanReading,
-            )
-            null -> Unit
         }
 
         // 点击区域蒙层（九宫格简化版）：全屏覆盖（面板/操作条/阅读手势

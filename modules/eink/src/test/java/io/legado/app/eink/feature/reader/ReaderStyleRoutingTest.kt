@@ -2,6 +2,9 @@ package io.legado.app.eink.feature.reader
 
 import io.legado.app.eink.contract.FallbackReaderStyleCatalog
 import io.legado.app.eink.contract.ReaderFontSelection
+import io.legado.app.eink.contract.ReaderStyleCatalog
+import io.legado.app.eink.contract.ReaderStyleParam
+import io.legado.app.eink.contract.ReaderStyleParamIds
 import io.legado.app.eink.contract.ReaderTextStyle
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -44,5 +47,28 @@ class ReaderStyleRoutingTest {
         // 标题字号不在回落目录——保守按需重排处理
         assertTrue(styleChangeNeedsRelayout(catalog, old, old.copy(titleSize = 30)))
         assertTrue(styleChangeNeedsRelayout(catalog, old, old.copy(bodyFont = ReaderFontSelection.Serif)))
+    }
+
+    @Test
+    fun `0_8_5入账参数按目录标记路由`() {
+        // 与宿主目录同形：两端/底部对齐与页脚跟随开关影响分页，槽位内容只换文本
+        val hostLike = ReaderStyleCatalog(
+            listOf(
+                ReaderStyleParam.Toggle(ReaderStyleParamIds.BODY_FULL_JUSTIFY, true, true, true),
+                ReaderStyleParam.Toggle(ReaderStyleParamIds.BODY_BOTTOM_JUSTIFY, true, true, true),
+                ReaderStyleParam.Toggle(ReaderStyleParamIds.FOOTER_FOLLOW_HEADER, true, true, true),
+                ReaderStyleParam.Choice(
+                    ReaderStyleParamIds.HEADER_LEFT_CONTENT, true, false,
+                    listOf(ReaderStyleParam.Choice.Option(0, "无")), 0,
+                ),
+            )
+        )
+        val old = ReaderTextStyle()
+        assertTrue(styleChangeNeedsRelayout(hostLike, old, old.copy(bodyFullJustify = false)))
+        assertTrue(styleChangeNeedsRelayout(hostLike, old, old.copy(bodyBottomJustify = false)))
+        assertTrue(styleChangeNeedsRelayout(hostLike, old, old.copy(footerFollowHeader = false)))
+        assertFalse(styleChangeNeedsRelayout(hostLike, old, old.copy(headerLeftContent = 1)))
+        // 目录缺失仍保守重排
+        assertTrue(styleChangeNeedsRelayout(catalog, old, old.copy(headerLeftContent = 1)))
     }
 }

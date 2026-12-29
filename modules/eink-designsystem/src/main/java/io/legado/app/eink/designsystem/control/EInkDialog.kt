@@ -29,6 +29,9 @@ import io.legado.app.eink.designsystem.theme.EInkShapes
 import io.legado.app.eink.designsystem.theme.EInkSpacing
 import io.legado.app.eink.designsystem.theme.EInkTheme
 
+/** 弹框面板占屏宽的比例（默认形态；内容密集的弹框可在调用方自行收窄）。 */
+const val EInkDialogWidthFraction = 0.86f
+
 /**
  * 通用对话框外壳（DS 规范 §20 E-Ink Native）：白底面板 + 1dp 实线 border +
  * 全屏透明点击层，页内组装、不使用独立弹框窗口——无系统 dim/动画/shadow
@@ -60,7 +63,13 @@ import io.legado.app.eink.designsystem.theme.EInkTheme
  * IME 避让（DS §20 Dialog / §21 输入）：根 Box 自带 imePadding——弹框自身
  * 上抬到键盘上方；无输入场景 ime 插图为 0，无行为变化。宿主阅读区不响应
  * ime 插图（系统栏避让走 contentPadding、画布尺寸不随插图缩放），故输入型
- * 弹框打开键盘不会引起正文重排。
+ * 弹框打开键盘不会引起正文重排。非输入弹框若上方还叠着输入型弹框，传
+ * [avoidIme] = false 保持不动——否则键盘弹出时它也会跟着上移。
+ *
+ * 遮罩：默认无背景（四周透出页面 / 下层内容，排版弹框据此做实时预览）。
+ * 嵌套弹框（上层弹框叠在下层弹框或页面之上）传 [scrim] = true，整屏铺
+ * 主题纱罩（[EInkColorScheme.scrim]：日间白纱、夜间黑纱），下层内容淡出、
+ * 底色不变，层级一眼可辨（对齐微信读书的纱罩观感）。
  *
  * 定位：[contentAlignment] 默认居中；输入型弹框可传 `TopCenter` + [panelPadding]
  * 把卡片固定到顶部（键盘弹出时输入区不被顶走，符合墨水屏长文输入习惯）。
@@ -80,6 +89,10 @@ fun EInkDialog(
     showActions: Boolean = true,
     contentAlignment: Alignment = Alignment.Center,
     panelPadding: PaddingValues = PaddingValues(0.dp),
+    /** 是否随 IME 插图让根 Box 上抬（输入型弹框 true；被输入弹框叠加的非输入弹框 false）。 */
+    avoidIme: Boolean = true,
+    /** 是否整屏铺主题纱罩（半透明背景色）：嵌套弹框传 true，默认透明（透出下层作预览）。 */
+    scrim: Boolean = false,
     belowTitle: (@Composable () -> Unit)? = null,
     content: @Composable () -> Unit,
 ) {
@@ -94,7 +107,10 @@ fun EInkDialog(
             .fillMaxSize()
             // 输入型弹框（书签/笔记编辑）键盘弹出时卡片整体抬到键盘上方；
             // 无输入场景 ime 插图为 0，零行为变化。宿主阅读区不避让 ime。
-            .imePadding()
+            // 非输入弹框被输入弹框叠加时传 avoidIme = false，保持不动。
+            .then(if (avoidIme) Modifier.imePadding() else Modifier)
+            // 嵌套弹框：整屏纱罩淡出下层，最上层卡片仍保持清晰
+            .then(if (scrim) Modifier.background(EInkTheme.colorScheme.scrim) else Modifier)
             // 透明点击层承担模态拦截：点弹框外收起，面板外内容不可交互
             .einkClickable(
                 role = Role.Button,
@@ -105,7 +121,7 @@ fun EInkDialog(
     ) {
         Column(
             modifier = Modifier
-                .fillMaxWidth(0.86f)
+                .fillMaxWidth(EInkDialogWidthFraction)
                 .padding(panelPadding)
                 .background(EInkTheme.colorScheme.surface, shape = EInkShapes.medium)
                 .border(1.dp, EInkTheme.colorScheme.outline, EInkShapes.medium)

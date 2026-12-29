@@ -388,6 +388,7 @@ private fun WebDavFieldEditDialog(
         onDismiss = onDismiss,
         title = title,
         onConfirm = { onConfirm(textValue.text) },
+        scrim = true,
     ) {
         Row(
             modifier = Modifier

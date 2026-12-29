@@ -38,8 +38,9 @@ val LocalOperationBarAvailableWidth = staticCompositionLocalOf<Dp?> { null }
  * 结构：图标按钮（[EInkOperationBarIcon] 默认尺寸：高度撑满操作栏、
  * 宽度自适应 —— min(屏幕宽/5, 1.7 倍高度)）居左连续排列
  * （不与屏幕留边距、按钮彼此紧邻），
- * 中间留白，右侧固定上/下翻页胶囊 [EInkPageArrows]（竖线分隔，
- * 距屏幕右侧留 [EInkSpacing.m] 边距）。
+ * 中间留白，右侧上/下翻页胶囊 [EInkPageArrows]（竖线分隔，
+ * 距屏幕右侧留 [EInkSpacing.m] 边距）；不可分页的界面用
+ * [showPageArrows] = false 收掉这个位置，右侧留白。
  *
  * 选中态：Tab 选中不使用实心色块，按钮保持白底，仅图标切换为
  * 填充变体素材（见 [EInkOperationTab] 的素材成对要求）。
@@ -67,6 +68,9 @@ val LocalOperationBarAvailableWidth = staticCompositionLocalOf<Dp?> { null }
  * 供承载层把翻页可用状态的读取收敛到箭头叶作用域（如书架固定页分页的
  * canPageUp/canPageDown 读 mutableStateOf，在 Route 层读取会让整个首页
  * 随每次翻页重组），槽内自行组合 [EInkPageArrows]
+ * @param showPageArrows 是否渲染右侧翻页位。false = 右侧留白——内容不可
+ * 分页的界面不预留翻页位（2026-12-28 真机反馈：置灰胶囊常驻会被读作
+ * 「可翻页」；能分页的界面才让出这个位置，需要时出现即可）
  */
 @Composable
 fun EInkOperationBar(
@@ -81,6 +85,7 @@ fun EInkOperationBar(
     onPageUp: () -> Unit = {},
     onPageDown: () -> Unit = {},
     pageArrows: (@Composable () -> Unit)? = null,
+    showPageArrows: Boolean = true,
 ) {
     Column(modifier = modifier.fillMaxWidth()) {
         EInkHorizontalDivider()
@@ -115,12 +120,14 @@ fun EInkOperationBar(
                     }
                     actions?.invoke()
                     Spacer(modifier = Modifier.weight(1f))
-                    pageArrows?.invoke() ?: EInkPageArrows(
-                        pageUpEnabled = pageUpEnabled,
-                        pageDownEnabled = pageDownEnabled,
-                        onPageUp = onPageUp,
-                        onPageDown = onPageDown
-                    )
+                    if (showPageArrows) {
+                        pageArrows?.invoke() ?: EInkPageArrows(
+                            pageUpEnabled = pageUpEnabled,
+                            pageDownEnabled = pageDownEnabled,
+                            onPageUp = onPageUp,
+                            onPageDown = onPageDown
+                        )
+                    }
                 }
             }
         }

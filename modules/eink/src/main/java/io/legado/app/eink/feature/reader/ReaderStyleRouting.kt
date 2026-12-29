@@ -49,6 +49,17 @@ internal fun styleChangeNeedsRelayout(
         // 0.8.2：斜体变更需重建页快照（spec 分页期固化）；页脚字体同（快照
         // 经 headerFooterTypefaces 消费）——均标 affectsLayout 走重排路径
         Ids.BODY_ITALIC to (old.bodyItalic != new.bodyItalic),
+        // 0.8.7 入账：两端/底部对齐改写行内与页内分布，页脚跟随开关切换页脚
+        // 实际字号（经 extent）；槽位内容只换文本不影响分页
+        Ids.BODY_FULL_JUSTIFY to (old.bodyFullJustify != new.bodyFullJustify),
+        Ids.BODY_BOTTOM_JUSTIFY to (old.bodyBottomJustify != new.bodyBottomJustify),
+        Ids.FOOTER_FOLLOW_HEADER to (old.footerFollowHeader != new.footerFollowHeader),
+        Ids.HEADER_LEFT_CONTENT to (old.headerLeftContent != new.headerLeftContent),
+        Ids.HEADER_MIDDLE_CONTENT to (old.headerMiddleContent != new.headerMiddleContent),
+        Ids.HEADER_RIGHT_CONTENT to (old.headerRightContent != new.headerRightContent),
+        Ids.FOOTER_LEFT_CONTENT to (old.footerLeftContent != new.footerLeftContent),
+        Ids.FOOTER_MIDDLE_CONTENT to (old.footerMiddleContent != new.footerMiddleContent),
+        Ids.FOOTER_RIGHT_CONTENT to (old.footerRightContent != new.footerRightContent),
         Ids.FOOTER_FONT to (old.footerFont != new.footerFont),
         Ids.HEADER_FONT to (old.headerFont != new.headerFont),
         Ids.HEADER_MODE to (old.headerMode != new.headerMode),

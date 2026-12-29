@@ -308,6 +308,16 @@ afterEvaluate {
         //         50/100/200 章、全本，起点 = 当前章，与阅读页缓存面板同位
         //         规格），发起后提示与阅读页同文案，缓存标记经既有
         //         chapterCacheSaved 流实时跟进。
+    // 0.8.7 = 排版设置分页弹框入账（非破坏——新增 id/字段/类型均带默认）：
+    //         body.full-justify / body.bottom-justify（宿主全局阅读设置，
+    //         总账此前漏记）、footer.follow-header（自「刻意排除」移回）、
+    //         header|footer.{left,middle,right}-content 六个槽位内容类型
+    //         （Choice，选项与文案由宿主目录提供）、ReaderStyleParam.Text
+    //         新类型 + title.segment-delimiter 入目录、footer.font 入目录；
+    //         GlobalSettings.sharedLayout 只读位（排版作用范围提示）；
+    //         ReaderTextStyle 新增 9 个可空协商扩展字段，README §4 计数
+    //         30→39。宿主侧配套（契约面不变）：跟随正文改写空串（引擎级
+    //         跟随）、解除 E-Ink 会话的虚线门控、排版落盘防抖；
                 version = "0.8.5"
             }
         }

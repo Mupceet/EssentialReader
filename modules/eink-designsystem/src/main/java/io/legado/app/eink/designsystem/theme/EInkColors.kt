@@ -3,6 +3,9 @@ package io.legado.app.eink.designsystem.theme
 import androidx.compose.runtime.Stable
 import androidx.compose.ui.graphics.Color
 
+/** 嵌套弹框纱罩的不透明度：日间白纱 / 夜间黑纱，对应微信读书式的「底色不变、内容淡出」。 */
+private const val ScrimVeilAlpha = 0.72f
+
 /**
  * 受控灰阶 Token（规范 §1.3 Controlled Grayscale）。
  *
@@ -119,6 +122,13 @@ internal interface EInkPalette {
      * 在真机白底上几乎看不出选中（实测反馈「灰底太浅」），再深则压住正文。
      */
     val selectionContainer: Color
+
+    /**
+     * 嵌套弹框的整屏纱罩色：取主题底色（日间半透明白、夜间半透明黑），
+     * 让下层内容淡出、底色不变，最上层卡片仍清晰。静态整屏半透明是唯一
+     * 破例（对齐微信读书的纱罩观感），其余语义色仍用稳定实灰、不用 alpha。
+     */
+    val scrim: Color
 }
 
 /**
@@ -190,6 +200,7 @@ object EInkColors {
 
         // 高对比板的唯一灰：选区必须与白底可区分（纯白填充 = 无选中感）
         override val selectionContainer = Gray10
+        override val scrim = background.copy(alpha = ScrimVeilAlpha)
     }
 
     /**
@@ -223,6 +234,7 @@ object EInkColors {
         override val selected = primary
         override val selectedContent = onPrimary
         override val selectionContainer = Gray10
+        override val scrim = background.copy(alpha = ScrimVeilAlpha)
     }
 
     /**
@@ -256,6 +268,7 @@ object EInkColors {
         override val selected = primary
         override val selectedContent = onPrimary
         override val selectionContainer = Gray05
+        override val scrim = background.copy(alpha = ScrimVeilAlpha)
     }
 
     /**
@@ -287,5 +300,6 @@ object EInkColors {
         override val selected = primary
         override val selectedContent = onPrimary
         override val selectionContainer = Gray05
+        override val scrim = background.copy(alpha = ScrimVeilAlpha)
     }
 }

@@ -39,3 +39,7 @@ internal fun ReaderStyleCatalog.floatStepIndexRange(id: String, step: Float): In
     val p = stepped(id) ?: return 0..0
     return (p.min / step).roundToInt()..(p.max / step).roundToInt()
 }
+
+/** 浮点默认值；参数缺失或非数值类型时为 null（调用方保持现值）。 */
+internal fun ReaderStyleCatalog.defaultFloat(id: String): Float? =
+    (find(id) as? ReaderStyleParam.Stepped)?.default

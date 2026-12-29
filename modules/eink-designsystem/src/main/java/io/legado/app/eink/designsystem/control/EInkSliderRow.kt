@@ -18,8 +18,11 @@ import io.legado.app.eink.designsystem.theme.EInkTheme
 /** 步进器加减按钮触控目标。 */
 private val StepTouchTarget = 44.dp
 
-/** 档位滑条行标签列宽默认值（容纳"上边距"三字并对齐各行滑条起点）。 */
-private val SliderLabelWidth = 64.dp
+/**
+ * 档位滑条行标签列宽默认值（容纳"上边距"三字并对齐各行滑条起点）；
+ * 供需要与滑条标签列对齐的同行控件复用。
+ */
+val EInkSliderLabelWidth: Dp = 64.dp
 
 /**
  * 档位滑条行：标签在左（可空，空时滑条占满），[−] 滑条 [+] 在右，
@@ -40,7 +43,7 @@ fun EInkSliderRow(
     valueRange: IntRange,
     thumbLabel: (Int) -> String,
     onSetValue: (Int) -> Unit,
-    labelWidth: Dp = SliderLabelWidth,
+    labelWidth: Dp = EInkSliderLabelWidth,
     // 行高默认 48（面板行高统一档）；字重自定义行传 36 与按钮态同高
     height: Dp = 48.dp,
 ) {

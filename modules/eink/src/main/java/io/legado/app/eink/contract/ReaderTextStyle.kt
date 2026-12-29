@@ -104,8 +104,11 @@ data class ReaderTextStyle(
     /** 页眉字号（sp，经 extent 影响正文分页预留）；null = 不管理。 */
     val headerSize: Int? = null,
 
-    /** 页脚字号（sp，与 [headerSize] 由同一拖动条统一写入；经 extent
-     *  影响正文分页预留）；null = 不管理。 */
+    /**
+     * 页脚字号（sp，有效值）：[footerFollowHeader] 开启时为跟随页眉后的
+     * 字号，关闭时为页脚独立值——页脚字号行只在关闭时呈现，读到的即
+     * 独立值；经 extent 影响正文分页预留；null = 不管理。
+     */
     val footerSize: Int? = null,
 
     /** 页眉分割线；null = 不管理。 */
@@ -172,15 +175,45 @@ data class ReaderTextStyle(
     val bodyItalic: Boolean? = null,
 
     /**
-     * 页脚字体；null = 不管理（值通道先行，呈现待后续——届时与宿主同构
-     * 支持独立配置，applyHeaderStyle 语义配套处理；当前 eink 侧统一字体
-     * 原则仍为页脚跟随页眉）。已知口径差：宿主快照读回按「与正文字体
-     * 比较」归一 FollowBody，而 applyHeaderStyle=true 时实际渲染经
-     * resolveFooterTipFont 跟随**页眉**字体（footerSize 同函数已按页眉
-     * 字号分支）——呈现落地时读回须与 footerSize 同步套 applyHeaderStyle
+     * 页脚字体；null = 不管理。0.8.7 起可经目录行呈现（[footerFollowHeader]
+     * 关闭时独立配置；FollowBody = 跟随正文）。已知口径差：宿主快照读回按
+     * 「与正文字体比较」归一 FollowBody，而 applyHeaderStyle=true 时实际
+     * 渲染经 resolveFooterTipFont 跟随**页眉**字体（footerSize 同函数已按
+     * 页眉字号分支）——呈现落地时读回须与 footerSize 同步套 applyHeaderStyle
      * 口径，写入侧须先处理 applyHeaderStyle 关闭语义。
      */
     val footerFont: ReaderFontSelection? = null,
+
+    // ---- 0.8.7 入账（见 ReaderStyleParamIds 总账 KDoc）----
+
+    /** 文字两端对齐；null = 不管理。宿主**全局**阅读设置，不随书。 */
+    val bodyFullJustify: Boolean? = null,
+
+    /** 文字底部对齐（页末行贴底）；null = 不管理。宿主**全局**阅读设置，不随书。 */
+    val bodyBottomJustify: Boolean? = null,
+
+    /** 页脚应用页眉样式（字体与字号跟随页眉）；null = 不管理。 */
+    val footerFollowHeader: Boolean? = null,
+
+    // ---- 页眉/页脚槽位内容类型（宿主 ReadTipType 同构 Int）；null = 不管理 ----
+
+    /** 页眉左侧槽位内容类型。 */
+    val headerLeftContent: Int? = null,
+
+    /** 页眉中间槽位内容类型。 */
+    val headerMiddleContent: Int? = null,
+
+    /** 页眉右侧槽位内容类型。 */
+    val headerRightContent: Int? = null,
+
+    /** 页脚左侧槽位内容类型。 */
+    val footerLeftContent: Int? = null,
+
+    /** 页脚中间槽位内容类型。 */
+    val footerMiddleContent: Int? = null,
+
+    /** 页脚右侧槽位内容类型。 */
+    val footerRightContent: Int? = null,
 
     /** 正文左边距（dp）。 */
     val paddingLeft: Int = 16,

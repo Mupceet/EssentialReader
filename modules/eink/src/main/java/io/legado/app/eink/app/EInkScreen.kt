@@ -1,5 +1,7 @@
 package io.legado.app.eink.app
 
+import io.legado.app.eink.contract.ReaderFontArea
+
 /**
  * E-Ink 屏幕路由定义。
  *
@@ -54,12 +56,16 @@ sealed interface EInkScreen {
      *
      * 两入口写径与生效流程不同，按 [fromReader] 路由分流（对齐完整模式
      * 两条字体流程）：
-     * - 自阅读页进入：阅读字体（正文直选、标题/页眉跟随正文的统一写径），
+     * - 自阅读页进入：阅读字体，按 [area] 分流写入（正文：系统预设三档 +
+     *   字体文件；标题 / 页眉 / 页脚：跟随正文 + 字体文件），
      *   点选应用后即返回阅读页（对齐原浮层点选即关的路径）；
      * - 「我的」进入：应用界面字体（完整模式「外观 → 字体」同流程同键），
      *   选完停留本页，界面字体经设置流实时生效，底栏可清除回落默认。
      */
-    data class FontSettings(val fromReader: Boolean = false) : EInkScreen
+    data class FontSettings(
+        val fromReader: Boolean = false,
+        val area: ReaderFontArea = ReaderFontArea.BODY,
+    ) : EInkScreen
 
     /**
      * 备份与恢复（入口：「我的 → 备份与恢复」，引擎能力位
@@ -77,4 +83,13 @@ sealed interface EInkScreen {
      * eink 模式与音量键同套全局语义（阅读页 + 各分页列表）。
      */
     data object PagingSettings : EInkScreen
+
+    /**
+     * 高亮规则管理（入口：更多排版设置 → 正文 → 高级 →「高亮规则」；宿主
+     * 提供规则数据端口 [io.legado.app.eink.contract.ReaderEngine.highlightRules]
+     * 时才有入口）。规则列表（启停、排序）、编辑、预设与导入导出都在本页
+     * 内完成，与完整模式同一份数据；自阅读页进入，改动落库后宿主即重排，
+     * 返回阅读页看到的就是新效果。
+     */
+    data object HighlightRules : EInkScreen
 }

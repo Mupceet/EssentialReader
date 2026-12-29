@@ -61,6 +61,7 @@ import io.legado.app.eink.feature.home.ReleaseNotesContent
 import io.legado.app.eink.feature.home.ReleaseNotesDialog
 import io.legado.app.eink.feature.home.ReleaseNotesMaxHeight
 import io.legado.app.eink.feature.home.WebDavSyncRoute
+import io.legado.app.eink.feature.reader.ReaderHighlightRulesRoute
 import io.legado.app.eink.feature.reader.ReaderRoute
 import io.legado.app.eink.feature.search.SearchRoute
 import io.legado.app.eink.feature.toc.TocRoute
@@ -179,9 +180,12 @@ fun EInkApp(
                             EInkScreen.BookDetail(name, author, bookUrl, fromReader = true)
                         )
                     },
-                    onOpenFontSettings = {
-                        controller.navigate(EInkScreen.FontSettings(fromReader = true))
+                    // 字体行跳转完整字体设置页，按区域（正文 / 标题 / 页眉 / 页脚）分流写入
+                    onOpenFontSettings = { area ->
+                        controller.navigate(EInkScreen.FontSettings(fromReader = true, area = area))
                     },
+                    // 「高亮规则」跳转格：进入墨水屏自有的规则管理页
+                    onOpenHighlightRules = { controller.navigate(EInkScreen.HighlightRules) },
                 )
             } else {
                 // 其余界面统一避让系统栏（Edge-to-Edge 下系统栏透明覆盖在
@@ -313,6 +317,7 @@ fun EInkApp(
                             FontSettingsRoute(
                                 fromReader = screen.fromReader,
                                 onBack = { controller.pop() },
+                                area = screen.area,
                             )
                         }
 
@@ -326,6 +331,10 @@ fun EInkApp(
                             PagingSettingsRoute(
                                 onBack = { controller.pop() },
                             )
+                        }
+
+                        is EInkScreen.HighlightRules -> {
+                            ReaderHighlightRulesRoute(onBack = { controller.pop() })
                         }
 
                         is EInkScreen.Reader -> Unit // 上方已处理

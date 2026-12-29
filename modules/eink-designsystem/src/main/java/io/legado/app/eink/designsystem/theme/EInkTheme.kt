@@ -77,6 +77,9 @@ data class EInkColorScheme(
 
     /** 文本选区底色（长按选择的选中带；铺在正文之下，不反色）。 */
     val selectionContainer: Color,
+
+    /** 嵌套弹框的整屏纱罩色（主题底色 + 固定不透明度：日间白纱、夜间黑纱）。 */
+    val scrim: Color,
 )
 
 /**
@@ -158,6 +161,7 @@ private fun EInkPalette.toColorScheme(): EInkColorScheme = EInkColorScheme(
     selected = selected,
     selectedContent = selectedContent,
     selectionContainer = selectionContainer,
+    scrim = scrim,
 )
 
 /**

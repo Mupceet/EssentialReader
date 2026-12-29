@@ -40,6 +40,7 @@ import io.legado.app.eink.app.EInkPagerInput
 import io.legado.app.eink.contract.EInkEngineRegistry
 import io.legado.app.eink.contract.EInkHostActivity
 import io.legado.app.eink.contract.GlobalSettings
+import io.legado.app.eink.contract.ReaderFontArea
 import io.legado.app.eink.contract.ReaderFontOption
 import io.legado.app.eink.contract.ReaderFontSelection
 import io.legado.app.eink.designsystem.R as DesignSystemR
@@ -58,7 +59,6 @@ import io.legado.app.eink.designsystem.theme.EInkSpacing
 import io.legado.app.eink.designsystem.theme.EInkTheme
 import io.legado.app.eink.feature.reader.encodeRecentFontPaths
 import io.legado.app.eink.feature.reader.sortFontOptions
-import io.legado.app.eink.feature.reader.withUnifiedFont
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -72,7 +72,7 @@ internal const val FONT_SCALE_MAX = 16
 internal const val FONT_SCALE_NEUTRAL = 10
 
 /**
- * 字体设置页（入口：「我的 → 字体设置」与阅读器字体配置弹层「更多字体…」）。
+ * 字体设置页（入口：「我的 → 字体设置」与阅读排版设置的字体格「自定义」）。
  *
  * 原「字体大小」设置页已并入本页：顶部为示例文字 + 字号拖动条，示例文字
  * 同时承担**字号预览**（随拖动等比缩放，抬手/步进写入全局设置并 recreate
@@ -86,13 +86,14 @@ internal const val FONT_SCALE_NEUTRAL = 10
  * 阅读正文字号在排版面板；字体预览由列表行承担），界面回到标题 +
  * 列表的纯选字体形态。
  *
- * 两个入口的字体写径与生效流程不同，按 [fromReader] 路由分流（对齐完整
- * 模式的两条字体流程）：
- * - 自阅读页进入（fromReader = true）：**阅读字体**流程——统一字体写径
- *   （正文直选、标题/页眉归位跟随正文，[withUnifiedFont]，与阅读器弹层
- *   setReaderFont 同写径），选中文件字体同时记录最近选择（弹框反显数据
- *   源）；点选应用后即返回阅读页（对齐原浮层点选即关的路径）。生效：
- *   宿主写阅读配置并触发重排。列表反显当前选中（阅读样式快照）。
+ * 各入口的字体写径与生效流程不同，按 [fromReader] / [onPicked] 路由分流
+ * （对齐完整模式的字体流程）：
+ * - 自阅读页进入（fromReader = true）：**阅读字体**流程，按 [area] 分流写入
+ *   （正文字体走统一写径 [ReaderFontArea.withSelection]：标题/页眉跟随态
+ *   保持跟随、已自定义的不动，与阅读页排版设置同写径）。本页只列字体文件；
+ *   系统预设、跟随正文这类非字体文件的取值在排版设置的字体格上直接选。
+ *   点选应用后即返回阅读页（对齐原浮层点选即关的路径）。生效：宿主写阅读
+ *   配置并触发重排。列表反显该区域当前选中的文件字体（阅读样式快照）。
  * - 「我的」进入（fromReader = false）：**应用界面字体**流程（完整模式
  *   「外观 → 字体」同流程同键）——选中经端口复制入宿主私有目录写
  *   appFontPath，fire-and-forget；生效：eink 界面字体与完整模式 UI 经
@@ -103,6 +104,11 @@ internal const val FONT_SCALE_NEUTRAL = 10
  *   [GlobalSettings.currentAppFontListPath]（源 path 匹配，完整模式侧
  *   改动后失配为 null——此时 [GlobalSettings.hasCustomAppFont] 仍为
  *   true，不误亮系统默认项）。
+ *
+ * - 高亮规则编辑页的字体格（[onPicked] 非空）：**规则字体**选择——整页与
+ *   阅读模式同形（只列字体文件），表头多一行「默认」（不指定字体）；
+ *   点选或选「默认」经 [onPicked] 回传（null = 默认）即返回，不写任何
+ *   阅读区域；反显与定位按 [selectedPath]（草稿当前值）。
  *
  * 共有行为：
  * - 字体行三行文字：字体名（去扩展名，与阅读器字体配置弹层同口径）+
@@ -126,21 +132,27 @@ internal const val FONT_SCALE_NEUTRAL = 10
 fun FontSettingsRoute(
     fromReader: Boolean,
     onBack: () -> Unit,
+    area: ReaderFontArea = ReaderFontArea.BODY,
+    /** 规则字体选择模式：非空时点选（或选「默认」）经它回传并返回，不写任何阅读区域。 */
+    onPicked: ((String?) -> Unit)? = null,
+    /** 规则模式反显：当前选中的字体 path（null = 默认）。 */
+    selectedPath: String? = null,
 ) {
     val engine = EInkEngineRegistry.readerEngine
     val globalSettings = EInkEngineRegistry.globalSettings
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    val rulePick = onPicked != null
 
     // 字体文件列表（宿主字体文件夹枚举，按字体名升序）：进入时拉取，
     // SAF 换文件夹后重拉；fontsLoaded = 枚举完成（空文件夹与加载中区分
     // 定位/空态判定）
     var fontOptions by remember { mutableStateOf<List<ReaderFontOption>>(emptyList()) }
     var fontsLoaded by remember { mutableStateOf(false) }
-    // 阅读模式反显：当前选中的文件字体 path（引擎样式快照初值，选择后
+    // 阅读模式反显：[area] 当前选中的文件字体 path（引擎样式快照初值，选择后
     // 按引擎回读乐观更新）
     var selectedReaderPath by remember {
-        mutableStateOf((engine.currentStyle().bodyFont as? ReaderFontSelection.File)?.path)
+        mutableStateOf((area.selectionOf(engine.currentStyle()) as? ReaderFontSelection.File)?.path)
     }
     // 「我的」模式反显：自定义字体对应的列表项源 path + 系统预设选中档
     // （null = 自定义字体在场，预设项不亮）
@@ -148,8 +160,9 @@ fun FontSettingsRoute(
     var selectedPreset by remember {
         mutableStateOf(if (globalSettings.hasCustomAppFont) null else 0)
     }
-    // 系统预设项（「我的」模式表头）：宿主声明档位，未知档位忽略
-    val presets = if (fromReader) {
+    // 系统预设项（「我的」模式表头）：宿主声明档位，未知档位忽略；规则
+    // 模式与阅读模式一样不渲染预设
+    val presets = if (fromReader || rulePick) {
         emptyList()
     } else {
         globalSettings.supportedAppFontPresets.filter { it in APP_FONT_PRESET_RANGE }
@@ -179,11 +192,14 @@ fun FontSettingsRoute(
         }
     }
 
-    // 顶部示例文字的预览字体 = 当前选中字体（阅读模式=引擎样式、我的
-    // 模式=反显源 path），点选/预设切换即时跟随；null = 平台默认
-    val previewFontFamilies = rememberFontFamilies(
-        if (fromReader) selectedReaderPath else selectedListPath
-    )
+    // 顶部示例文字的预览字体 = 当前选中字体（规则模式=草稿反显、阅读
+    // 模式=引擎样式、我的模式=反显源 path），点选/预设切换即时跟随；null = 平台默认
+    val activeSelectedPath = when {
+        rulePick -> selectedPath
+        fromReader -> selectedReaderPath
+        else -> selectedListPath
+    }
+    val previewFontFamilies = rememberFontFamilies(activeSelectedPath)
 
     LaunchedEffect(Unit) {
         fontOptions = withContext(Dispatchers.IO) {
@@ -211,23 +227,39 @@ fun FontSettingsRoute(
         }
     }
 
-    // 路由分流见本函数 KDoc：阅读字体=统一写径+记录最近+应用后返回；
-    // 应用字体=端口 fire-and-forget+停留本页（界面字体实时重渲染即反馈）
+    // 路由分流见本函数 KDoc：规则字体=回传草稿+返回（不写阅读区域）；
+    // 阅读字体=按区域写入+应用后返回；应用字体=端口 fire-and-forget+停留
+    // 本页（界面字体实时重渲染即反馈）
     val onSelect: (ReaderFontOption) -> Unit = { option ->
-        if (fromReader) {
-            globalSettings.recentFontPathsEncoding =
-                encodeRecentFontPaths(listOf(option.path))
-            engine.applyStyle(
-                engine.currentStyle().withUnifiedFont(ReaderFontSelection.File(option.path))
-            )
-            selectedReaderPath =
-                (engine.currentStyle().bodyFont as? ReaderFontSelection.File)?.path
-            onBack()
-        } else {
-            globalSettings.setAppFont(option.path)
-            selectedListPath = option.path
-            selectedPreset = null
+        when {
+            rulePick -> {
+                onPicked(option.path)
+                onBack()
+            }
+            fromReader -> {
+                if (area == ReaderFontArea.BODY) {
+                    globalSettings.recentFontPathsEncoding =
+                        encodeRecentFontPaths(listOf(option.path))
+                }
+                engine.applyStyle(
+                    area.withSelection(engine.currentStyle(), ReaderFontSelection.File(option.path))
+                )
+                selectedReaderPath =
+                    (area.selectionOf(engine.currentStyle()) as? ReaderFontSelection.File)?.path
+                onBack()
+            }
+            else -> {
+                globalSettings.setAppFont(option.path)
+                selectedListPath = option.path
+                selectedPreset = null
+            }
         }
+    }
+
+    // 规则模式的表头「默认」行（不指定字体 = 规则不改字体）；仅规则模式渲染
+    val onSelectDefault: () -> Unit = {
+        onPicked?.invoke(null)
+        onBack()
     }
 
     // 系统预设项选中（0 = 系统默认 = 清除自定义）：fire-and-forget，本页
@@ -239,11 +271,16 @@ fun FontSettingsRoute(
     }
 
     FontSettingsScreen(
+        title = when {
+            rulePick -> "选择字体"
+            fromReader && area != ReaderFontArea.BODY -> "${area.label}字体"
+            else -> "字体设置"
+        },
         fontOptions = fontOptions,
         fontsLoaded = fontsLoaded,
         presets = presets,
-        showPreviewSection = !fromReader,
-        selectedFontPath = if (fromReader) selectedReaderPath else selectedListPath,
+        showPreviewSection = !fromReader && !rulePick,
+        selectedFontPath = activeSelectedPath,
         selectedPreset = if (fromReader) null else selectedPreset,
         pendingScale = pendingScale,
         previewFontFamilies = previewFontFamilies,
@@ -252,6 +289,7 @@ fun FontSettingsRoute(
         onScaleStep = onScaleStep,
         onSelect = onSelect,
         onSelectPreset = onSelectPreset,
+        onSelectDefault = if (rulePick) onSelectDefault else null,
         // 宿主钩子优先（无 DocumentsUI 设备的宿主自研选择 UI 接管）；
         // 回落模块自带 SAF 选择器（OpenDocumentTree）。两条路径的结果
         // 处理一致：持久化文件夹 + 重拉字体列表
@@ -285,6 +323,7 @@ fun FontSettingsRoute(
  */
 @Composable
 private fun FontSettingsScreen(
+    title: String,
     fontOptions: List<ReaderFontOption>,
     fontsLoaded: Boolean,
     presets: List<Int>,
@@ -298,6 +337,8 @@ private fun FontSettingsScreen(
     onScaleStep: (Int) -> Unit,
     onSelect: (ReaderFontOption) -> Unit,
     onSelectPreset: (Int) -> Unit,
+    /** 规则字体模式表头的「默认」行；null 不渲染。 */
+    onSelectDefault: (() -> Unit)?,
     onPickFolder: () -> Unit,
     onBack: () -> Unit,
 ) {
@@ -353,7 +394,7 @@ private fun FontSettingsScreen(
                 .height(56.dp),
             contentAlignment = Alignment.Center,
         ) {
-            EInkText(text = "字体设置", style = EInkTheme.typography.titleLarge)
+            EInkText(text = title, style = EInkTheme.typography.titleLarge)
         }
         EInkHorizontalDivider()
 
@@ -419,13 +460,14 @@ private fun FontSettingsScreen(
             EInkHorizontalDivider()
         }
 
-        // 列表区 / 空态（翻页只作用于本区）
+        // 列表区 / 空态（翻页只作用于本区）；规则模式表头多一行「默认」，
+        // 永不为空态
         Box(
             modifier = Modifier
                 .weight(1f)
                 .fillMaxWidth(),
         ) {
-            if (fontsLoaded && fontOptions.isEmpty() && presets.isEmpty()) {
+            if (fontsLoaded && fontOptions.isEmpty() && presets.isEmpty() && onSelectDefault == null) {
                 Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                     EInkText(
                         text = "文件夹内暂无 .ttf/.otf 字体",
@@ -455,6 +497,18 @@ private fun FontSettingsScreen(
                                 fonts = null,
                                 selected = selectedPreset == preset,
                                 onClick = { onSelectPreset(preset) },
+                            )
+                        }
+                    }
+                    // 规则字体模式的表头「默认」行：不指定字体（规则不改字体），
+                    // 平台默认字体渲染，选中即回传 null
+                    onSelectDefault?.let { pickDefault ->
+                        item(key = "rule-default") {
+                            FontListRow(
+                                label = "默认",
+                                fonts = null,
+                                selected = selectedFontPath == null,
+                                onClick = pickDefault,
                             )
                         }
                     }

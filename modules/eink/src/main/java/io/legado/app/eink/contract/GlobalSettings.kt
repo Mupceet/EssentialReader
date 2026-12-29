@@ -214,6 +214,17 @@ interface GlobalSettings {
     val hideNavigationBar: Boolean get() = false
 
     /**
+     * 排版配置是否所有书籍共用（宿主「共享排版」开关，与完整模式同键）。
+     * 只读——开关本身在宿主阅读设置界面修改；false = 按书保存。
+     *
+     * 模块用它提示作用范围（设置弹框里标出「所有书籍共用这套排版」），
+     * 不参与任何写径判定。
+     *
+     * 默认实现（旧宿主）恒 false：按书保存，不显示提示。
+     */
+    val sharedLayout: Boolean get() = false
+
+    /**
      * 段评气泡参与排版（E-Ink 自有界面偏好：嵌入式宿主以自有键
      * `einkShowReviewBubbles` 落宿主侧自有 prefs 文件 eink_preferences；
      * 完整模式排版工厂同值消费，两轨一致；默认 true）。

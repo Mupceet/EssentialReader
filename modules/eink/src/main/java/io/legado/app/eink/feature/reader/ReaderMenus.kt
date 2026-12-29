@@ -19,7 +19,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -32,9 +32,6 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import io.legado.app.eink.R
 import io.legado.app.eink.contract.PageTurnRippleMode
-import io.legado.app.eink.contract.ReaderStyleCatalog
-import io.legado.app.eink.contract.ReaderStyleParamIds as Ids
-import io.legado.app.eink.contract.ReaderTextStyle
 import io.legado.app.eink.designsystem.R as DesignSystemR
 import io.legado.app.eink.designsystem.content.EInkHorizontalDivider
 import io.legado.app.eink.designsystem.content.EInkListItem
@@ -42,7 +39,6 @@ import io.legado.app.eink.designsystem.content.EInkText
 import io.legado.app.eink.designsystem.content.einkVerticalScroll
 import io.legado.app.eink.designsystem.control.EInkButton
 import io.legado.app.eink.designsystem.control.EInkCloseButton
-import io.legado.app.eink.designsystem.control.EInkDialog
 import io.legado.app.eink.designsystem.control.EInkSegmentedButton
 import io.legado.app.eink.designsystem.control.EInkSliderRow
 import io.legado.app.eink.designsystem.control.EInkSteppedSlider
@@ -61,7 +57,6 @@ import io.legado.app.eink.designsystem.theme.EInkShapes
 import io.legado.app.eink.designsystem.theme.EInkSpacing
 import io.legado.app.eink.designsystem.theme.EInkTheme
 import kotlin.math.abs
-import kotlin.math.roundToInt
 
 /** 设置面板类型（UI 局部状态，见 Route 中的 remember）。 */
 internal enum class ReaderPanel { LAYOUT, PROGRESS, OTHER, CACHE }
@@ -70,9 +65,9 @@ internal enum class ReaderPanel { LAYOUT, PROGRESS, OTHER, CACHE }
  * 打开期间顶栏保持可见的面板：缓存——经顶栏按钮进入（收起顶栏反而切断
  * 入口）且无顶部反馈需求。进度与翻页面板期顶栏必须隐藏：跳章后新章
  * 首页的章节标题行渲染在正文顶部，顶栏（不透明 surface）会盖住这条
- * 「跳到了哪一章」的反馈；排版/其它面板同理隐藏，保持页眉等顶部调参
- * 预览不被遮挡。顶栏可见性与状态栏强制显示例外（Route 的 topBarShown）
- * 均以本属性为准。
+ * 「跳到了哪一章」的反馈；其它面板同理隐藏，保持页眉等顶部调参
+ * 预览不被遮挡。排版弹框期顶栏随弹框条件隐藏（Route 的 topBarShown）。
+ * 顶栏可见性与状态栏强制显示例外均以本属性为准。
  */
 internal val ReaderPanel.keepsTopBar: Boolean
     get() = this == ReaderPanel.CACHE
@@ -573,10 +568,10 @@ internal fun ReaderPanelContainer(
 }
 
 // ====================================================================
-// 排版参数面板（5 行档位滑条 + 三入口行）
+// 排版参数面板（首层：正文字体四段按钮 + 四个快捷滑条 + 边距 / 更多入口）
 // ====================================================================
 
-/** 三入口行：一行多枚等宽文本按钮（字体配置/信息配置/边距调整）。 */
+/** 入口行：一行多枚等宽文本按钮。 */
 @Composable
 private fun StyleEntryRow(entries: List<Pair<String, () -> Unit>>) {
     Row(
@@ -598,208 +593,38 @@ private fun StyleEntryRow(entries: List<Pair<String, () -> Unit>>) {
 }
 
 /**
- * 排版面板：5 行档位滑条（字号/字距/缩进/行距/段距，值域来自协商
- * 目录）+ 一行入口按钮（字体配置/信息配置/边距调整，按目录可用性
- * 显隐）。三个弹层均为居中透明卡片，实时预览不被遮挡。
+ * 排版面板（首层）：正文字体四段按钮 + 最常调的参数（[ReaderQuickTypography]
+ * 决定显示哪几项）+ 入口按钮「边距调整」「更多排版设置」。字体按钮在四个快捷
+ * 滑条上方，左侧「字体」标签与滑条标签列对齐，四段均分余下宽度；选「自定义」
+ * 只进字体设置页，本行不展开字体名。弹框是完整能力面板，与面板两边重复展示、
+ * 不去重。面板不加遮罩，调参时阅读内容保持可见、实时预览。
  */
 @Composable
 internal fun ReaderLayoutPanel(
-    catalog: ReaderStyleCatalog,
-    style: ReaderTextStyle,
-    onSetTextSize: (Int) -> Unit,
-    onSetLetterSpacing: (Int) -> Unit,
-    onSetIndent: (Int) -> Unit,
-    onSetLineSpacing: (Int) -> Unit,
-    onSetParagraphSpacing: (Int) -> Unit,
-    onOpenFonts: () -> Unit,
-    onOpenInfo: () -> Unit,
+    view: ReaderTypographyView,
+    data: ReaderTypographyRowData,
+    actions: ReaderTypographyActions,
+    onOpenTypography: () -> Unit,
     onOpenMargins: () -> Unit,
 ) {
-    EInkSliderRow(
-        label = "字号",
-        value = style.textSize,
-        valueRange = catalog.intRange(Ids.BODY_SIZE),
-        thumbLabel = { "$it" },
-        onSetValue = onSetTextSize,
-    )
-    val lsRange = catalog.floatStepIndexRange(Ids.BODY_LETTER_SPACING, LETTER_SPACING_STEP)
-    EInkSliderRow(
-        label = "字距",
-        value = (style.letterSpacing / LETTER_SPACING_STEP).roundToInt()
-            .coerceIn(lsRange.first, lsRange.last),
-        valueRange = lsRange,
-        thumbLabel = { "%.2f".format(it * LETTER_SPACING_STEP) },
-        onSetValue = onSetLetterSpacing,
-    )
-    EInkSliderRow(
-        label = "缩进",
-        value = style.indentChars,
-        valueRange = catalog.intRange(Ids.BODY_INDENT),
-        thumbLabel = { "${it}字" },
-        onSetValue = onSetIndent,
-    )
-    EInkSliderRow(
-        label = "行距",
-        value = style.lineSpacing,
-        valueRange = catalog.intRange(Ids.BODY_LINE_SPACING),
-        thumbLabel = { "%.1f倍".format(it / 10f) },
-        onSetValue = onSetLineSpacing,
-    )
-    EInkSliderRow(
-        label = "段距",
-        value = style.paragraphSpacing,
-        valueRange = catalog.intRange(Ids.BODY_PARAGRAPH_SPACING),
-        thumbLabel = { "%.1f行".format(it / 10f) },
-        onSetValue = onSetParagraphSpacing,
-    )
-    val entries = buildList {
-        val fontReady = catalog.available(Ids.BODY_FONT) || catalog.available(Ids.TITLE_FONT) ||
-            catalog.available(Ids.HEADER_FONT)
-        val infoReady = catalog.available(Ids.TITLE_MODE) || catalog.available(Ids.TITLE_SIZE) ||
-            catalog.available(Ids.HEADER_SIZE) || catalog.available(Ids.HEADER_MODE) ||
-            catalog.available(Ids.FOOTER_SIZE)
-        if (fontReady) add("字体配置" to onOpenFonts)
-        if (infoReady) add("信息配置" to onOpenInfo)
-        add("边距调整" to onOpenMargins)
-    }
-    StyleEntryRow(entries)
-}
-
-// ====================================================================
-// 边距调整弹框（屏幕居中，内含 正文/页眉/页脚 三 Tab）
-// ====================================================================
-
-/**
- * 边距调整弹框：屏幕居中的卡片，四周透明 —— 页眉/页脚/正文边距
- * 调整时实时可见效果（档位滑条，逐 dp 可调）。经 [EInkDialog] 面板
- * 形态承载（关 scrim 透出阅读内容）。
- *
- * 内含三个 Tab：正文 / 页眉 / 页脚，每个 Tab 各 4 行档位滑条：
- * 上边距、下边距、左边距、右边距。× / 系统返回经 [onClose] 回到
- * 排版展开态；点击弹框外空白区域经 [onBackdropClick] 一次性收起
- * 到干净阅读界面。
- */
-@Composable
-internal fun ReaderMarginDialog(
-    catalog: ReaderStyleCatalog,
-    style: ReaderTextStyle,
-    onSetPaddingTop: (Int) -> Unit,
-    onSetPaddingBottom: (Int) -> Unit,
-    onSetPaddingLeft: (Int) -> Unit,
-    onSetPaddingRight: (Int) -> Unit,
-    onSetHeaderPaddingTop: (Int) -> Unit,
-    onSetHeaderPaddingBottom: (Int) -> Unit,
-    onSetHeaderPaddingLeft: (Int) -> Unit,
-    onSetHeaderPaddingRight: (Int) -> Unit,
-    onSetFooterPaddingTop: (Int) -> Unit,
-    onSetFooterPaddingBottom: (Int) -> Unit,
-    onSetFooterPaddingLeft: (Int) -> Unit,
-    onSetFooterPaddingRight: (Int) -> Unit,
-    onClose: () -> Unit,
-    onBackdropClick: () -> Unit,
-) {
-    var selectedTab by remember { mutableIntStateOf(0) }
-    EInkDialog(
-        onDismiss = onClose,
-        title = "边距调整",
-        onClose = onClose,
-        onBackdropClick = onBackdropClick,
-        showActions = false,
-        // 页签行放面板级插槽（无横向内边距）：底部结构线与标题分隔线一样
-        // 通到面板左右边缘。放进 content 会被其横向内边距收进去，线两端
-        // 各留一段边距（真机反馈）
-        belowTitle = {
-            EInkTabs(
-                labels = listOf("正文", "页眉", "页脚"),
-                selectedIndex = selectedTab,
-                onSelect = { selectedTab = it },
-            )
-        },
-    ) {
-        when (selectedTab) {
-            0 -> MarginRows(
-                topDp = style.paddingTop,
-                bottomDp = style.paddingBottom,
-                leftDp = style.paddingLeft,
-                rightDp = style.paddingRight,
-                maxVertical = catalog.intRange(Ids.BODY_PADDING_TOP).last,
-                maxHorizontal = catalog.intRange(Ids.BODY_PADDING_LEFT).last,
-                onSetTop = onSetPaddingTop,
-                onSetBottom = onSetPaddingBottom,
-                onSetLeft = onSetPaddingLeft,
-                onSetRight = onSetPaddingRight,
-            )
-
-            1 -> MarginRows(
-                topDp = style.headerPaddingTop,
-                bottomDp = style.headerPaddingBottom,
-                leftDp = style.headerPaddingLeft,
-                rightDp = style.headerPaddingRight,
-                maxVertical = catalog.intRange(Ids.HEADER_PADDING_TOP).last,
-                maxHorizontal = catalog.intRange(Ids.HEADER_PADDING_LEFT).last,
-                onSetTop = onSetHeaderPaddingTop,
-                onSetBottom = onSetHeaderPaddingBottom,
-                onSetLeft = onSetHeaderPaddingLeft,
-                onSetRight = onSetHeaderPaddingRight,
-            )
-
-            else -> MarginRows(
-                topDp = style.footerPaddingTop,
-                bottomDp = style.footerPaddingBottom,
-                leftDp = style.footerPaddingLeft,
-                rightDp = style.footerPaddingRight,
-                maxVertical = catalog.intRange(Ids.FOOTER_PADDING_TOP).last,
-                maxHorizontal = catalog.intRange(Ids.FOOTER_PADDING_LEFT).last,
-                onSetTop = onSetFooterPaddingTop,
-                onSetBottom = onSetFooterPaddingBottom,
-                onSetLeft = onSetFooterPaddingLeft,
-                onSetRight = onSetFooterPaddingRight,
+    val chineseConverterSupported =
+        io.legado.app.eink.contract.EInkEngineRegistry.globalSettings.supportsChineseConverter
+    ReaderQuickFontRow(selection = view.style.bodyFont, actions = actions)
+    quickTypographyRows(view, chineseConverterSupported).forEach { row ->
+        key(row) {
+            ReaderQuickSliderRow(
+                item = row.items.single(),
+                catalog = view.catalog,
+                data = data,
+                actions = actions,
             )
         }
     }
-}
-
-/** 单个区域的边距 4 行档位滑条：上边距、下边距、左边距、右边距。 */
-@Composable
-private fun MarginRows(
-    topDp: Int,
-    bottomDp: Int,
-    leftDp: Int,
-    rightDp: Int,
-    maxVertical: Int,
-    maxHorizontal: Int,
-    onSetTop: (Int) -> Unit,
-    onSetBottom: (Int) -> Unit,
-    onSetLeft: (Int) -> Unit,
-    onSetRight: (Int) -> Unit,
-) {
-    EInkSliderRow(
-        label = "上边距",
-        value = topDp,
-        valueRange = 0..maxVertical,
-        thumbLabel = { "$it" },
-        onSetValue = onSetTop,
-    )
-    EInkSliderRow(
-        label = "下边距",
-        value = bottomDp,
-        valueRange = 0..maxVertical,
-        thumbLabel = { "$it" },
-        onSetValue = onSetBottom,
-    )
-    EInkSliderRow(
-        label = "左边距",
-        value = leftDp,
-        valueRange = 0..maxHorizontal,
-        thumbLabel = { "$it" },
-        onSetValue = onSetLeft,
-    )
-    EInkSliderRow(
-        label = "右边距",
-        value = rightDp,
-        valueRange = 0..maxHorizontal,
-        thumbLabel = { "$it" },
-        onSetValue = onSetRight,
+    StyleEntryRow(
+        listOf(
+            "边距调整" to onOpenMargins,
+            "更多排版设置" to onOpenTypography,
+        ),
     )
 }
 

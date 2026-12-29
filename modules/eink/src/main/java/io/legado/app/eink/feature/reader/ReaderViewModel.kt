@@ -24,6 +24,7 @@ import io.legado.app.eink.contract.ReaderEngine
 import io.legado.app.eink.contract.ReaderEngine.ReaderInPageNoteResult
 import io.legado.app.eink.contract.ReaderSourceInfo
 import io.legado.app.eink.contract.ReaderEngineCallback
+import io.legado.app.eink.contract.ReaderFontArea
 import io.legado.app.eink.contract.ReaderFontOption
 import io.legado.app.eink.contract.ReaderFontSelection
 import io.legado.app.eink.contract.ReaderMarkingDetail
@@ -219,20 +220,6 @@ internal fun sortFontOptions(options: List<ReaderFontOption>): List<ReaderFontOp
             .takeIf { it != 0 } ?: a.name.compareTo(b.name)
     }
 }
-
-/**
- * 统一字体写径快照：正文直选、标题/页眉归位「跟随正文」（页脚经
- * applyHeaderStyle 跟随页眉）——选字体时由桥展开为同一路径；正文选系统
- * 预设时跟随者回落空串（宿主语义）。阅读器字体配置弹层（setReaderFont）
- * 与独立字体设置页（FontSettingsScreen）共用，保证两侧写径不漂移。
- */
-internal fun ReaderTextStyle.withUnifiedFont(
-    selection: ReaderFontSelection,
-): ReaderTextStyle = copy(
-    bodyFont = selection,
-    titleFont = ReaderFontSelection.FollowBody,
-    headerFont = ReaderFontSelection.FollowBody,
-)
 
 /**
  * 阅读器 ViewModel。
@@ -1114,18 +1101,112 @@ class ReaderViewModel(application: Application) : AndroidViewModel(application),
         it.copy(footerPaddingBottom = styleCatalog.clampInt(Ids.FOOTER_PADDING_BOTTOM, value))
     }
 
-    // ---- 协商扩展参数（目录可用性由 UI 入口判定，VM 只管写） ----
+    // ---- 协商扩展参数（目录可用性由页面定义层判定，VM 只管写） ----
 
-    /** 统一字体：正文/标题/页眉（页脚经 applyHeaderStyle 跟随页眉）完全
-     *  一致（写径见 [withUnifiedFont]）。选中文件字体时同步记录最近选择
-     *  （弹框反显数据源；独立字体设置页入口写径同款）。 */
-    fun setReaderFont(selection: ReaderFontSelection) {
+    /**
+     * 正文字体：标题/页眉跟随态保持跟随、已自定义的不动（统一写径见
+     * [ReaderFontArea.withSelection]）。选中文件字体时同步记录最近选择
+     * （独立字体设置页入口写径同款）。
+     */
+    fun setBodyFont(selection: ReaderFontSelection) {
         if (selection is ReaderFontSelection.File) {
             _recentFontPaths.value = listOf(selection.path)
             EInkEngineRegistry.globalSettings.recentFontPathsEncoding =
                 encodeRecentFontPaths(_recentFontPaths.value)
         }
-        applyStyleChange { it.withUnifiedFont(selection) }
+        applyStyleChange { ReaderFontArea.BODY.withSelection(it, selection) }
+    }
+
+    /** 标题字体：[ReaderFontSelection.FollowBody] = 跟随正文，[ReaderFontSelection.File] = 自定义。 */
+    fun setTitleFont(selection: ReaderFontSelection) = applyStyleChange {
+        it.copy(titleFont = selection)
+    }
+
+    /** 页眉字体：语义同 [setTitleFont]。 */
+    fun setHeaderFont(selection: ReaderFontSelection) = applyStyleChange {
+        it.copy(headerFont = selection)
+    }
+
+    /** 正文斜体（合成斜体跨桥渲染；变更需重建页快照，走重排路径）。 */
+    fun setBodyItalic(value: Boolean) = applyStyleChange { it.copy(bodyItalic = value) }
+
+    // ---- 整页文字下划线族：线型、线宽、离字间距、撑满整行（虚线档第二期开放）----
+
+    fun setBodyUnderline(enabled: Boolean) = applyStyleChange {
+        it.copy(bodyUnderline = enabled)
+    }
+
+    fun setBodyUnderlineWidth(value: Int) = applyStyleChange {
+        it.copy(bodyUnderlineWidth = styleCatalog.clampInt(Ids.BODY_UNDERLINE_WIDTH, value))
+    }
+
+    fun setBodyUnderlineOffset(value: Int) = applyStyleChange {
+        it.copy(bodyUnderlineOffset = styleCatalog.clampInt(Ids.BODY_UNDERLINE_OFFSET, value))
+    }
+
+    fun setBodyUnderlineExtend(value: Boolean) = applyStyleChange {
+        it.copy(bodyUnderlineExtend = value)
+    }
+
+    // ---- 0.8.7 入账：虚线档、两端/底部对齐（全局）----
+
+    fun setBodyUnderlineDashed(value: Boolean) = applyStyleChange {
+        it.copy(bodyUnderlineDashed = value)
+    }
+
+    /** 虚线墨长 / 空白长度（px；目录按整数档位）。 */
+    fun setBodyUnderlineDashOn(value: Int) = applyStyleChange {
+        it.copy(bodyUnderlineDashOn = value.toFloat())
+    }
+
+    fun setBodyUnderlineDashOff(value: Int) = applyStyleChange {
+        it.copy(bodyUnderlineDashOff = value.toFloat())
+    }
+
+    /** 文字两端对齐 / 文字底部对齐：宿主**全局**阅读设置，不随书。 */
+    fun setBodyFullJustify(value: Boolean) = applyStyleChange { it.copy(bodyFullJustify = value) }
+
+    fun setBodyBottomJustify(value: Boolean) = applyStyleChange { it.copy(bodyBottomJustify = value) }
+
+    // ---- 标题留白与行距 ----
+
+    fun setTitleTopSpacing(value: Int) = applyStyleChange {
+        it.copy(titleTopSpacing = styleCatalog.clampInt(Ids.TITLE_TOP_SPACING, value))
+    }
+
+    /** 标题下边距 = 标题与正文之间的距离（引擎里是同一段留白）。 */
+    fun setTitleBottomSpacing(value: Int) = applyStyleChange {
+        it.copy(titleBottomSpacing = styleCatalog.clampInt(Ids.TITLE_BOTTOM_SPACING, value))
+    }
+
+    fun setTitleLineSpacing(value: Int) = applyStyleChange {
+        it.copy(titleLineSpacing = styleCatalog.clampInt(Ids.TITLE_LINE_SPACING, value))
+    }
+
+    // ---- 标题分段（按符号/按正则的分段符是文本参数，第二期开放）----
+
+    /** 分段模式：0 关闭 / 1 按位置 / 2 按符号 / 3 按正则（宿主同构）。 */
+    fun setTitleSegmentMode(value: Int) = applyStyleChange {
+        it.copy(titleSegmentMode = value.coerceIn(0, 3))
+    }
+
+    fun setTitleSegmentDistance(value: Int) = applyStyleChange {
+        it.copy(titleSegmentDistance = styleCatalog.clampInt(Ids.TITLE_SEGMENT_DISTANCE, value))
+    }
+
+    /** 标题分段判断符（按符号 / 按正则模式的分段规则）；录入框已校验合法性。 */
+    fun setTitleSegmentDelimiter(value: String) = applyStyleChange {
+        it.copy(titleSegmentDelimiter = value)
+    }
+
+    /** 次行缩放按 0.1 步进索引设置。 */
+    fun setTitleSegmentScale(step: Int) = applyStyleChange {
+        val range = styleCatalog.floatStepIndexRange(Ids.TITLE_SEGMENT_SCALE, SEGMENT_SCALE_STEP)
+        it.copy(titleSegmentScale = step.coerceIn(range.first, range.last) * SEGMENT_SCALE_STEP)
+    }
+
+    fun setTitleSegmentSpacing(value: Int) = applyStyleChange {
+        it.copy(titleSegmentSpacing = styleCatalog.clampInt(Ids.TITLE_SEGMENT_SPACING, value))
     }
 
     fun setBodyWeight(value: Int) = applyStyleChange {
@@ -1159,13 +1240,10 @@ class ReaderViewModel(application: Application) : AndroidViewModel(application),
         }
     }
 
-    /** 页眉/页脚字号统一调节：同时写两侧（宿主 applyHeaderStyle 任一
-     *  状态下两端字号一致；页脚经 extent 推导行高）。 */
-    fun setTipSize(value: Int) = applyStyleChange {
-        it.copy(
-            headerSize = styleCatalog.clampInt(Ids.HEADER_SIZE, value),
-            footerSize = styleCatalog.clampInt(Ids.FOOTER_SIZE, value),
-        )
+    /** 页眉字号：只写页眉（页脚字号经宿主 applyHeaderStyle 跟随页眉；独立的
+     *  页脚字号行第二期开放）。 */
+    fun setHeaderSize(value: Int) = applyStyleChange {
+        it.copy(headerSize = styleCatalog.clampInt(Ids.HEADER_SIZE, value))
     }
 
     /** 页眉模式：0 随状态栏 / 1 显示 / 2 隐藏（宿主 HeaderMode 同构）；
@@ -1181,6 +1259,37 @@ class ReaderViewModel(application: Application) : AndroidViewModel(application),
         updateTipInfo()
     }
 
+    /** 页眉/页脚分割线显隐（0.8.2 起模块两渲染面按快照样式画线）。 */
+    fun setHeaderDivider(value: Boolean) = applyStyleChange { it.copy(headerDivider = value) }
+
+    fun setFooterDivider(value: Boolean) = applyStyleChange { it.copy(footerDivider = value) }
+
+    // ---- 0.8.7 入账：槽位内容类型、页脚跟随页眉 ----
+
+    /**
+     * 页眉/页脚槽位内容类型（宿主 ReadTipType 同构）。只换槽位文本、不改
+     * 占位高度——目录标为不影响分页，不触发重排；随后重算槽位文本即时生效。
+     */
+    internal fun setTipContent(item: ReaderTypographyItem, value: Int) {
+        applyStyleChange { item.withContentValue(it, value) }
+        updateTipInfo()
+    }
+
+    /** 页脚是否应用页眉样式（字体与字号跟随页眉；宿主 applyHeaderStyle）。 */
+    fun setFooterFollowHeader(value: Boolean) = applyStyleChange {
+        it.copy(footerFollowHeader = value)
+    }
+
+    /** 页脚字体：跟随正文 / 自定义字体文件（「跟随页眉」关闭时才独立生效）。 */
+    fun setFooterFont(selection: ReaderFontSelection) = applyStyleChange {
+        it.copy(footerFont = selection)
+    }
+
+    /** 页脚字号：写页脚独立值（「跟随页眉」关闭时才独立生效）。 */
+    fun setFooterSize(value: Int) = applyStyleChange {
+        it.copy(footerSize = styleCatalog.clampInt(Ids.FOOTER_SIZE, value))
+    }
+
     // ---- 字体列表（字体配置弹层数据源） ----
 
     private val _fontOptions = MutableStateFlow<List<ReaderFontOption>>(emptyList())
@@ -1188,10 +1297,9 @@ class ReaderViewModel(application: Application) : AndroidViewModel(application),
     /** 可选字体文件（宿主字体文件夹枚举）。 */
     val fontOptions = _fontOptions.asStateFlow()
 
-    /** 拉取字体文件列表（打开字体配置弹层时调用），按字体名升序。独立
-     *  字体设置页（自阅读页进入）经外部写径直接改 最近字体记录 + 引擎
-     *  样式（不经本 VM），返回重开弹层时在此一并重同步——「当前字体」
-     *  反显与选中高亮不残留旧值。 */
+    /** 拉取字体文件列表（打开更多排版设置弹框时调用），按字体名升序。独立
+     *  字体设置页（自阅读页进入）经外部写径直接改引擎样式（不经本 VM），
+     *  返回重开弹框时在此一并重同步——字体名反显不残留旧值。 */
     fun loadFontOptions() {
         viewModelScope.launch(Dispatchers.IO) {
             _fontOptions.value = sortFontOptions(engine.availableFonts())
@@ -1201,15 +1309,7 @@ class ReaderViewModel(application: Application) : AndroidViewModel(application),
         }
     }
 
-    /** 设置字体文件夹（SAF tree uri）并刷新字体列表（按字体名升序）。 */
-    fun setFontFolder(uri: String) {
-        viewModelScope.launch(Dispatchers.IO) {
-            engine.setFontFolder(uri)
-            _fontOptions.value = sortFontOptions(engine.availableFonts())
-        }
-    }
-
-    /** 最近选中的文件字体（至多一个）：弹框反显数据源。写路径 fire-and-forget
+    /** 最近选中的文件字体（至多一个）。写路径 fire-and-forget
      *  （getter 不保证立即可见新值），展示以本乐观状态背书。 */
     private val _recentFontPaths = MutableStateFlow(
         decodeRecentFontPaths(EInkEngineRegistry.globalSettings.recentFontPathsEncoding)
@@ -1690,6 +1790,9 @@ internal fun autoPageDurationMillis(intervalSec: Int, contentFillRatio: Float): 
 
 /** 字距档位滑条的实际步进（实际字距 = 步进索引 × [LETTER_SPACING_STEP]）。 */
 internal const val LETTER_SPACING_STEP = 0.05f
+
+/** 次行缩放档位滑条的实际步进（实际缩放 = 步进索引 × [SEGMENT_SCALE_STEP]）。 */
+internal const val SEGMENT_SCALE_STEP = 0.1f
 
 /**
  * 当前时刻到下一分钟边界的延迟（页眉时钟对齐用）：整分时刻不零延迟

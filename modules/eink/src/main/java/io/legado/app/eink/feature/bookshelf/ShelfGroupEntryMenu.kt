@@ -106,6 +106,7 @@ internal fun GroupNameEditDialog(
         onDismiss = onDismiss,
         title = title,
         onConfirm = if (blank) null else ({ onConfirm(textValue.text) }),
+        scrim = true,
     ) {
         Row(
             modifier = Modifier

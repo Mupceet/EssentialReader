@@ -83,11 +83,16 @@ class EInkKeyEventHub {
  * 键集（宿主快照桥接，实时生效）与页内模态在场状态后委托同包纯函数
  * 语义（[pagingKeyEvent]，见其 KDoc）。自定义键优先于标准翻页键
  * 与音量键且不受音量开关控制；标准翻页键同样不受音量开关控制。
+ *
+ * [modalPresent] 默认取页内模态在场状态（模态开着时按键放行系统）。自身
+ * 就是模态、又要把翻页键接给模态内分页区的调用方（如排版设置弹框）可
+ * 显式传入——通常传「除自身之外是否还有模态」，嵌套弹框开着时仍放行。
  */
 internal fun hubPagingKeyEvent(
     event: KeyEvent,
     onPageUp: () -> Unit,
     onPageDown: () -> Unit,
+    modalPresent: Boolean = EInkEngineRegistry.modalPresence.isPresent,
 ): Boolean = pagingKeyEvent(
     action = event.action,
     keyCode = event.keyCode,
@@ -95,7 +100,7 @@ internal fun hubPagingKeyEvent(
     volumePagingEnabled = EInkEngineRegistry.globalSettings.volumeKeyPage,
     prevKeyCodes = parseKeyCodes(EInkEngineRegistry.globalSettings.prevKeys),
     nextKeyCodes = parseKeyCodes(EInkEngineRegistry.globalSettings.nextKeys),
-    modalPresent = EInkEngineRegistry.modalPresence.isPresent,
+    modalPresent = modalPresent,
     onPageUp = onPageUp,
     onPageDown = onPageDown,
 )
