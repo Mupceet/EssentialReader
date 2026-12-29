@@ -25,11 +25,11 @@ import io.legado.app.eink.feature.reader.tipRowPaint
  * （页眉隐且有带高时）填垂直居中的书名——带高来自系统栏，非条带几何。
  * The system illustration is applied last at full target size.
  *
- * 返回前统一按 [rotationDegrees]（`Display.rotation × 90`，顺时针口径）
- * 旋入面板原生朝向——固件锁屏画布锁定在面板原生方向且原样显示 .rmb，
- * 横屏发布的图必须自带预旋。0 度原样返回。**插图例外**：贴图资源仅按
- * 竖版设计，旋转后按面板原生方向直贴（不随页面预旋、不缩放），横屏下
- * 贴图方向与正文方向相反是预期效果。
+ * 返回前按固件展示口径预旋落盘（[resolveReaderScreensaverPreRotateDegrees]）：
+ * 0/90/270 下固件按 0 度原样展示 .rmb，发布图自带对应顺时针预旋；180 下
+ * 固件自旋补偿，发布图保持窗口朝向原样（预旋会被二次旋转成整体倒置）。
+ * **插图例外**：贴图资源仅按竖版设计，随最终落盘画布直贴（不随页面
+ * 预旋、不缩放），90/270 横屏下贴图方向与正文方向相反是预期效果。
  */
 internal class ReaderScreensaverRenderer {
 
@@ -50,8 +50,8 @@ internal class ReaderScreensaverRenderer {
         // 封面为窗口朝向的背景层：横屏窗口统一等比 cover 铺满（全矩形
         // 拉伸会把竖版封面非均匀压扁），随页面一起预旋
         drawCoverFit(canvas, cover, targetWidthPx, targetHeightPx, illustrationPaint())
-        val panel = rotateToNaturalOrientation(bitmap, rotationDegrees)
-        return drawIllustrationAtPanelOrientation(panel, illustration)
+        val published = applyPublishPreRotation(bitmap, rotationDegrees)
+        return drawIllustrationFullBleed(published, illustration)
     }
 
     fun render(
@@ -119,8 +119,8 @@ internal class ReaderScreensaverRenderer {
         drawFooterBand(canvas, request, sourceWidth)
         canvas.restore()
 
-        val panel = rotateToNaturalOrientation(bitmap, rotationDegrees)
-        return drawIllustrationAtPanelOrientation(panel, illustration)
+        val published = applyPublishPreRotation(bitmap, rotationDegrees)
+        return drawIllustrationFullBleed(published, illustration)
     }
 
     /** 封面统一等比 cover 铺满：几何见 [resolveReaderScreensaverCoverFitRect]。 */
@@ -151,29 +151,31 @@ internal class ReaderScreensaverRenderer {
     }
 
     /**
-     * 插图直贴面板朝向（页面/封面预旋之后）：铺满面板画布。贴图资源
-     * 仅竖版设计且按面板原生尺寸发布——面板画布上即 1:1，与竖屏逐像素
-     * 一致；横屏下贴图方向与正文方向相反属预期，不做缩放避免放大/裁边。
+     * 插图全幅直贴最终落盘画布（页面/封面预旋之后）：不随页面预旋、
+     * 不缩放。画布竖向（0/180）时贴图与页面同向；90/270 横屏画布换向
+     * 后页面横置，贴图方向与正文方向相反属预期。
      */
-    private fun drawIllustrationAtPanelOrientation(panel: Bitmap, illustration: Bitmap?): Bitmap {
-        if (illustration == null || illustration.isRecycled) return panel
-        Canvas(panel).drawBitmap(
+    private fun drawIllustrationFullBleed(published: Bitmap, illustration: Bitmap?): Bitmap {
+        if (illustration == null || illustration.isRecycled) return published
+        Canvas(published).drawBitmap(
             illustration,
             null,
-            RectF(0f, 0f, panel.width.toFloat(), panel.height.toFloat()),
+            RectF(0f, 0f, published.width.toFloat(), published.height.toFloat()),
             illustrationPaint(),
         )
-        return panel
+        return published
     }
 
     /**
-     * 旋入面板原生朝向：90° 整数倍旋转是精确像素重排（不用过滤位图，
-     * 文字/贴图保持锐利），RGB_565 显式建画布——编码器强约束该配置。
-     * postRotate 绕原点旋转，非 0 角会把内容甩出负象限（画布留空全黑），
-     * 必须按旋转后的包围盒平移回正象限。源位图即用即弃由本函数回收，
-     * 调用方只持有返回值。
+     * 按固件展示口径预旋落盘画布（口径解析见
+     * [resolveReaderScreensaverPreRotateDegrees]）：90° 整数倍旋转是精确
+     * 像素重排（不用过滤位图，文字/贴图保持锐利），RGB_565 显式建画布
+     * ——编码器强约束该配置。postRotate 绕原点旋转，非 0 角会把内容甩出
+     * 负象限（画布留空全黑），必须按旋转后的包围盒平移回正象限。源位图
+     * 即用即弃由本函数回收，调用方只持有返回值。
      */
-    private fun rotateToNaturalOrientation(source: Bitmap, rotationDegrees: Int): Bitmap {
+    private fun applyPublishPreRotation(source: Bitmap, displayRotationDegrees: Int): Bitmap {
+        val rotationDegrees = resolveReaderScreensaverPreRotateDegrees(displayRotationDegrees)
         if (rotationDegrees == 0) return source
         val natural = resolveReaderScreensaverNaturalSize(
             windowWidthPx = source.width,

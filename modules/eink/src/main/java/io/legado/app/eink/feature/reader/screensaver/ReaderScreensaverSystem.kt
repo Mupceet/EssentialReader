@@ -80,9 +80,9 @@ internal class ReaderScreensaverSystem(context: Context) {
 
     /**
      * 当前显示旋转角（`Display.rotation × 90` → 0/90/180/270 度，顺时针
-     * 口径）。窗口朝向的屏保内容按此角度顺时针预旋后落盘为面板原生朝向
-     * 的 .rmb（与系统合成器旋转窗口进面板的变换同口径），横屏（全局方向）
-     * 下固件锁屏才不会整体横置。读取失败返回 0——退化为竖屏口径，不猜。
+     * 口径）。发布预旋角由 [resolveReaderScreensaverPreRotateDegrees] 按
+     * 固件展示口径解析（0/90/270 原样、180 固件自旋补偿），此处只读
+     * 原值。读取失败返回 0——退化为竖屏口径，不猜。
      */
     fun readDisplayRotationDegrees(): Int = runCatching {
         val windowManager =

@@ -189,8 +189,9 @@ internal class ReaderScreensaverPublisher(
             }
             // 目标画布 = 设备真实显示尺寸，随发布解析（旋转/折叠后随之变化）；
             // 读取失败时跳过本次发布，而不是退回某个猜测尺寸。
-            // 旋转角同期读取：内容按它预旋成面板原生朝向落盘（横屏/全局
-            // 方向下固件锁屏画布锁定面板原生方向，不自旋）
+            // 旋转角同期读取：发布预旋角按固件展示口径解析（0/90/270
+            // 固件按 0 度原样展示，须自带预旋；180 固件自旋补偿，发布图
+            // 保持窗口朝向原样）
             val target = system.readDisplaySize()
             if (target == null) {
                 Log.w(TAG, "display size unavailable; publish skipped")

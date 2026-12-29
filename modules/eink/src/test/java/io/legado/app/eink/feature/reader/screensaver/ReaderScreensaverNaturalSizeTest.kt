@@ -4,8 +4,9 @@ import org.junit.Assert.assertEquals
 import org.junit.Test
 
 /**
- * 面板原生朝向尺寸解析：横屏（全局方向）下固件锁屏画布锁定面板原生
- * 竖向且原样显示 .rmb，发布的图必须按显示旋转预旋并落在面板原生尺寸。
+ * 预旋后落盘尺寸解析：0/90/270 下固件锁屏按 0 度原样展示 .rmb，发布图
+ * 必须自带预旋并落在面板原生尺寸（90/270 换向）；180 固件自旋补偿，
+ * 发布图保持窗口朝向、不走预旋（口径见 ReaderScreensaverPreRotateDegreesTest）。
  */
 class ReaderScreensaverNaturalSizeTest {
 

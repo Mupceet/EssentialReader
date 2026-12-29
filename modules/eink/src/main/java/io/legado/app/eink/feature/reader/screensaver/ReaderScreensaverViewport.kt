@@ -37,11 +37,29 @@ internal data class ReaderScreensaverNaturalSize(
 )
 
 /**
- * 窗口朝向内容旋转 [rotationDegrees]（`Display.rotation × 90`，顺时针口径，
- * 与系统合成器把窗口内容旋转进面板的变换一致）后落入的面板原生画布尺寸：
- * 90/270 交换窗口宽高，0/180 保持。横屏（全局方向）下固件锁屏画布锁定
- * 在面板原生竖向且原样显示 .rmb，发布的图必须自带这份预旋，否则横屏
- * 用户看到的是整体横置的旧竖版图。非 0/90/180/270 直接抛出——旋转值
+ * 屏保发布预旋角：固件锁屏对已发布 .rmb 的展示口径随显示旋转不同——
+ * 0/90/270 按 0 度原样展示，发布图必须自带同角度顺时针预旋；180 场景
+ * 固件自旋 180 度补偿（设备正常支持翻转），发布图必须保持窗口朝向原样，
+ * 预旋会被固件二次旋转成整体倒置。入参为 `Display.rotation × 90`，
+ * 非 0/90/180/270 直接抛出——旋转值只能来自系统 API，宁可发布失败不猜口径。
+ */
+internal fun resolveReaderScreensaverPreRotateDegrees(
+    displayRotationDegrees: Int,
+): Int {
+    require(
+        displayRotationDegrees == 0 || displayRotationDegrees == 90 ||
+            displayRotationDegrees == 180 || displayRotationDegrees == 270,
+    ) { "Invalid display rotation degrees: $displayRotationDegrees" }
+    return if (displayRotationDegrees == 180) 0 else displayRotationDegrees
+}
+
+/**
+ * 窗口朝向内容顺时针预旋 [rotationDegrees] 后的落盘画布尺寸：90/270
+ * 交换窗口宽高，0/180 保持。入参是发布预旋角——由
+ * [resolveReaderScreensaverPreRotateDegrees] 按固件展示口径从显示旋转
+ * 解析（0/90/270 固件按 0 度原样展示 .rmb，发布图必须自带这份预旋，
+ * 否则横屏用户看到的是整体横置的旧竖版图；180 固件自旋补偿，发布图
+ * 保持窗口朝向，不会走到预旋）。非 0/90/180/270 直接抛出——旋转值
  * 只能来自系统 API，宁可发布失败也不猜口径。
  */
 internal fun resolveReaderScreensaverNaturalSize(
