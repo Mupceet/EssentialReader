@@ -54,6 +54,20 @@ class EInkNavController internal constructor(
     val currentViewModelStore: ViewModelStore
         get() = current.viewModelStore
 
+    /**
+     * 栈中的 Home 条目句柄（无则为 null）：驻留书架层据此常驻组合——
+     * entryId 作 saveable 作用域键、viewModelStore 为该条目 VM 作用域。
+     * Home 条目在栈期间 store 不被 pop 清理（pop 只清被弹条目）。
+     * 先读 [current] 注册快照依赖：pop/push 后本访问器的读取方随之重评估。
+     */
+    val homeEntry: HomeEntryHandle?
+        get() {
+            current
+            return backStack.firstOrNull { it.screen is EInkScreen.Home }?.let {
+                HomeEntryHandle(it.id, it.viewModelStore)
+            }
+        }
+
     val canPop: Boolean
         get() = backStack.size > 1
 
@@ -122,6 +136,16 @@ class EInkNavController internal constructor(
         }
     }
 }
+
+/**
+ * 驻留书架层所需的 Home 条目句柄（见 [EInkNavController.homeEntry]）：
+ * entryId 作 SaveableStateProvider 键，viewModelStore 为该条目 VM 作用域
+ * （HomeRoute 的 BookshelfViewModel 驻留期间存活、后台数据持续保鲜）。
+ */
+class HomeEntryHandle internal constructor(
+    val entryId: Long,
+    val viewModelStore: ViewModelStore,
+)
 
 /** [EInkNavController] 的 Activity 级持有者（见 [EInkNavController.Companion.remember]）。 */
 internal class EInkNavViewModel : ViewModel() {

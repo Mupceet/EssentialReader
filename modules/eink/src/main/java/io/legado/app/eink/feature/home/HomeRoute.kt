@@ -106,6 +106,8 @@ private val HomeTabIcons = listOf(
  */
 @Composable
 internal fun HomeRoute(
+    /** 书架被顶层屏覆盖（驻留层未放置）时为 true：数据/消息/输入全部冻结让位。 */
+    covered: Boolean,
     updateViewModel: EInkAppUpdateViewModel,
     onBookClick: (String) -> Unit,
     onBookLongClick: (BookshelfItemUiModel) -> Unit,
@@ -118,13 +120,20 @@ internal fun HomeRoute(
     onOpenComponentGallery: () -> Unit = {},
     viewModel: BookshelfViewModel = viewModel()
 ) {
-    val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    // 驻留冻结：covered（书架驻留层）期间沿用离开时的 uiState——缓存泵角标、
+    // 最后阅读重排等后台变化不驱动隐藏层重组（墨水屏整页闪烁源）；揭开时
+    // 一次性跳到最新，只重组变化项。VM 后台收集不受影响，数据持续保鲜
+    val latestUiState by viewModel.uiState.collectAsStateWithLifecycle()
+    val uiState = rememberStaleWhenCovered(latestUiState, covered)
 
-    // 一次性消息 → Toast（分组管理操作失败反馈；与 BookDetailRoute 等同一消费模式）
+    // 一次性消息 → Toast（分组管理操作失败反馈；与 BookDetailRoute 等同一消费模式）。
+    // 驻留期间暂停收集：书架后台产生的消息 Toast 会越过顶层屏弹出
     val context = LocalContext.current
-    LaunchedEffect(viewModel) {
-        viewModel.messages.collect { msg ->
-            Toast.makeText(context, msg.format(context), Toast.LENGTH_SHORT).show()
+    LaunchedEffect(viewModel, covered) {
+        if (!covered) {
+            viewModel.messages.collect { msg ->
+                Toast.makeText(context, msg.format(context), Toast.LENGTH_SHORT).show()
+            }
         }
     }
 
@@ -502,8 +511,9 @@ internal fun HomeRoute(
                         else -> "书架为空"
                     },
                     // 双 Tab 常驻组合：仅当前 Tab 的分页区注册音量键，
-                    // 隐藏分页区不得占住按键枢纽栈顶
-                    inputEnabled = selectedTab == HomeTabs.BOOKSHELF,
+                    // 隐藏分页区不得占住按键枢纽栈顶；驻留期间整层让位
+                    //（阅读页音量键翻页优先）
+                    inputEnabled = selectedTab == HomeTabs.BOOKSHELF && !covered,
                 )
             },
             mine = {
@@ -517,9 +527,9 @@ internal fun HomeRoute(
                     onOpenPagingSettings = onOpenPagingSettings,
                     onOpenFullMode = onOpenFullMode,
                     onOpenThemeDebug = onOpenThemeDebug,
-                    onOpenComponentGallery = onOpenComponentGallery,
-                    inputEnabled = selectedTab != HomeTabs.BOOKSHELF
-                )
+                onOpenComponentGallery = onOpenComponentGallery,
+                inputEnabled = selectedTab != HomeTabs.BOOKSHELF && !covered
+            )
             }
         )
     }
@@ -700,6 +710,19 @@ internal fun HomeScreen(
             pageArrows = pageArrows
         )
     }
+}
+
+/**
+ * 驻留冻结：[covered] 为真期间返回进入覆盖前的旧值（不随 [latest] 更新），
+ * 揭开时一次性跳到最新值。书架驻留层用——隐藏期间的后台数据变化（缓存泵
+ * 角标、最后阅读重排）不驱动隐藏重组，回到顶层才消费最新状态、只重组
+ * 变化项。
+ */
+@Composable
+private fun <T> rememberStaleWhenCovered(latest: T, covered: Boolean): T {
+    val frozen = remember { mutableStateOf(latest) }
+    if (!covered) frozen.value = latest
+    return frozen.value
 }
 
 /**

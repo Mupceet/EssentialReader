@@ -25,9 +25,11 @@ import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
@@ -132,80 +134,77 @@ fun EInkApp(
     val screen = controller.screen
     val entryId = controller.currentEntryId
 
+    // 书架驻留开关：冷启动直达阅读的首启不驻留（书架从未组合过，驻留等于
+    // 首启多付一次全量组合），首次落回书架置位后开始常驻——此后书架在栈
+    // 期间组合永不销毁，被顶层屏覆盖时仅「测量但不放置」
+    var homeShownOnce by rememberSaveable { mutableStateOf(false) }
+
     // 按当前栈条目提供 ViewModelStoreOwner：ViewModel 作用域随条目隔离，
     // 退出界面再进入时 ViewModel 全新（如搜索历史/结果不再残留）。
-    // 实现 HasDefaultViewModelProviderFactory 以便 AndroidViewModel(application)
-    // 等构造方式仍可正常创建。
     val app = LocalContext.current.applicationContext as Application
     val viewModelStoreOwner = remember(controller, app) {
-        object : ViewModelStoreOwner, HasDefaultViewModelProviderFactory {
-            override val viewModelStore: ViewModelStore
-                get() = controller.currentViewModelStore
-
-            override val defaultViewModelProviderFactory: ViewModelProvider.Factory
-                get() = ViewModelProvider.AndroidViewModelFactory.getInstance(app)
-
-            override val defaultViewModelCreationExtras: CreationExtras
-                get() = MutableCreationExtras().apply {
-                    this[ViewModelProvider.AndroidViewModelFactory.APPLICATION_KEY] = app
-                }
-        }
+        EntryStoreOwner(app) { controller.currentViewModelStore }
     }
 
-    stateHolder.SaveableStateProvider(key = entryId) {
-        // 操作栏文本标签开关（快照档）：根部读取宿主快照状态（读取即订阅），
-        // 经环境值下发设计系统组件——「我的」页切换后全部操作栏立即重组生效。
-        // 与 per-entry 的 ViewModelStoreOwner 同处提供：本值全域一致，
-        // 放同层只是复用既有 provider 调用点，无作用域语义
-        val operationBarLabelsEnabled = EInkEngineRegistry.globalSettings.operationBarLabels
-        CompositionLocalProvider(
-            LocalViewModelStoreOwner provides viewModelStoreOwner,
-            LocalOperationBarLabelsEnabled provides operationBarLabelsEnabled,
-        ) {
-            if (screen is EInkScreen.Reader) {
-                // 阅读界面自管系统栏避让与状态栏显隐（「隐藏状态栏」开关
-                // 恒定语义，见 ReaderScreen 沉浸效应），不经本层 safeDrawing
-                // 避让——页眉区域顶到屏幕上缘
-                ReaderRoute(
-                    bookUrl = screen.bookUrl,
-                    onBack = { controller.pop() },
-                    onOpenToc = { bookUrl ->
-                        controller.navigate(EInkScreen.Toc(bookUrl, fromReader = true))
-                    },
-                    onChangeSource = { bookUrl ->
-                        controller.navigate(EInkScreen.ChangeSource(bookUrl))
-                    },
-                    onOpenDetail = { name, author, bookUrl ->
-                        controller.navigate(
-                            EInkScreen.BookDetail(name, author, bookUrl, fromReader = true)
-                        )
-                    },
-                    // 字体行跳转完整字体设置页，按区域（正文 / 标题 / 页眉 / 页脚）分流写入
-                    onOpenFontSettings = { area ->
-                        controller.navigate(EInkScreen.FontSettings(fromReader = true, area = area))
-                    },
-                    // 「高亮规则」跳转格：进入墨水屏自有的规则管理页
-                    onOpenHighlightRules = { controller.navigate(EInkScreen.HighlightRules) },
-                )
-            } else {
-                // 其余界面统一避让系统栏（Edge-to-Edge 下系统栏透明覆盖在
-                // 背景上）。顶部取状态栏快照：从阅读页（隐藏状态栏）返回时
-                // 系统栏 show() 动画期间活值从 0 逐帧回升，跟随活值会让书架
-                // 整体跳动一次，快照一步落位；左右/底部（刘海/导航栏/IME）
-                // 不经历阅读页 show/hide，仍跟随活值
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding(top = safeDrawingTopMax)
-                        .windowInsetsPadding(
-                            WindowInsets.safeDrawing.only(
-                                WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom
-                            )
-                        )
+    // 操作栏文本标签开关（快照档）：根部读取宿主快照状态（读取即订阅），
+    // 经环境值下发设计系统组件——「我的」页切换后全部操作栏立即重组生效。
+    // 本值全域一致，双位置共享同一 provider 实参，无作用域语义
+    val operationBarLabelsEnabled = EInkEngineRegistry.globalSettings.operationBarLabels
+
+    // 双位置渲染（返回书架零重组的关键）：
+    //   位置 1 = 书架。无论它是顶层还是被覆盖，永远是同一个组合位置——
+    //   push 顶层屏只翻转放置状态（覆盖 = 测量但不放置），组合树不销毁，
+    //   pop 回书架零重组（真机 trace 结论：单槽切换使返回书架全量重组，
+    //   单帧 measure 672ms；驻留后返回只剩一次重放置与重绘）。
+    //   位置 2 = 顶层非 Home 屏单槽（原 when 分支原样保留）。
+    Box(modifier = Modifier.fillMaxSize()) {
+        val homeEntry = controller.homeEntry
+        if ((screen is EInkScreen.Home || homeShownOnce) && homeEntry != null) {
+            SideEffect { homeShownOnce = true }
+            val covered = screen !is EInkScreen.Home
+            val homeViewModelStore = homeEntry.viewModelStore
+            val homeStoreOwner = remember(homeViewModelStore, app) {
+                EntryStoreOwner(app) { homeViewModelStore }
+            }
+            stateHolder.SaveableStateProvider(key = homeEntry.entryId) {
+                CompositionLocalProvider(
+                    LocalViewModelStoreOwner provides homeStoreOwner,
+                    LocalOperationBarLabelsEnabled provides operationBarLabelsEnabled,
                 ) {
-                    when (screen) {
-                        is EInkScreen.Home -> {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .then(
+                                if (covered) {
+                                    // 驻底层：测量保组合活跃（Lazy 列表/文本排版
+                                    // 状态保温），但不放置——零绘制、零命中、零语义
+                                    //（HomePane 同款纪律），触摸与按键不穿透
+                                    Modifier.layout { measurable, constraints ->
+                                        measurable.measure(constraints)
+                                        layout(0, 0) {}
+                                    }
+                                } else {
+                                    Modifier
+                                }
+                            )
+                    ) {
+                        // 其余界面统一避让系统栏（Edge-to-Edge 下系统栏透明覆盖在
+                        // 背景上）。顶部取状态栏快照：从阅读页（隐藏状态栏）返回时
+                        // 系统栏 show() 动画期间活值从 0 逐帧回升，跟随活值会让书架
+                        // 整体跳动一次，快照一步落位；左右/底部（刘海/导航栏/IME）
+                        // 不经历阅读页 show/hide，仍跟随活值
+                        Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .padding(top = safeDrawingTopMax)
+                                .windowInsetsPadding(
+                                    WindowInsets.safeDrawing.only(
+                                        WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom
+                                    )
+                                )
+                        ) {
                             HomeRoute(
+                                covered = covered,
                                 updateViewModel = updateViewModel,
                                 onBookClick = { bookUrl ->
                                     // 点击即预取（对齐完整模式 MainNavigator 的
@@ -242,102 +241,152 @@ fun EInkApp(
                                 },
                             )
                         }
+                    }
+                }
+            }
+        }
 
-                        is EInkScreen.Search -> {
-                            SearchRoute(
-                                onBack = { controller.pop() },
-                                onBookClick = { book ->
-                                    controller.navigate(
-                                        EInkScreen.BookDetail(book.name, book.author, book.bookUrl)
+        if (screen !is EInkScreen.Home) {
+            stateHolder.SaveableStateProvider(key = entryId) {
+                CompositionLocalProvider(
+                    LocalViewModelStoreOwner provides viewModelStoreOwner,
+                    LocalOperationBarLabelsEnabled provides operationBarLabelsEnabled,
+                ) {
+                    if (screen is EInkScreen.Reader) {
+                        // 阅读界面自管系统栏避让与状态栏显隐（「隐藏状态栏」开关
+                        // 恒定语义，见 ReaderScreen 沉浸效应），不经本层 safeDrawing
+                        // 避让——页眉区域顶到屏幕上缘
+                        ReaderRoute(
+                            bookUrl = screen.bookUrl,
+                            onBack = { controller.pop() },
+                            onOpenToc = { bookUrl ->
+                                controller.navigate(EInkScreen.Toc(bookUrl, fromReader = true))
+                            },
+                            onChangeSource = { bookUrl ->
+                                controller.navigate(EInkScreen.ChangeSource(bookUrl))
+                            },
+                            onOpenDetail = { name, author, bookUrl ->
+                                controller.navigate(
+                                    EInkScreen.BookDetail(name, author, bookUrl, fromReader = true)
+                                )
+                            },
+                            // 字体行跳转完整字体设置页，按区域（正文 / 标题 / 页眉 / 页脚）分流写入
+                            onOpenFontSettings = { area ->
+                                controller.navigate(EInkScreen.FontSettings(fromReader = true, area = area))
+                            },
+                            // 「高亮规则」跳转格：进入墨水屏自有的规则管理页
+                            onOpenHighlightRules = { controller.navigate(EInkScreen.HighlightRules) },
+                        )
+                    } else {
+                        // 其余界面统一避让系统栏（同位置 1 的快照口径）
+                        Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .padding(top = safeDrawingTopMax)
+                                .windowInsetsPadding(
+                                    WindowInsets.safeDrawing.only(
+                                        WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom
+                                    )
+                                )
+                        ) {
+                            when (screen) {
+                                is EInkScreen.Search -> {
+                                    SearchRoute(
+                                        onBack = { controller.pop() },
+                                        onBookClick = { book ->
+                                            controller.navigate(
+                                                EInkScreen.BookDetail(book.name, book.author, book.bookUrl)
+                                            )
+                                        }
                                     )
                                 }
-                            )
-                        }
 
-                        is EInkScreen.BookDetail -> {
-                            BookDetailRoute(
-                                name = screen.name,
-                                author = screen.author,
-                                bookUrl = screen.bookUrl,
-                                onBack = { controller.pop() },
-                                onOpenToc = { bookUrl ->
-                                    controller.navigate(EInkScreen.Toc(bookUrl, fromReader = false))
-                                },
-                                onRead = { bookUrl ->
-                                    if (screen.fromReader && bookUrl == screen.bookUrl) {
-                                        // 自阅读页进入且书未重定向：仅弹出详情，
-                                        // 复用下方既有阅读页，详情不留在返回栈
-                                        controller.pop()
-                                    } else {
-                                        // 书架/搜索等路径：新进阅读页，详情保留在栈中
-                                        controller.navigate(EInkScreen.Reader(bookUrl))
-                                    }
-                                },
-                                // 换源成功后详情经 bookChanged 事件跟随刷新
-                                onChangeSource = { bookUrl ->
-                                    controller.navigate(EInkScreen.ChangeSource(bookUrl))
-                                },
-                            )
-                        }
-
-                        is EInkScreen.Toc -> {
-                            TocRoute(
-                                bookUrl = screen.bookUrl,
-                                onBack = { controller.pop() },
-                                // 章节 / 书签 / 划线 / 想法共用同一条跳转链路：
-                                // 引擎动作（先落库、有会话再直跳）已由 TocRoute
-                                // 完成，此处只做导航（fromReader 复用下方既有
-                                // 阅读页；详情等路径目录出栈、阅读页入栈）
-                                onJumpToLocation = {
-                                    if (screen.fromReader) {
-                                        controller.pop()
-                                    } else {
-                                        controller.replaceTop(EInkScreen.Reader(screen.bookUrl))
-                                    }
+                                is EInkScreen.BookDetail -> {
+                                    BookDetailRoute(
+                                        name = screen.name,
+                                        author = screen.author,
+                                        bookUrl = screen.bookUrl,
+                                        onBack = { controller.pop() },
+                                        onOpenToc = { bookUrl ->
+                                            controller.navigate(EInkScreen.Toc(bookUrl, fromReader = false))
+                                        },
+                                        onRead = { bookUrl ->
+                                            if (screen.fromReader && bookUrl == screen.bookUrl) {
+                                                // 自阅读页进入且书未重定向：仅弹出详情，
+                                                // 复用下方既有阅读页，详情不留在返回栈
+                                                controller.pop()
+                                            } else {
+                                                // 书架/搜索等路径：新进阅读页，详情保留在栈中
+                                                controller.navigate(EInkScreen.Reader(bookUrl))
+                                            }
+                                        },
+                                        // 换源成功后详情经 bookChanged 事件跟随刷新
+                                        onChangeSource = { bookUrl ->
+                                            controller.navigate(EInkScreen.ChangeSource(bookUrl))
+                                        },
+                                    )
                                 }
-                            )
-                        }
 
-                        is EInkScreen.ChangeSource -> {
-                            ChangeSourceRoute(
-                                bookUrl = screen.bookUrl,
-                                onBack = { controller.pop() },
-                            )
-                        }
+                                is EInkScreen.Toc -> {
+                                    TocRoute(
+                                        bookUrl = screen.bookUrl,
+                                        onBack = { controller.pop() },
+                                        // 章节 / 书签 / 划线 / 想法共用同一条跳转链路：
+                                        // 引擎动作（先落库、有会话再直跳）已由 TocRoute
+                                        // 完成，此处只做导航（fromReader 复用下方既有
+                                        // 阅读页；详情等路径目录出栈、阅读页入栈）
+                                        onJumpToLocation = {
+                                            if (screen.fromReader) {
+                                                controller.pop()
+                                            } else {
+                                                controller.replaceTop(EInkScreen.Reader(screen.bookUrl))
+                                            }
+                                        }
+                                    )
+                                }
 
-                        is EInkScreen.ThemeDebug -> {
-                            ThemeDebugRoute(onBack = { controller.pop() })
-                        }
+                                is EInkScreen.ChangeSource -> {
+                                    ChangeSourceRoute(
+                                        bookUrl = screen.bookUrl,
+                                        onBack = { controller.pop() },
+                                    )
+                                }
 
-                        is EInkScreen.ComponentGallery -> {
-                            ComponentGalleryRoute(onBack = { controller.pop() })
-                        }
+                                is EInkScreen.ThemeDebug -> {
+                                    ThemeDebugRoute(onBack = { controller.pop() })
+                                }
 
-                        is EInkScreen.FontSettings -> {
-                            FontSettingsRoute(
-                                fromReader = screen.fromReader,
-                                onBack = { controller.pop() },
-                                area = screen.area,
-                            )
-                        }
+                                is EInkScreen.ComponentGallery -> {
+                                    ComponentGalleryRoute(onBack = { controller.pop() })
+                                }
 
-                        is EInkScreen.WebDavSync -> {
-                            WebDavSyncRoute(
-                                onBack = { controller.pop() },
-                            )
-                        }
+                                is EInkScreen.FontSettings -> {
+                                    FontSettingsRoute(
+                                        fromReader = screen.fromReader,
+                                        onBack = { controller.pop() },
+                                        area = screen.area,
+                                    )
+                                }
 
-                        is EInkScreen.PagingSettings -> {
-                            PagingSettingsRoute(
-                                onBack = { controller.pop() },
-                            )
-                        }
+                                is EInkScreen.WebDavSync -> {
+                                    WebDavSyncRoute(
+                                        onBack = { controller.pop() },
+                                    )
+                                }
 
-                        is EInkScreen.HighlightRules -> {
-                            ReaderHighlightRulesRoute(onBack = { controller.pop() })
-                        }
+                                is EInkScreen.PagingSettings -> {
+                                    PagingSettingsRoute(
+                                        onBack = { controller.pop() },
+                                    )
+                                }
 
-                        is EInkScreen.Reader -> Unit // 上方已处理
+                                is EInkScreen.HighlightRules -> {
+                                    ReaderHighlightRulesRoute(onBack = { controller.pop() })
+                                }
+
+                                is EInkScreen.Reader -> Unit // 上方已处理
+                            }
+                        }
                     }
                 }
             }
@@ -512,6 +561,28 @@ private fun legacyStatusBarHeightPx(): Int {
     val resources = Resources.getSystem()
     val id = resources.getIdentifier("status_bar_height", "dimen", "android")
     return if (id > 0) resources.getDimensionPixelSize(id) else 0
+}
+
+/**
+ * 条目级 ViewModelStoreOwner：实现 HasDefaultViewModelProviderFactory 以便
+ * AndroidViewModel(application) 等构造方式仍可正常创建。store 经 lambda
+ * 提供——顶层槽动态读当前条目（随导航切换），驻留书架层绑定 Home 条目
+ * store（owner 实例按 store 身份 remember）。
+ */
+private class EntryStoreOwner(
+    private val app: Application,
+    private val store: () -> ViewModelStore,
+) : ViewModelStoreOwner, HasDefaultViewModelProviderFactory {
+    override val viewModelStore: ViewModelStore
+        get() = store()
+
+    override val defaultViewModelProviderFactory: ViewModelProvider.Factory
+        get() = ViewModelProvider.AndroidViewModelFactory.getInstance(app)
+
+    override val defaultViewModelCreationExtras: CreationExtras
+        get() = MutableCreationExtras().apply {
+            this[ViewModelProvider.AndroidViewModelFactory.APPLICATION_KEY] = app
+        }
 }
 
 /** 进程级备忘：本进程见过的 safeDrawing 顶最大值（dp 值），种子地板。 */

@@ -4,6 +4,7 @@ import androidx.lifecycle.ViewModel
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
@@ -198,6 +199,47 @@ class EInkNavControllerTest {
         assertSame("重复 getOrCreate 返回同一控制器", first, holder.getOrCreate(listOf(EInkScreen.Search)))
         assertSame("初栈仅首次生效", first, holder.controller)
         assertSame(EInkScreen.Home, first.screen)
+    }
+
+    @Test
+    fun `homeEntry 跨覆盖层 push pop 保持句柄稳定`() {
+        // 驻留书架层的前提：Home 条目被覆盖期间 entryId 与 ViewModelStore
+        // 不变——SaveableStateProvider 作用域与 VM 作用域才得以常驻
+        val controller = newController(EInkScreen.Home)
+        val homeAtRoot = requireNotNull(controller.homeEntry)
+
+        controller.navigate(EInkScreen.Reader("book-a"))
+        val homeUnderReader = requireNotNull(controller.homeEntry)
+        assertEquals("驻留期间 entryId 稳定", homeAtRoot.entryId, homeUnderReader.entryId)
+        assertSame("驻留期间 VM store 稳定", homeAtRoot.viewModelStore, homeUnderReader.viewModelStore)
+
+        controller.navigate(EInkScreen.Toc("book-a", fromReader = true))
+        val homeUnderTwoOverlays = requireNotNull(controller.homeEntry)
+        assertEquals(homeAtRoot.entryId, homeUnderTwoOverlays.entryId)
+        assertSame(homeAtRoot.viewModelStore, homeUnderTwoOverlays.viewModelStore)
+
+        assertTrue(controller.pop())
+        assertTrue(controller.pop())
+        val homeAfterPop = requireNotNull(controller.homeEntry)
+        assertSame("回到顶层仍同一 store", homeAtRoot.viewModelStore, homeAfterPop.viewModelStore)
+    }
+
+    @Test
+    fun `栈中无 Home 条目时 homeEntry 为 null`() {
+        // navigateAndClear 语义下栈可能没有 Home：驻留层条件自然不成立
+        val controller = newController(EInkScreen.Home, EInkScreen.Search)
+        controller.navigateAndClear(EInkScreen.Search)
+        assertNull(controller.homeEntry)
+    }
+
+    @Test
+    fun `初始栈 Home 之上叠阅读页时 homeEntry 在栈且指向根条目`() {
+        // 冷启动直达阅读：句柄存在（homeShownOnce 门控渲染与否由 UI 层决定）
+        val controller = newController(EInkScreen.Home, EInkScreen.Reader("book-a"))
+        val home = requireNotNull(controller.homeEntry)
+
+        assertTrue(controller.pop())
+        assertSame("弹出阅读页后回到 Home 条目 store", home.viewModelStore, controller.currentViewModelStore)
     }
 }
 
