@@ -332,8 +332,13 @@ class ReaderViewModel(application: Application) : AndroidViewModel(application),
     /**
      * 绑定阅读会话。全屏首次进入、以及从目录/换源界面返回时都会调用，
      * 需保证幂等：同一书籍仅刷新状态，不重复重建引擎会话。
+     *
+     * [isManualRetry] 为 true（错误页「重试」按钮路径）时强制重拉目录：
+     * 「章节不存在」多因保存的进度章序超出当前目录（书源删章/换源目录
+     * 变短/目录规则变化），常规装载对它是死路（目录判定已通过，不会
+     * 重拉），只有重拉目录经宿主钳制越界进度才能自愈。
      */
-    fun attach(bookUrl: String) {
+    fun attach(bookUrl: String, isManualRetry: Boolean = false) {
         if (attachJob?.isActive == true) return
         // 兜底：本方法在首次进入与从目录/换源界面返回时都会调用（见 KDoc），
         // 正常路径上操作条已在"离开阅读页"的出口收起（ReaderRoute 的
@@ -403,11 +408,14 @@ class ReaderViewModel(application: Application) : AndroidViewModel(application),
                     return@launch
                 }
                 // 章节跳转（目录选章等）：清空旧页面显示加载中，
-                // 内容未缓存时由下载完成的 upContent 回调刷新
-                _uiState.update { it.copy(isLoading = true, page = null) }
+                // 内容未缓存时由下载完成的 upContent 回调刷新。
+                // 进加载态必须同步清错误态：加载提示与错误浮层同屏居中，
+                // error 残留会让「加载数据中…」叠在错误文案上（重试路径
+                // 自错误页发起，旧错误必在场）
+                _uiState.update { it.copy(isLoading = true, page = null, error = null) }
             } else {
                 engine.reloadBook(book.handle)
-                _uiState.update { it.copy(isLoading = true, page = null) }
+                _uiState.update { it.copy(isLoading = true, page = null, error = null) }
             }
             loadedBookUrl = book.bookUrl
             syncBookState(book)
@@ -415,7 +423,7 @@ class ReaderViewModel(application: Application) : AndroidViewModel(application),
             // 前置数据初始化（详情/目录管线在宿主 bridge）：
             // E-Ink 经详情页加入书架的书没有目录记录，目录缺失时引擎的
             // loadContent 会静默失败
-            when (val prep = engine.prepareBookData(book.handle)) {
+            when (val prep = engine.prepareBookData(book.handle, forceReloadToc = isManualRetry)) {
                 ReaderPrepareResult.Success -> Unit
                 ReaderPrepareResult.NoSource -> {
                     _uiState.update { it.copy(isLoading = false, error = "没有书源") }

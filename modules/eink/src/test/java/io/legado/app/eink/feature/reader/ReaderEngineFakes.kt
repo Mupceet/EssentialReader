@@ -69,7 +69,10 @@ internal class RecordingEngine(
     override fun loadContent(chapterIndex: Int, resetPageOffset: Boolean) = Unit
     override fun refreshToc() = Unit
     override suspend fun resolveBook(bookUrl: String): ReaderBookSnapshot? = null
-    override suspend fun prepareBookData(book: BookHandle): ReaderPrepareResult =
+    override suspend fun prepareBookData(
+        book: BookHandle,
+        forceReloadToc: Boolean,
+    ): ReaderPrepareResult =
         ReaderPrepareResult.Success
     override fun nextPage(): Boolean = false
     override fun prevPage(): Boolean = false

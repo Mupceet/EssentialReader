@@ -973,7 +973,7 @@ fun ReaderRoute(
                 val toggleOff = panel == target
                 panel = if (toggleOff) null else target
             },
-            onRetry = { viewModel.attach(bookUrl) },
+            onRetry = { viewModel.attach(bookUrl, isManualRetry = true) },
             selection = selection,
             session = selectionSession,
             selectionEnabled = viewModel.selectionEnabled,
@@ -2101,7 +2101,10 @@ internal fun ReaderScreen(
                     modifier = Modifier.zIndex(2f),
                 )
             }
-            if (state.isLoading && state.page == null) {
+            // 加载提示与错误页互斥（错误页优先）：两者都是整屏居中浮层，
+            // 双真时文字相互叠加（墨水屏残影下尤其明显）。加载态入态已
+            // 清 error（attach/refreshChapter），本条件是渲染侧兜底
+            if (state.isLoading && state.page == null && state.error == null) {
                 Box(
                     modifier = Modifier.fillMaxSize(),
                     contentAlignment = Alignment.Center,

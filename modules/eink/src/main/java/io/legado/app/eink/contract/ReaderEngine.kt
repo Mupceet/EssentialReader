@@ -463,8 +463,17 @@ interface ReaderEngine {
      * 补齐阅读前置数据：网络书缺目录地址先拉详情；目录缺失或本地书
      * 变更时重新拉取目录并入库（含重定向替换书架记录）。不抛异常，
      * 失败经 [ReaderPrepareResult] 返回。
+     *
+     * [forceReloadToc] 为 true 时无视目录缺失判定，无条件重拉目录并
+     * 入库（含目录缩短场景——入库经宿主 onChapterListUpdated，阅读
+     * 进度章序越界随之被钳回新目录末章）。用于用户手动重试：保存的
+     * 进度章序超出当前目录（书源删章/换源目录变短/目录规则变化）时，
+     * 常规装载对「章节不存在」是死路，重拉目录是唯一的自愈通道。
      */
-    suspend fun prepareBookData(book: BookHandle): ReaderPrepareResult
+    suspend fun prepareBookData(
+        book: BookHandle,
+        forceReloadToc: Boolean = false,
+    ): ReaderPrepareResult
 
     /**
      * 进书预取（书架点击 → 阅读页导航切换期间提前装载）：宿主在无活跃
