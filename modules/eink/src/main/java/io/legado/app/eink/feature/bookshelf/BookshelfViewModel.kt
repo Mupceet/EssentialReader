@@ -28,6 +28,7 @@ import kotlinx.coroutines.flow.asFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.first
@@ -266,7 +267,8 @@ class BookshelfViewModel(application: Application) : AndroidViewModel(applicatio
                 assignBook = assignBook,
                 assignMembership = membership,
             )
-        }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), BookshelfUiState())
+        }.debounce(UI_STATE_COALESCE_MILLIS)
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), BookshelfUiState())
 
     /**
      * 提交书架样式（个性化配置面板写入口）：乐观置覆盖层，宿主落库由
@@ -627,6 +629,14 @@ class BookshelfViewModel(application: Application) : AndroidViewModel(applicatio
 
     companion object {
         private const val TAG = "ShelfBench"
+
+        /**
+         * uiState 合批静默窗（毫秒）：六流 combine 的源分批到达会驱动多轮
+         * 重组——真机 trace 冷启动书架内容分三波上屏（116/59/31ms 各一次
+         * 墨水屏整页刷新）。静默窗内到达的源合并为一次发射，一页条目一次
+         * 性上屏；代价是每次数据变化多等一窗，书架数据变化本就低频可忽略。
+         */
+        private const val UI_STATE_COALESCE_MILLIS = 150L
 
         /**
          * 目录刷新并发上限：取用户 threadCount 设置，不再压到
