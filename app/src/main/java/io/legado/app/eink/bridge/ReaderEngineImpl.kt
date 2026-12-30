@@ -356,7 +356,10 @@ internal object ReaderEngineImpl : ReaderEngine, KoinComponent {
         return snapshotOf(book)
     }
 
-    override suspend fun prepareBookData(bookHandle: BookHandle): ReaderPrepareResult {
+    override suspend fun prepareBookData(
+        bookHandle: BookHandle,
+        forceReloadToc: Boolean,
+    ): ReaderPrepareResult {
         val book = (bookHandle as BookHandleImpl).book
         if (!book.isLocal && book.tocUrl.isEmpty()) {
             val source = ReadBook.bookSource
@@ -369,7 +372,10 @@ internal object ReaderEngineImpl : ReaderEngine, KoinComponent {
                 return ReaderPrepareResult.BookInfoFailure(e)
             }
         }
-        if (ReadBook.chapterSize == 0 || book.isLocalModified()) {
+        // 手动重试无视目录判定强制重拉：进度章序越界（书源删章/换源目录
+        // 变短/目录规则变化）时「章节不存在」重试走常规装载是死路；重拉
+        // 入库经 onChapterListUpdated 把越界进度钳回新目录，重试才有自愈能力
+        if (forceReloadToc || ReadBook.chapterSize == 0 || book.isLocalModified()) {
             return loadChapterListIntoDb(book)
         }
         return ReaderPrepareResult.Success
