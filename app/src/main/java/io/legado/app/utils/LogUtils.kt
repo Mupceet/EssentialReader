@@ -121,12 +121,6 @@ object LogUtils {
                     append("MODEL=").append(Build.MODEL).append("\n")
                     append("SDK_INT=").append(Build.VERSION.SDK_INT).append("\n")
                     append("RELEASE=").append(Build.VERSION.RELEASE).append("\n")
-                    val userAgent = try {
-                        WebSettings.getDefaultUserAgent(appCtx)
-                    } catch (e: Throwable) {
-                        e.toString()
-                    }
-                    append("WebViewUserAgent=").append(userAgent).append("\n")
                     append("packageName=").append(appCtx.packageName).append("\n")
                     append("heapSize=").append(Runtime.getRuntime().maxMemory()).append("\n")
                     //获取app版本信息
@@ -134,8 +128,28 @@ object LogUtils {
                         append("versionName=").append(it.versionName).append("\n")
                         append("versionCode=").append(it.versionCode).append("\n")
                     }
+                    // WebView UA 不在此处采集（会触发 WebView 提供者装配），
+                    // 由 [logWebViewUserAgent] 在启动尘埃落定后单独补记
                 }
             }
+        }
+    }
+
+    /**
+     * WebView UA 单独采集：`WebSettings.getDefaultUserAgent` 是 WebView
+     * 提供者装配的官方触发 API——Chromium 初始化会把 ~80ms 的
+     * startChromiumLocked 投到主线程执行，冷启动早期调用会直接顶掉首帧
+     * （真机 trace：首帧被推迟约 100ms，且 IO 协程同步等待装配 ~140ms）。
+     * 只允许调用方在启动窗口结束后择机调用，绝不放在进程启动路径内。
+     */
+    fun logWebViewUserAgent() {
+        d("DeviceInfo") {
+            val userAgent = try {
+                WebSettings.getDefaultUserAgent(appCtx)
+            } catch (e: Throwable) {
+                e.toString()
+            }
+            "WebViewUserAgent=$userAgent"
         }
     }
 

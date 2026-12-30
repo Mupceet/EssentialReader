@@ -75,6 +75,7 @@ import io.legado.app.utils.getPrefBoolean
 import io.legado.app.utils.getPrefString
 import io.legado.app.utils.isDebuggable
 import kotlinx.coroutines.Dispatchers.Main
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
@@ -237,6 +238,11 @@ class App : Application(), SingletonImageLoader.Factory {
             LogUtils.init(this@App)
             LogUtils.d("App", "onCreate")
             LogUtils.logDeviceInfo()
+            // WebView UA 采集会装配 WebView 提供者（Chromium 把 ~80ms 初始化
+            // 投到主线程执行，冷启动窗口内会顶掉首帧，见
+            // LogUtils.logWebViewUserAgent）——启动尘埃落定后再补记
+            delay(WEBVIEW_UA_LOG_DELAY_MILLIS)
+            LogUtils.logWebViewUserAgent()
             //预下载Cronet so
             Cronet.preDownload()
             createNotificationChannels()
@@ -413,3 +419,6 @@ class App : Application(), SingletonImageLoader.Factory {
     }
 
 }
+
+/** WebView UA 补记延迟：保证脱离冷启动窗口（含首帧、封面预热、数据加载）。 */
+private const val WEBVIEW_UA_LOG_DELAY_MILLIS = 10_000L
