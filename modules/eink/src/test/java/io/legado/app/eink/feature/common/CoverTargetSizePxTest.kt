@@ -23,4 +23,10 @@ class CoverTargetSizePxTest {
         // 66 × 1.1 = 72.6 → 72；90 × 1.1 = 99.000002（1.1f 浮点表示）→ 99
         assertEquals(72 to 99, coverTargetSizePx(66.dp, 90.dp, Density(1.1f)))
     }
+
+    @Test
+    fun `预热与展示沿用带尺寸的显式缓存键`() {
+        assertEquals("eink-cover|https://example.org/1|66x90", coverMemoryKey("https://example.org/1", 66, 90))
+        assertEquals("eink-cover|/a|33x45", coverMemoryKey("/a", 33, 45))
+    }
 }

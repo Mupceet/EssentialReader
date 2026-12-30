@@ -1,6 +1,10 @@
 package io.legado.app.eink.feature.common
 
 import android.content.Context
+import android.graphics.Canvas
+import android.graphics.Paint
+import android.graphics.Typeface
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
@@ -11,18 +15,15 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithCache
-import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.nativeCanvas
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.text.TextMeasurer
-import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.drawText
-import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.platform.LocalFontFamilyResolver
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.rememberTextMeasurer
-import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.text.font.resolveAsTypeface
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -32,7 +33,6 @@ import io.legado.app.eink.contract.EInkEngineRegistry
 import io.legado.app.eink.designsystem.theme.EInkColorScheme
 import io.legado.app.eink.designsystem.theme.EInkShapes
 import io.legado.app.eink.designsystem.theme.EInkTheme
-import kotlin.math.roundToInt
 
 /** 封面尺寸（与 View 版 item_bookshelf_list.xml 一致：66dp × 90dp）。 */
 val EInkCoverWidth = 66.dp
@@ -56,6 +56,9 @@ val EInkListCoverHeight = 120.dp
  */
 internal fun coverTargetSizePx(width: Dp, height: Dp, density: Density): Pair<Int, Int> =
     with(density) { width.toPx().toInt() to height.toPx().toInt() }
+
+internal fun coverMemoryKey(url: String, widthPx: Int, heightPx: Int) =
+    "eink-cover|$url|${widthPx}x$heightPx"
 
 /**
  * 构建封面请求：显示与预取共用的唯一构造点。
@@ -84,7 +87,7 @@ internal fun buildEInkCoverRequest(
     .data(coverRequestData(url, sourceOrigin))
     .size(widthPx, heightPx)
     .allowHardware(false)
-    .memoryCacheKey("eink-cover|$url|${widthPx}x$heightPx")
+    .memoryCacheKey(coverMemoryKey(url, widthPx, heightPx))
     .build()
 
 /**
@@ -94,7 +97,7 @@ internal fun buildEInkCoverRequest(
  * 端口（CoverEngine），不属于 Design System（规范 §44），供书架/搜索/
  * 详情等多个 feature 共用，故落在 bookshelf 包。
  *
- * 封面加载统一通过 [EInkAsyncImage] 进入模块自有 ImageLoader
+ * 封面加载与 [EInkAsyncImage] 共用缓存命中与异步显示逻辑，使用模块自有 ImageLoader
  * （[einkImageLoader]），不在 Compose 侧做 bitmap copy 或额外 LruCache；
  * 内存缓存与请求生命周期由模块图片栈管理，http(s) 封面字节经
  * CoverEngine 端口回到宿主管线（防盗链头/解密/持久缓存在宿主侧），
@@ -129,6 +132,14 @@ fun EInkBookCover(
 
     val context = LocalContext.current
 
+    val loader = einkImageLoader(context)
+    val key = coverMemoryKey(url, targetWidthPx, targetHeightPx)
+    val painter = rememberCachedPainter(loader, context, key)
+    if (painter != null) {
+        Image(painter, name, coverModifier, contentScale = ContentScale.Crop)
+        return
+    }
+
     // 请求实例按入参 remember：重组间保持同一 ImageRequest，避免请求被
     // 反复重建。过渡动画零配置——模块自有 loader 即 Coil 默认（无 crossfade）
     val model: Any = remember(context, url, sourceOrigin, targetWidthPx, targetHeightPx) {
@@ -142,11 +153,11 @@ fun EInkBookCover(
         { EInkDefaultCover(name = name, author = author, modifier = Modifier.fillMaxSize()) }
     }
 
-    EInkAsyncImage(
+    LoadImage(
         model = model,
         contentDescription = name,
         modifier = coverModifier,
-        imageLoader = einkImageLoader(context),
+        loader = loader,
         loading = placeholderContent,
         failure = placeholderContent,
     )
@@ -168,8 +179,7 @@ fun EInkBookCover(
  * 「/ 著」。空作者整列不画。书名列贴右缘——封面右上角不摆任何角标
  * （网格未读角标由调用侧置于左上角避让），封面绘制本身不感知角标。
  *
- * 字体与界面排版同源：直绘文本经 [rememberTextMeasurer] 走 Compose 文本
- * 排版，消费 [EInkTheme.typography] 挂载的宿主全局 UI 字体
+ * 字体与界面排版同源：从 Compose 字体解析器获取 [EInkTheme.typography] 的宿主字体
  * （[io.legado.app.eink.contract.EInkHostActivity.uiFontFamily] 注入，
  * 默认平台字体），与界面 Text 同一套字体解析，天然跟随字体切换；书名
  * Bold、作者 Normal，同为墨色。颜色全部由主题下发（纸面 surface、墨字
@@ -193,7 +203,7 @@ private fun EInkDefaultCover(
     // 与界面排版同源的字体族：排版系统全部样式挂载宿主 uiFontFamily
     //（默认平台字体），封面直绘消费同一族，保证界面字体统一
     val coverFontFamily = EInkTheme.typography.bodyMedium.fontFamily
-    val textMeasurer = rememberTextMeasurer()
+    val resolver = LocalFontFamilyResolver.current
     Box(
         modifier = modifier
             .background(color = colors.surface, shape = EInkShapes.medium)
@@ -217,8 +227,8 @@ private fun EInkDefaultCover(
                             viewWidth,
                             viewHeight,
                             colors,
-                            coverFontFamily,
-                            textMeasurer,
+                            resolver.resolveAsTypeface(coverFontFamily, FontWeight.Bold).value,
+                            resolver.resolveAsTypeface(coverFontFamily).value,
                         )
                     )
                 }
@@ -226,125 +236,83 @@ private fun EInkDefaultCover(
     }
 }
 
-/**
- * 书卷式直绘（[EInkDefaultCover] 版式，几何与字号规则见其 KDoc）。
- * Density 接收方供字号 px→sp 换算，与 textMeasurer 密度同源。
- */
-private fun Density.typoCoverDraw(
+/** 仅在尺寸、内容、主题或解析出的字体变化时重建画笔和字位。 */
+private fun typoCoverDraw(
     author: String?,
     parsed: EInkCoverText,
     viewWidth: Float,
     viewHeight: Float,
     colors: EInkColorScheme,
-    fontFamily: FontFamily?,
-    textMeasurer: TextMeasurer,
+    titleFont: Typeface,
+    authorFont: Typeface,
 ): DrawScope.() -> Unit {
-    // 书名：竖排，每列至多 8 字——8 字内单列（短名大字），超出折两列
-    //（右列先读、首列填满 8 字其余进次列，至多两列共 16 字，仍超出
-    // 截断）；字号由最长列推导——两列时恒为 8 字列字号，全部两列书名
-    // 字号一致
-    val titleText = truncateEInkCoverTitle(parsed.title, 16)
-    val twoColumns = titleText.length > 8
-    val firstColumn = if (twoColumns) titleText.substring(0, 8) else titleText
-    val secondColumn = if (twoColumns) titleText.substring(8) else ""
-    val columnLen = maxOf(firstColumn.length, secondColumn.length)
+    val title = truncateEInkCoverTitle(parsed.title, 16)
+    val titleCount = title.codePointCount(0, title.length)
+    val columnLen = minOf(8, titleCount)
+    val split = title.offsetByCodePoints(0, columnLen)
     val titleSize = minOf(
         viewWidth * 0.17f,
         viewHeight * 0.86f / (1f + 1.08f * (columnLen - 1).coerceAtLeast(0)),
     ).coerceAtLeast(viewWidth * 0.07f)
-    val titleStyle = TextStyle(
-        color = colors.onSurface,
-        fontFamily = fontFamily,
-        fontWeight = FontWeight.Bold,
-        fontSize = titleSize.toSp(),
-    )
-    val firstLayouts = firstColumn.map { char ->
-        textMeasurer.measure(char.toString(), titleStyle)
-    }
-    val secondLayouts = secondColumn.map { char ->
-        textMeasurer.measure(char.toString(), titleStyle)
-    }
     val titlePitch = titleSize * 1.08f
     val titleTop = viewHeight * 0.07f
     val firstCenterX = viewWidth * 0.75f
     val secondCenterX = firstCenterX - titleSize * 1.35f
+    val ink = colors.onSurface.toArgb()
+    val titlePaint = coverPaint(titleFont, titleSize, ink)
+    val titleBaseline = titleTop - titlePaint.fontMetricsInt.ascent
 
-    // 作者：小字竖排（Normal 体，与书名同为墨色），垂直锚定封面中线——
-    // 位置稳定，不随书名长短浮动；列高预算 0.88H，超长截「…」，尾缀
-    // 「/ 著」并在两处接缝各加 0.45 步进的间隙；空作者整列不画。横向
-    // 跟随标题块：单列在书名列左侧（0.55W），双列贴第二列左移
-    val authorText = author?.trim().orEmpty()
-    val authorFontSize = viewWidth * 0.085f
-    val authorPitch = authorFontSize * 1.15f
-    val maxRunChars = ((viewHeight * 0.88f / authorPitch) - 3).toInt().coerceAtLeast(1)
-    val authorRun: List<String> = when {
-        authorText.isEmpty() -> emptyList()
-        authorText.length > maxRunChars ->
-            authorText.take(maxRunChars - 1).map { it.toString() } + "…"
-        else -> authorText.map { it.toString() }
-    }
-    val authorChars = if (authorRun.isEmpty()) {
-        emptyList()
-    } else {
-        authorRun + listOf("/", "著")
-    }
-    val authorStyle = TextStyle(
-        color = colors.onSurface,
-        fontFamily = fontFamily,
-        fontSize = authorFontSize.toSp(),
-    )
-    val authorLayouts = authorChars.map { char ->
-        textMeasurer.measure(char, authorStyle)
-    }
-    val authorCenterX = if (twoColumns) {
-        secondCenterX - (titleSize + authorFontSize) / 2f - viewWidth * 0.04f
+    // 落款两处接缝各加 0.45 个字距，整体仍以封面中线为锚点。
+    val authorSize = viewWidth * 0.085f
+    val pitch = authorSize * 1.15f
+    val maxChars = ((viewHeight * 0.88f / pitch) - 3).toInt().coerceAtLeast(1)
+    val byline = coverByline(author, maxChars)
+    val count = byline.codePointCount(0, byline.length)
+    val authorCenterX = if (titleCount > 8) {
+        secondCenterX - (titleSize + authorSize) / 2f - viewWidth * 0.04f
     } else {
         viewWidth * 0.55f
     }
-    // 逐字 y 坐标：作者段尾与「/」、「/」与「著」各加 0.45 步进的间隙
-    val seamGaps = if (authorLayouts.isEmpty()) 0 else 2
-    val authorTotalHeight = (authorLayouts.size.coerceAtLeast(1) - 1) * authorPitch +
-            seamGaps * authorPitch * 0.45f + authorFontSize
-    var authorY = (viewHeight * 0.5f - authorTotalHeight / 2f)
-        .coerceIn(viewHeight * 0.06f, viewHeight * 0.94f - authorTotalHeight)
-    val authorYs = FloatArray(authorLayouts.size)
-    authorLayouts.forEachIndexed { index, _ ->
-        authorYs[index] = authorY
-        authorY += authorPitch
-        if (authorLayouts.isNotEmpty() &&
-            (index == authorRun.size - 1 || index == authorLayouts.size - 2)
-        ) {
-            authorY += authorPitch * 0.45f
+    val gap = pitch * 0.45f
+    val height = (count - 1) * pitch + 2 * gap + authorSize
+    val authorTop = ((viewHeight - height) / 2f).coerceAtLeast(viewHeight * 0.06f)
+    val authorPaint = if (byline.isEmpty()) null else coverPaint(authorFont, authorSize, ink)
+    val authorBaseline = authorTop - (authorPaint?.fontMetricsInt?.ascent ?: 0)
+    return {
+        val canvas = drawContext.canvas.nativeCanvas
+        canvas.drawColumn(title, 0, split, firstCenterX, titleBaseline, titlePitch, titlePaint)
+        canvas.drawColumn(title, split, title.length, secondCenterX, titleBaseline, titlePitch, titlePaint)
+        if (authorPaint != null) {
+            canvas.drawColumn(byline, 0, byline.length, authorCenterX, authorBaseline, pitch, authorPaint, gap)
         }
     }
+}
 
-    return {
-        firstLayouts.forEachIndexed { index, layout ->
-            drawText(
-                layout,
-                topLeft = Offset(
-                    firstCenterX - layout.size.width / 2f,
-                    titleTop + index * titlePitch,
-                ),
-            )
-        }
-        secondLayouts.forEachIndexed { index, layout ->
-            drawText(
-                layout,
-                topLeft = Offset(
-                    secondCenterX - layout.size.width / 2f,
-                    titleTop + index * titlePitch,
-                ),
-            )
-        }
-        authorLayouts.forEachIndexed { index, layout ->
-            drawText(
-                layout,
-                topLeft = Offset(
-                    authorCenterX - layout.size.width / 2f,
-                    authorYs[index],
-                ),
-            )
-        }
+private fun coverPaint(font: Typeface, size: Float, ink: Int) = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+    typeface = font
+    textSize = size
+    color = ink
+    textAlign = Paint.Align.CENTER
+}
+
+// 竖排字位已知，直接绘制原串的码点区间，避免逐字创建段落布局及临时字符串。
+private fun Canvas.drawColumn(
+    text: String,
+    start: Int,
+    end: Int,
+    x: Float,
+    baseline: Float,
+    pitch: Float,
+    paint: Paint,
+    bylineGap: Float = 0f,
+) {
+    var offset = start
+    var y = baseline
+    while (offset < end) {
+        val next = text.offsetByCodePoints(offset, 1)
+        drawText(text, offset, next, x, y, paint)
+        y += pitch
+        if (bylineGap != 0f && next >= end - 2) y += bylineGap
+        offset = next
     }
 }

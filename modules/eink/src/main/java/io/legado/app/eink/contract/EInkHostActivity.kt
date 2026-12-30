@@ -5,7 +5,6 @@ import android.content.Context
 import android.content.res.Configuration
 import android.graphics.Color
 import android.os.Bundle
-import android.util.Log
 import android.view.KeyEvent
 import android.view.MotionEvent
 import androidx.activity.SystemBarStyle
@@ -29,14 +28,9 @@ import androidx.lifecycle.lifecycleScope
 import io.legado.app.eink.app.EInkApp
 import io.legado.app.eink.designsystem.control.LocalEInkModalPresence
 import io.legado.app.eink.designsystem.theme.EInkTheme
-import io.legado.app.eink.feature.bookshelf.FIRST_SCREEN_COVER_WAIT_MS
-import io.legado.app.eink.feature.bookshelf.markFirstScreenCoversReady
-import io.legado.app.eink.feature.bookshelf.prewarmFirstScreenCovers
 import io.legado.app.eink.platform.IReaderEpdcPageTurnEffect
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
-import kotlinx.coroutines.withTimeoutOrNull
 
 /**
  * E-Ink 单 Activity 入口模板基类——宿主差异的全部剩余面 = 两个抽象钩子
@@ -60,9 +54,9 @@ import kotlinx.coroutines.withTimeoutOrNull
  * onCreate
  *  ├─ 启动清理                  ← IO 协程：deleteBooksNotInBookshelf()
  *  ├─ 直达最近阅读解析          ← defaultToRead 开启时 lastReadBookUrl()
- *  ├─ 首屏封面预热              ← IO 协程：第一页封面进内存缓存（与组合并行）
  *  └─ setContent ─► EInkTheme(深浅 State, uiFontFamily()) { EInkRoot }
  *                        └─ EInkApp 初始栈：[书架] 或 [书架, 阅读页]
+ *                             └─ 书架首启时从首份数据预热本地封面
  *
  * 系统按键 ─► dispatchKeyEvent ─► keyEventHub.dispatch ─► 活跃屏幕处理器
  *                                   └─ 未消费 ─► 默认分发（Compose 树 → 系统）
@@ -209,31 +203,7 @@ abstract class EInkHostActivity : AppCompatActivity() {
         // 直达阅读同样预取（书架点击路径见 EInkApp.onBookClick）：内容装载
         // 与首帧组合并行，阅读页 attach 时直接消费
         lastReadBookUrl?.let { EInkEngineRegistry.readerEngine.prefetchOpen(it) }
-        // 首屏封面预热（对齐完整模式 BookshelfCoverPreloader 的启动期抢跑）。
-        // 冷启动时序定案（真机 Neo 3 Ultra trace）：fire-and-forget 与首帧
-        // 并行赛跑，弱 SoC 上 80 张解码 500ms+ 必输——首帧画文字占位、封面
-        // 到位后整页二次重组（260ms 帧 + 一次整页刷新）。现在两段式：
-        //  1. setContent **立即**调用，首帧组合骨架（顶栏/底栏/同几何空
-        //     格子），点击图标即见界面，无白屏、不随设备性能退化；
-        //  2. 预热串行跑在 IO，首页可见张数就绪置 [firstScreenCoversReady]，
-        //     书架区一次性切条目（封面全在缓存，零异步到位）；
-        //  3. 上限兜底：[FIRST_SCREEN_COVER_WAIT_MS] 到点无论封面齐否都切
-        //     条目，未就绪的回退异步路径——无「等了白等」的悬崖。
-        // 直达阅读时书架不首屏组合：预热仍并行抢跑（书架返回时命中），
-        // 不走骨架门控
-        if (lastReadBookUrl == null) {
-            lifecycleScope.launch {
-                val coversReady = withTimeoutOrNull(FIRST_SCREEN_COVER_WAIT_MS) {
-                    withContext(Dispatchers.IO) { prewarmFirstScreenCovers(this@EInkHostActivity) }
-                }
-                if (coversReady == null) Log.d(TAG, "first-screen cover prewarm timed out")
-                markFirstScreenCoversReady()
-            }
-        } else {
-            lifecycleScope.launch(Dispatchers.IO) {
-                prewarmFirstScreenCovers(this@EInkHostActivity)
-            }
-        }
+        // 首屏预热由 HomeRoute 复用书架状态。直达阅读不启动书架查询。
         einkContent(lastReadBookUrl)
     }
 
@@ -405,5 +375,3 @@ private fun EInkRoot(
         )
     }
 }
-
-private const val TAG = "EInkHostActivity"

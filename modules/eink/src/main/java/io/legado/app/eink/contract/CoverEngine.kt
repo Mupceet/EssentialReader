@@ -36,6 +36,9 @@ package io.legado.app.eink.contract
  */
 interface CoverEngine {
 
+    /** 首屏预热专用。只读本地可解码的缓存，禁止解析规则或访问网络。无缓存返回 null。 */
+    suspend fun cachedCoverBytes(url: String): ByteArray? = null
+
     /**
      * 抓取封面字节。
      *

@@ -15,10 +15,14 @@ import io.legado.app.eink.contract.BookshelfStyle
 import io.legado.app.eink.contract.BookshelfTocRefreshResult
 import io.legado.app.eink.contract.EInkEngineRegistry
 import io.legado.app.eink.util.onEachParallel
+import java.util.concurrent.atomic.AtomicInteger
+import kotlin.coroutines.cancellation.CancellationException
+import kotlin.math.min
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
@@ -28,18 +32,24 @@ import kotlinx.coroutines.flow.asFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.combine
-import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.shareIn
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.transform
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
-import java.util.concurrent.atomic.AtomicInteger
-import kotlin.coroutines.cancellation.CancellationException
-import kotlin.math.min
+
+/** 只合批后台角标。StateFlow 在等待期间保留最新集合，持续刷新也会周期性发射。 */
+internal fun StateFlow<Set<String>>.batchRefreshBadges(): Flow<Set<String>> =
+    transform { urls ->
+        emit(urls)
+        if (urls.isNotEmpty()) delay(150)
+    }
 
 /**
  * 书架屏幕 UiState（扁平布尔标志位，参考 JBusDriver UDF 模式）。
@@ -134,11 +144,16 @@ class BookshelfViewModel(application: Application) : AndroidViewModel(applicatio
     // 书架维持现状平铺（诚实退化，不伪造空分组）
     private val groupEngine get() = EInkEngineRegistry.bookshelfGroupEngine
 
+    // 展示、选中校验和书单查询共用同一组 Room 订阅，避免重复执行分组计数。
+    private val shareGroups = SharingStarted.WhileSubscribed(5_000)
+
     /** 筛选状态宿主（精选筛选器列表 + 选中乐观覆盖，复用 [BookshelfGroupState]）。 */
     internal val filterState = BookshelfGroupState(
         savedSelected = groupEngine?.selectedFilter
+            ?.shareIn(viewModelScope, shareGroups, replay = 1)
             ?: flowOf(BookshelfGroupIds.NONE),
         groupsFlow = groupEngine?.observeFilters()
+            ?.shareIn(viewModelScope, shareGroups, replay = 1)
             ?: flowOf(emptyList()),
         scope = viewModelScope,
         fallbackId = BookshelfGroupIds.NONE,
@@ -147,8 +162,10 @@ class BookshelfViewModel(application: Application) : AndroidViewModel(applicatio
     /** 范围状态宿主（用户组列表 + 选中乐观覆盖 + 失联回退全部）。 */
     internal val groupState = BookshelfGroupState(
         savedSelected = groupEngine?.selectedGroup
+            ?.shareIn(viewModelScope, shareGroups, replay = 1)
             ?: flowOf(BookshelfGroupIds.ALL),
         groupsFlow = groupEngine?.observeUserGroups()
+            ?.shareIn(viewModelScope, shareGroups, replay = 1)
             ?: flowOf(emptyList()),
         scope = viewModelScope,
     )
@@ -213,16 +230,14 @@ class BookshelfViewModel(application: Application) : AndroidViewModel(applicatio
             // 未归组书）；任何筛选（含全部）= 平铺视图（全量匹配书单）
             filter != BookshelfGroupIds.NONE && groupEngine != null ->
                 groupEngine.observeFilteredShelf(filter)
-                    .map { list -> list as List<BookshelfShelfEntryUiModel> }
             // 分组关闭（或防御性 NONE+关）：恒平铺——落「全部」
             !groupsEnabled && groupEngine != null ->
                 groupEngine.observeFilteredShelf(BookshelfGroupIds.ALL)
-                    .map { list -> list as List<BookshelfShelfEntryUiModel> }
             groupEngine != null -> groupEngine.observeShelfWithGroups()
             else -> engine.observeShelf()
                 .map { list -> list.map { BookshelfShelfEntryUiModel.Book(it) } }
         }
-    }
+    }.flowOn(Dispatchers.Default) // 首屏书单排序与映射不占用主线程。
 
     // notShelf 行已在宿主查询内过滤，并由宿主物理删除；此处
     // 直接使用查询结果，与 View 版保持一致。
@@ -232,8 +247,8 @@ class BookshelfViewModel(application: Application) : AndroidViewModel(applicatio
     // 此处直接并入 UiState。
     val uiState: StateFlow<BookshelfUiState> =
         combine(
-            combine(entriesFlow, _isRefreshing, _updatingUrls) { entries, refreshing, updating ->
-                Triple(entries, refreshing, updating)
+            combine(entriesFlow, _isRefreshing, _updatingUrls.batchRefreshBadges()) { entries, refreshing, updating ->
+                Triple(entries, refreshing, if (refreshing) updating else emptySet())
             },
             styleState.style,
             combine(
@@ -267,7 +282,7 @@ class BookshelfViewModel(application: Application) : AndroidViewModel(applicatio
                 assignBook = assignBook,
                 assignMembership = membership,
             )
-        }.debounce(UI_STATE_COALESCE_MILLIS)
+        }
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), BookshelfUiState())
 
     /**
@@ -492,12 +507,7 @@ class BookshelfViewModel(application: Application) : AndroidViewModel(applicatio
     }
 
     init {
-        // 与 View 版 MainViewModel.init 对齐：启动时物理删除未加书架
-        //（notShelf）的隐藏行。详情页/搜索/阅读页的预取可能写入 notShelf 行，
-        // 统一在此清理，后续查询与刷新无需再逐个过滤。
-        viewModelScope.launch(Dispatchers.IO) {
-            engine.deleteBooksNotInBookshelf()
-        }
+        // 隐藏行由 EInkHostActivity 启动时统一清理。
         // 与 View 版 MainActivity 自动刷新一致：仅在设置开启时，
         // 进入首页延迟 1 秒自动刷新一次；ViewModel 常驻，
         // 从阅读页/搜索返回不会重复触发。
@@ -629,14 +639,6 @@ class BookshelfViewModel(application: Application) : AndroidViewModel(applicatio
 
     companion object {
         private const val TAG = "ShelfBench"
-
-        /**
-         * uiState 合批静默窗（毫秒）：六流 combine 的源分批到达会驱动多轮
-         * 重组——真机 trace 冷启动书架内容分三波上屏（116/59/31ms 各一次
-         * 墨水屏整页刷新）。静默窗内到达的源合并为一次发射，一页条目一次
-         * 性上屏；代价是每次数据变化多等一窗，书架数据变化本就低频可忽略。
-         */
-        private const val UI_STATE_COALESCE_MILLIS = 150L
 
         /**
          * 目录刷新并发上限：取用户 threadCount 设置，不再压到

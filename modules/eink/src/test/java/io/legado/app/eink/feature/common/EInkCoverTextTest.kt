@@ -94,4 +94,18 @@ class EInkCoverTextTest {
         val truncated = truncateEInkCoverTitle("夜行山路，当心狐妖", 8)
         assertEquals(8, truncated.length)
     }
+
+    @Test
+    fun `扩展汉字在标题截断和换列时占一个字位`() {
+        assertEquals("一𠀀…", truncateEInkCoverTitle("一𠀀三四", 3))
+        assertEquals("一二三四五六七𠀀", truncateEInkCoverTitle("一二三四五六七𠀀", 8))
+    }
+
+    @Test
+    fun `落款留出分隔符且空作者不画`() {
+        assertEquals("", coverByline("  ", 5))
+        assertEquals("甲𠀀/著", coverByline(" 甲𠀀 ", 2))
+        assertEquals("甲…/著", coverByline("甲乙丙", 2))
+        assertEquals("…/著", coverByline("甲乙", 1))
+    }
 }

@@ -64,7 +64,16 @@ fun parseEInkCoverText(name: String): EInkCoverText {
  * 悬空逗号位。maxChars < 2 时不截（调用方按题签列容量传入，实际恒 ≥ 2）。
  */
 fun truncateEInkCoverTitle(title: String, maxChars: Int): String {
-    if (maxChars < 2 || title.length <= maxChars) return title
-    val head = title.substring(0, maxChars - 1).trimEnd { it in COVER_TAIL_PUNCT }
+    if (maxChars < 2 || title.codePointCount(0, title.length) <= maxChars) return title
+    val head = title.substring(0, title.offsetByCodePoints(0, maxChars - 1)).trimEnd { it in COVER_TAIL_PUNCT }
     return head + "…"
+}
+
+internal fun coverByline(author: String?, maxChars: Int): String {
+    val text = author?.trim().orEmpty()
+    if (text.isEmpty()) return ""
+    val name = if (text.codePointCount(0, text.length) > maxChars) {
+        text.substring(0, text.offsetByCodePoints(0, maxChars - 1)) + "…"
+    } else text
+    return "$name/著"
 }

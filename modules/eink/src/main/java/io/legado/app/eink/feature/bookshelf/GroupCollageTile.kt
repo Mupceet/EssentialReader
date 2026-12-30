@@ -4,13 +4,15 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.IntRect
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import io.legado.app.eink.contract.BookshelfCoverRefUiModel
@@ -28,6 +30,9 @@ import io.legado.app.eink.feature.common.EInkBookCover
  * E-Ink：静态单帧、零动画；象限尺寸显式计算（封面缓存键带尺寸）。
  */
 private val COLLAGE_GAP = 2.dp
+
+/** 预热与绘制必须先按 Dp 递归分格，最后才取整到像素。 */
+internal fun quadrantExtent(size: Dp): Dp = (size - COLLAGE_GAP * 2) / 2
 
 @Composable
 fun GroupCollageTile(
@@ -62,35 +67,41 @@ fun GroupCollageTile(
             }
             return@Box
         }
-        val quadrantWidth = (tileWidth - COLLAGE_GAP * 2) / 2
-        val quadrantHeight = (tileHeight - COLLAGE_GAP * 2) / 2
-        Column(modifier = Modifier.fillMaxSize().padding(COLLAGE_GAP)) {
-            Row(modifier = Modifier.weight(1f)) {
-                CollageQuadrant(covers.getOrNull(0), quadrantWidth, quadrantHeight, Modifier.weight(1f))
-                Box(Modifier.size(COLLAGE_GAP))
-                CollageQuadrant(covers.getOrNull(1), quadrantWidth, quadrantHeight, Modifier.weight(1f))
+        val quadrantWidth = quadrantExtent(tileWidth)
+        val quadrantHeight = quadrantExtent(tileHeight)
+        val innerWidth = quadrantExtent(quadrantWidth)
+        val innerHeight = quadrantExtent(quadrantHeight)
+        Layout(
+            modifier = Modifier.fillMaxSize().padding(COLLAGE_GAP),
+            content = {
+                // 只组合有书的格子。请求尺寸沿用预热的 Dp 算法，布局按实际像素分配。
+                for (i in 0 until minOf(covers.size, 7)) {
+                    val cover = covers[i]
+                    EInkBookCover(
+                        url = cover.coverUrl,
+                        name = cover.name,
+                        author = cover.author,
+                        modifier = Modifier.fillMaxSize(),
+                        width = if (i < 3) quadrantWidth else innerWidth,
+                        height = if (i < 3) quadrantHeight else innerHeight,
+                        sourceOrigin = cover.origin,
+                    )
+                }
+            },
+        ) { children, constraints ->
+            val gap = COLLAGE_GAP.roundToPx()
+            val area = IntRect(0, 0, constraints.maxWidth, constraints.maxHeight)
+            val inner = area.quadrant(3, gap)
+            val bounds = Array(children.size) { i ->
+                if (i < 3) area.quadrant(i, gap) else inner.quadrant(i - 3, gap)
             }
-            Box(Modifier.size(COLLAGE_GAP * 2, COLLAGE_GAP))
-            Row(modifier = Modifier.weight(1f)) {
-                CollageQuadrant(covers.getOrNull(2), quadrantWidth, quadrantHeight, Modifier.weight(1f))
-                Box(Modifier.size(COLLAGE_GAP))
-                // 右下递归 2×2：第四至七本
-                Box(modifier = Modifier.weight(1f)) {
-                    val innerW = (quadrantWidth - COLLAGE_GAP * 2) / 2
-                    val innerH = (quadrantHeight - COLLAGE_GAP * 2) / 2
-                    Column(Modifier.fillMaxSize()) {
-                        Row(Modifier.weight(1f)) {
-                            CollageQuadrant(covers.getOrNull(3), innerW, innerH, Modifier.weight(1f))
-                            Box(Modifier.size(COLLAGE_GAP))
-                            CollageQuadrant(covers.getOrNull(4), innerW, innerH, Modifier.weight(1f))
-                        }
-                        Box(Modifier.size(COLLAGE_GAP * 2, COLLAGE_GAP))
-                        Row(Modifier.weight(1f)) {
-                            CollageQuadrant(covers.getOrNull(5), innerW, innerH, Modifier.weight(1f))
-                            Box(Modifier.size(COLLAGE_GAP))
-                            CollageQuadrant(covers.getOrNull(6), innerW, innerH, Modifier.weight(1f))
-                        }
-                    }
+            val coversToPlace = children.mapIndexed { i, child ->
+                val rect = bounds[i]
+                child.measure(Constraints.fixed(rect.width, rect.height))
+            }
+            layout(area.width, area.height) {
+                coversToPlace.forEachIndexed { i, cover ->
+                    cover.placeRelative(bounds[i].left, bounds[i].top)
                 }
             }
         }
@@ -120,26 +131,16 @@ private fun CountBadge(bookCount: Int) {
     }
 }
 
-/** 单象限：渲染封面（无图 url 由 EInkBookCover 文字封面兜底——书名+作者），
- *  象限为 null（书籍数量不足）时留白不组合。尺寸显式传参与缓存键一致。 */
-@Composable
-private fun CollageQuadrant(
-    cover: BookshelfCoverRefUiModel?,
-    width: Dp,
-    height: Dp,
-    modifier: Modifier = Modifier,
-) {
-    Box(modifier = modifier) {
-        if (cover != null) {
-            EInkBookCover(
-                url = cover.coverUrl,
-                name = cover.name,
-                author = cover.author,
-                modifier = Modifier.fillMaxSize(),
-                width = width,
-                height = height,
-                sourceOrigin = cover.origin,
-            )
-        }
-    }
+/** 行优先分格。与两等权子项一致，奇数像素的余量留给末列和末行。 */
+internal fun IntRect.quadrant(index: Int, gap: Int): IntRect {
+    val midX = left + (width - gap).coerceAtLeast(0) / 2
+    val midY = top + (height - gap).coerceAtLeast(0) / 2
+    val firstColumn = index % 2 == 0
+    val firstRow = index < 2
+    return IntRect(
+        if (firstColumn) left else minOf(midX + gap, right),
+        if (firstRow) top else minOf(midY + gap, bottom),
+        if (firstColumn) midX else right,
+        if (firstRow) midY else bottom,
+    )
 }

@@ -1,5 +1,6 @@
 package io.legado.app.eink.feature.bookshelf
 
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -27,7 +28,14 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.testTagsAsResourceId
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Density
@@ -35,6 +43,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import io.legado.app.eink.R
+import io.legado.app.eink.app.EInkPagerInput
 import io.legado.app.eink.contract.BookshelfItemUiModel
 import io.legado.app.eink.contract.BookshelfShelfEntryUiModel
 import io.legado.app.eink.contract.BookshelfStyle
@@ -44,7 +53,6 @@ import io.legado.app.eink.designsystem.content.EInkInfoRowIconSize
 import io.legado.app.eink.designsystem.content.EInkLoading
 import io.legado.app.eink.designsystem.content.EInkText
 import io.legado.app.eink.designsystem.interaction.einkLongClickable
-import io.legado.app.eink.app.EInkPagerInput
 import io.legado.app.eink.designsystem.theme.EInkShapes
 import io.legado.app.eink.designsystem.theme.EInkSpacing
 import io.legado.app.eink.designsystem.theme.EInkTheme
@@ -184,21 +192,22 @@ fun BookshelfScreen(
     // 只翻放置态），以当前 Tab 互斥注册按键，避免隐藏分页区占住栈顶
     inputEnabled: Boolean = true,
     // 冷启动骨架门控：false = 首页封面尚未就绪，内容区显示同几何空格子
-    //（顶栏/底栏照常），true = 条目一次性组合（封面全在缓存）。首帧立即
-    // 出骨架、无白屏；就绪后一次切换，各档设备体验一致。见 BookshelfCoverPrewarm
+    //（顶栏/底栏照常），true = 显示条目，缺失的封面由显示请求异步补齐。
     coversReady: Boolean = true,
 ) {
     Box(modifier = Modifier.fillMaxSize()) {
         when {
             state.isLoading -> EInkLoading(modifier = Modifier.fillMaxSize())
+            state.isEmpty -> EInkEmptyState(text = emptyMessage)
             !coversReady -> BookshelfSkeleton(
+                itemCount = state.entries.size,
+                titleMaxLines = state.style.titleMaxLines,
                 isGridLayout = state.isGridLayout,
                 gridCellWidth = gridCellWidth,
                 gridColumns = gridColumns,
                 listCoverWidth = listCoverWidth,
                 listCoverHeight = listCoverHeight,
             )
-            state.isEmpty -> EInkEmptyState(text = emptyMessage)
             state.isGridLayout -> BookGrid(
                 entries = state.entries,
                 updatingBookUrls = state.updatingBookUrls,
@@ -253,6 +262,8 @@ private fun BookList(
     LazyColumn(
         modifier = Modifier
             .fillMaxSize()
+            .semantics { testTagsAsResourceId = true }
+            .testTag("eink_bookshelf_list")
             .EInkPagerInput(
                 enabled = inputEnabled,
                 onPageUp = onPageUp,
@@ -320,6 +331,8 @@ private fun BookGrid(
         columns = GridCells.Fixed(gridColumns.coerceAtLeast(1)),
         modifier = Modifier
             .fillMaxSize()
+            .semantics { testTagsAsResourceId = true }
+            .testTag("eink_bookshelf_list")
             .EInkPagerInput(
                 enabled = inputEnabled,
                 onPageUp = onPageUp,
@@ -734,117 +747,43 @@ private fun GroupListItem(
     }
 }
 
-/**
- * 冷启动书架骨架：首页封面预热期间的占位（见 BookshelfCoverPrewarm
- * [firstScreenCoversReady]）。与真实网格/列表**同几何**——同列数、同格宽、
- * 同间距、同 66:90 封面比例、同标题占位行高——就绪切换时条目直接落进
- * 空格子位置，无布局跳动，墨水屏上是「轮廓填实」而非「换页」。
- *
- * 只画轮廓（边框 + 标题占位线），不着色、不画文字：骨架帧越便宜越好，
- * 它的职责只是让首帧有界面，不是假装内容。
- */
+/** 单个画布绘制可见的本地预热占位，沿用条目封面、标题高度和间距。 */
 @Composable
 private fun BookshelfSkeleton(
+    itemCount: Int,
+    titleMaxLines: Int,
     isGridLayout: Boolean,
     gridCellWidth: Dp,
     gridColumns: Int,
     listCoverWidth: Dp,
     listCoverHeight: Dp,
 ) {
-    if (isGridLayout) {
-        LazyVerticalGrid(
-            columns = GridCells.Fixed(gridColumns.coerceAtLeast(1)),
-            modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(
-                horizontal = EInkSpacing.m,
-                vertical = EInkSpacing.s
-            ),
-            horizontalArrangement = Arrangement.spacedBy(EInkSpacing.m),
-            verticalArrangement = Arrangement.spacedBy(EInkSpacing.m),
-            userScrollEnabled = false,
-            overscrollEffect = null
-        ) {
-            items(SKELETON_GRID_ITEMS) {
-                SkeletonGridCell(gridCellWidth)
+    val color = EInkTheme.colorScheme.outline
+    val titleHeight = bookshelfGridTitleHeight(
+        LocalDensity.current, EInkTheme.typography.titleSmall.lineHeight, titleMaxLines,
+    )
+    Canvas(Modifier.fillMaxSize().clipToBounds()) {
+        val gap = EInkSpacing.m.toPx()
+        val padding = EInkSpacing.s.toPx()
+        val columns = if (isGridLayout) gridColumns else 1
+        val width = if (isGridLayout) gridCellWidth.toPx() else listCoverWidth.toPx()
+        val height = if (isGridLayout) width * (EInkCoverHeight / EInkCoverWidth)
+        else listCoverHeight.toPx()
+        if (width <= 0f || height <= 0f) return@Canvas
+        val row = if (isGridLayout) height + EInkSpacing.xs.toPx() + titleHeight.toPx() + gap
+        else height + padding * 2
+        val border = Stroke(1.dp.toPx())
+        for (i in 0 until itemCount) {
+            val x = gap + i % columns * (width + gap)
+            val y = padding + i / columns * row
+            if (y >= size.height) break
+            drawRect(color, Offset(x, y), Size(width, height), style = border)
+            val left = if (isGridLayout) x + width * 0.1f else x + width + gap
+            val top = if (isGridLayout) y + height + EInkSpacing.xs.toPx() else y + height * 0.3f
+            val line = if (isGridLayout) width * 0.8f else (size.width - left - gap) * 0.7f
+            if (line > 0f && top < size.height) {
+                drawRect(color, Offset(left, top), Size(line, minOf(8.dp.toPx(), size.height - top)))
             }
         }
-    } else {
-        LazyColumn(
-            modifier = Modifier.fillMaxSize(),
-            userScrollEnabled = false,
-            overscrollEffect = null
-        ) {
-            items(SKELETON_LIST_ITEMS) {
-                SkeletonListRow(listCoverWidth, listCoverHeight)
-            }
-        }
     }
 }
-
-/** 网格骨架格：封面轮廓（66:90）+ 两行标题占位线，对齐 BookGridItem 结构。 */
-@Composable
-private fun SkeletonGridCell(gridCellWidth: Dp) {
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(bottom = EInkSpacing.s)
-    ) {
-        Spacer(
-            modifier = Modifier
-                .fillMaxWidth()
-                .aspectRatio(EInkCoverWidth / EInkCoverHeight)
-                .border(width = 1.dp, color = EInkTheme.colorScheme.outline, shape = EInkShapes.medium)
-        )
-        Spacer(modifier = Modifier.height(EInkSpacing.xs))
-        SkeletonLine(width = gridCellWidth * 0.8f)
-        Spacer(modifier = Modifier.height(EInkSpacing.xxs))
-        SkeletonLine(width = gridCellWidth * 0.5f)
-    }
-}
-
-/** 列表骨架行：封面轮廓 + 三行占位线，对齐 BookListItem 结构与行高。 */
-@Composable
-private fun SkeletonListRow(coverWidth: Dp, coverHeight: Dp) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .height(coverHeight + EInkSpacing.xxs * 2),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Spacer(
-            modifier = Modifier
-                .width(coverWidth)
-                .height(coverHeight)
-                .border(width = 1.dp, color = EInkTheme.colorScheme.outline, shape = EInkShapes.medium)
-        )
-        Spacer(modifier = Modifier.width(EInkSpacing.m))
-        Column(modifier = Modifier.weight(1f)) {
-            SkeletonLine(widthFraction = 0.7f)
-            Spacer(modifier = Modifier.height(EInkSpacing.xs))
-            SkeletonLine(widthFraction = 0.5f)
-            Spacer(modifier = Modifier.height(EInkSpacing.xs))
-            SkeletonLine(widthFraction = 0.4f)
-        }
-    }
-}
-
-/** 占位线：细横线，宽度按格宽（[width]）或父宽比例（[widthFraction]）。 */
-@Composable
-private fun SkeletonLine(
-    width: Dp = Dp.Unspecified,
-    widthFraction: Float = 0f,
-) {
-    val lineModifier = Modifier
-        .height(SKELETON_LINE_HEIGHT)
-        .background(EInkTheme.colorScheme.outline, EInkShapes.small)
-    if (width != Dp.Unspecified) {
-        Spacer(modifier = lineModifier.width(width))
-    } else {
-        Spacer(modifier = lineModifier.fillMaxWidth(widthFraction))
-    }
-}
-
-/** 骨架条目数：网格 4 列 × 4 行余量（超出部分裁掉，只为铺满首屏），列表 8 行。 */
-private const val SKELETON_GRID_ITEMS = 16
-private const val SKELETON_LIST_ITEMS = 8
-private val SKELETON_LINE_HEIGHT = 10.dp

@@ -1,6 +1,7 @@
 package io.legado.app.eink.feature.home
 
 import android.widget.Toast
+import androidx.activity.compose.ReportDrawnWhen
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -8,6 +9,8 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -16,6 +19,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.layout
@@ -44,27 +48,31 @@ import io.legado.app.eink.designsystem.refresh.EInkRefreshIntent
 import io.legado.app.eink.designsystem.refresh.LocalEInkRefreshController
 import io.legado.app.eink.designsystem.theme.EInkSpacing
 import io.legado.app.eink.designsystem.theme.EInkTheme
+import io.legado.app.eink.feature.bookshelf.ADJUST_PAGE_SIZE_FALLBACK
 import io.legado.app.eink.feature.bookshelf.BookAssignPanel
 import io.legado.app.eink.feature.bookshelf.BookContextMenu
 import io.legado.app.eink.feature.bookshelf.BookshelfScreen
 import io.legado.app.eink.feature.bookshelf.BookshelfStylePanel
 import io.legado.app.eink.feature.bookshelf.BookshelfViewModel
-import io.legado.app.eink.feature.bookshelf.ADJUST_PAGE_SIZE_FALLBACK
-import io.legado.app.eink.feature.bookshelf.FilterMenuTitleChip
 import io.legado.app.eink.feature.bookshelf.FilterAdjustPanel
-import io.legado.app.eink.feature.bookshelf.ShelfFilterMenu
+import io.legado.app.eink.feature.bookshelf.FilterMenuTitleChip
 import io.legado.app.eink.feature.bookshelf.GroupAdjustPanel
+import io.legado.app.eink.feature.bookshelf.ShelfFilterMenu
 import io.legado.app.eink.feature.bookshelf.ShelfGroupEntryDialogs
 import io.legado.app.eink.feature.bookshelf.adaptiveGridColumns
 import io.legado.app.eink.feature.bookshelf.adjustPanelTargetPage
+import io.legado.app.eink.feature.bookshelf.awaitLocalCovers
 import io.legado.app.eink.feature.bookshelf.bookshelfGridCellWidth
 import io.legado.app.eink.feature.bookshelf.bookshelfListRowHeight
-import io.legado.app.eink.feature.bookshelf.firstScreenCoversReady
+import io.legado.app.eink.feature.bookshelf.prewarmFirstScreenCovers
 import io.legado.app.eink.feature.common.EInkCoverHeight
 import io.legado.app.eink.feature.common.EInkCoverWidth
 import io.legado.app.eink.feature.common.coverTargetSizePx
 import io.legado.app.eink.feature.common.prefetchCovers
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /** 首页 Tab 下标。 */
 internal object HomeTabs {
@@ -109,6 +117,7 @@ private val HomeTabIcons = listOf(
 internal fun HomeRoute(
     /** 书架被顶层屏覆盖（驻留层未放置）时为 true：数据/消息/输入全部冻结让位。 */
     covered: Boolean,
+    startedInReader: Boolean,
     updateViewModel: EInkAppUpdateViewModel,
     onBookClick: (String) -> Unit,
     onBookLongClick: (BookshelfItemUiModel) -> Unit,
@@ -124,13 +133,23 @@ internal fun HomeRoute(
     // 驻留冻结：covered（书架驻留层）期间沿用离开时的 uiState——缓存泵角标、
     // 最后阅读重排等后台变化不驱动隐藏层重组（墨水屏整页闪烁源）；揭开时
     // 一次性跳到最新，只重组变化项。VM 后台收集不受影响，数据持续保鲜
-    val latestUiState by viewModel.uiState.collectAsStateWithLifecycle()
+    val latestUiState = viewModel.uiState.collectAsStateWithLifecycle()
     val uiState = rememberStaleWhenCovered(latestUiState, covered)
 
-    // 冷启动骨架门控：首页封面预热完成（或上限到点）前书架区显示同几何
-    // 骨架，首帧立即出界面无白屏；就绪后条目一次性组合。进程级一次性
-    // 信号，返回书架是驻留组合不再门控
-    val coversReady by firstScreenCoversReady.collectAsStateWithLifecycle()
+    // 直达阅读返回立即显示条目。门控跟随本次首页，进程内其他入口不共享。
+    var coversReady by rememberSaveable { mutableStateOf(startedInReader) }
+    if (!startedInReader) {
+        // 内容帧的 draw 可能仍需数百毫秒。等这次组合提交并跨过绘制再上报。
+        var shelfDrawn by remember { mutableStateOf(false) }
+        ReportDrawnWhen { shelfDrawn }
+        val showContent = !uiState.isLoading && (coversReady || uiState.isEmpty)
+        LaunchedEffect(showContent) {
+            if (showContent) {
+                withFrameNanos { }
+                shelfDrawn = true
+            }
+        }
+    }
 
     // 一次性消息 → Toast（分组管理操作失败反馈；与 BookDetailRoute 等同一消费模式）。
     // 驻留期间暂停收集：书架后台产生的消息 Toast 会越过顶层屏弹出
@@ -311,6 +330,19 @@ internal fun HomeRoute(
     // 键逐字节一致（bookshelfGridCellWidth KDoc）。Route 级一次
     // BoxWithConstraints，不做逐项测量
     BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+        val availableWidth = maxWidth
+        LaunchedEffect(viewModel) {
+            if (coversReady) return@LaunchedEffect
+            awaitLocalCovers(
+                prewarm = {
+                    val first = viewModel.uiState.first { !it.isLoading }
+                    withContext(Dispatchers.IO) {
+                        prewarmFirstScreenCovers(prefetchContext, first, prefetchDensity, availableWidth)
+                    }
+                },
+                onReady = { coversReady = true },
+            )
+        }
         val gridColumns = adaptiveGridColumns(maxWidth, uiState.style.gridCoverWidth.dp)
         val gridCellWidth = bookshelfGridCellWidth(maxWidth, gridColumns)
 
@@ -692,12 +724,13 @@ internal fun HomeScreen(
             }
         )
         Box(modifier = Modifier.weight(1f)) {
-            // 两个 Tab 常驻组合（E-Ink 零动画规范）：切换只翻转各自 Pane 的
-            // 放置状态（小作用域），不销毁/重建组合树——书架整页条目（含
-            // 封面请求）的组合与滚动/分页状态在 Tab 往返时保留；隐藏页不
-            // 放置 = 不绘制、不命中、不进语义，触摸不会穿透到下层书架
+            // 首次访问「我的」才组合其设置列表，此后切 Tab 保留分页与排版。
             HomePane(visible = selectedTab == HomeTabs.BOOKSHELF) { bookshelf() }
-            HomePane(visible = selectedTab != HomeTabs.BOOKSHELF) { mine() }
+            var mineShown by remember { mutableStateOf(false) }
+            if (selectedTab == HomeTabs.MINE || mineShown) {
+                if (!mineShown) SideEffect { mineShown = true }
+                HomePane(visible = selectedTab == HomeTabs.MINE) { mine() }
+            }
             // 内容浮层（书架分组选择面板等）：锚定内容区顶部，位于顶栏
             // 之下、底部操作栏之上，面板外点击收起
             // 不变量：浮层根节点须自带 zIndex > HomePane 可见态的 1f，才能绘制/命中最前
@@ -726,10 +759,10 @@ internal fun HomeScreen(
  * 变化项。
  */
 @Composable
-private fun <T> rememberStaleWhenCovered(latest: T, covered: Boolean): T {
-    val frozen = remember { mutableStateOf(latest) }
-    if (!covered) frozen.value = latest
-    return frozen.value
+private fun <T> rememberStaleWhenCovered(latest: State<T>, covered: Boolean): T {
+    // 隐藏期间不读 State.value，后台变化不会让整个 HomeRoute 失效。
+    val frozen = remember(covered) { latest.value }
+    return if (covered) frozen else latest.value
 }
 
 /**

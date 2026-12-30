@@ -1,5 +1,6 @@
 package io.legado.app.eink.feature.bookshelf
 
+import androidx.compose.ui.unit.IntRect
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import io.legado.app.eink.contract.BookshelfStyle
@@ -21,6 +22,12 @@ import org.junit.Test
  */
 class BookshelfCoverPrewarmSizeTest {
 
+    private fun prewarmCoverTargetSize(
+        style: BookshelfStyle,
+        density: Density,
+        width: androidx.compose.ui.unit.Dp,
+    ) = prewarmCoverSize(style, density, width)?.let { coverTargetSizePx(it.width, it.height, density) }
+
     private val density = Density(density = 2f, fontScale = 1f)
 
     @Test
@@ -37,7 +44,7 @@ class BookshelfCoverPrewarmSizeTest {
             density,
         )
 
-        assertEquals(expected, prewarmCoverTargetSize(style, density, screenWidthDp))
+        assertEquals(expected, prewarmCoverTargetSize(style, density, screenWidthDp.dp))
     }
 
     @Test
@@ -61,7 +68,7 @@ class BookshelfCoverPrewarmSizeTest {
             density,
         )
 
-        assertEquals(expected, prewarmCoverTargetSize(style, density, screenWidthDp))
+        assertEquals(expected, prewarmCoverTargetSize(style, density, screenWidthDp.dp))
     }
 
     @Test
@@ -86,12 +93,22 @@ class BookshelfCoverPrewarmSizeTest {
             scaled,
         )
 
-        assertEquals(expected, prewarmCoverTargetSize(style, scaled, 360))
+        assertEquals(expected, prewarmCoverTargetSize(style, scaled, 360.dp))
     }
 
     @Test
     fun `非法屏宽放弃预热`() {
-        assertNull(prewarmCoverTargetSize(BookshelfStyle(), density, 0))
-        assertNull(prewarmCoverTargetSize(BookshelfStyle(), density, -1))
+        assertNull(prewarmCoverTargetSize(BookshelfStyle(), density, 0.dp))
+        assertNull(prewarmCoverTargetSize(BookshelfStyle(), density, -1.dp))
+    }
+
+    @Test
+    fun `拼图奇数像素余量分给末列末行并保留内外间距`() {
+        val area = IntRect(0, 0, 221, 305)
+        val outer = area.quadrant(3, 4)
+        assertEquals(IntRect(0, 0, 108, 150), area.quadrant(0, 4))
+        assertEquals(IntRect(112, 154, 221, 305), outer)
+        assertEquals(IntRect(112, 154, 164, 227), outer.quadrant(0, 4))
+        assertEquals(IntRect(168, 231, 221, 305), outer.quadrant(3, 4))
     }
 }

@@ -205,6 +205,7 @@ fun EInkApp(
                         ) {
                             HomeRoute(
                                 covered = covered,
+                                startedInReader = initialReaderBookUrl != null,
                                 updateViewModel = updateViewModel,
                                 onBookClick = { bookUrl ->
                                     // 点击即预取（对齐完整模式 MainNavigator 的

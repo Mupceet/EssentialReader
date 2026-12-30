@@ -1,5 +1,6 @@
 package io.legado.app.eink.feature.common
 
+import android.content.Context
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Box
 import androidx.compose.runtime.Composable
@@ -8,6 +9,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import coil3.ImageLoader
@@ -50,35 +52,37 @@ fun EInkAsyncImage(
     loading: (@Composable () -> Unit)? = null,
     failure: (@Composable () -> Unit)? = null,
 ) {
-    // remember 缓存未命中结果：同一次驻留内不重复探查；条目重新进入组合
-    //（翻页回看）时重查——期间预取写入缓存即命中
-    val context = LocalContext.current
-    val loader = imageLoader ?: SingletonImageLoader.get(context)
-    val cachedPainter = remember(model) {
-        val request = model as? ImageRequest
-        val key = request?.memoryCacheKey
-        if (request == null || key == null) {
-            null
-        } else {
-            loader.memoryCache
-                ?.get(MemoryCache.Key(key))
-                ?.image
-                ?.asPainter(request.context)
-        }
+    val loader = imageLoader ?: SingletonImageLoader.get(LocalContext.current)
+    val request = model as? ImageRequest
+    val key = request?.memoryCacheKey
+    val painter = if (key != null) rememberCachedPainter(loader, request.context, key) else null
+    if (painter != null) {
+        Image(painter, contentDescription, modifier, contentScale = contentScale)
+    } else {
+        LoadImage(model, contentDescription, modifier, loader, contentScale, loading, failure)
     }
-    if (cachedPainter != null) {
-        Image(
-            painter = cachedPainter,
-            contentDescription = contentDescription,
-            modifier = modifier,
-            contentScale = contentScale
-        )
-        return
+}
+
+// 预热命中直接显示，未命中也只查一次。离开组合后再翻回时重新探查。
+@Composable
+internal fun rememberCachedPainter(loader: ImageLoader, context: Context, key: String): Painter? =
+    remember(loader, context, key) {
+        loader.memoryCache?.get(MemoryCache.Key(key))?.image?.asPainter(context)
     }
 
+@Composable
+internal fun LoadImage(
+    model: Any?,
+    contentDescription: String?,
+    modifier: Modifier,
+    loader: ImageLoader,
+    contentScale: ContentScale = ContentScale.Crop,
+    loading: (@Composable () -> Unit)?,
+    failure: (@Composable () -> Unit)?,
+) {
     // null = 请求尚未出首个状态，与 Loading 一样先显示占位（对齐
     // GlideImage「占位立即可见」的行为）
-    var state by remember { mutableStateOf<AsyncImagePainter.State?>(null) }
+    var state by remember(loader, model) { mutableStateOf<AsyncImagePainter.State?>(null) }
     Box(modifier = modifier) {
         AsyncImage(
             model = model,
