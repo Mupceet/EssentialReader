@@ -131,7 +131,7 @@ class EInkMainActivity : EInkHostActivity() {
         // 先恢复全模式 launcher 入口再启动：launcher Intent 按当前启用的
         // MAIN/LAUNCHER 组件解析，墨水屏直达别名还启用着会解析回 EInk 自身；
         // 恢复动作与 App.onCreate 的 eInkMode 收集器幂等（状态一致零操作）
-        LauncherIconHelp.syncEInkLauncher(false)
+        LauncherIconHelp.syncEInkLauncher()
         // 不能显式指向 MainActivity：切换图标后该组件被禁用，
         // 须解析当前启用的 launcher 组件（主类或 Launcher 别名）
         context.startActivity(

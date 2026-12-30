@@ -74,6 +74,16 @@ class BaselineProfileGenerator {
         ) {
             pressHome()
             startActivityAndWait()
+            // -e eink true 使用独立的墨水屏启动、首次打开「我的」和返回书架路径。
+            if (InstrumentationRegistry.getArguments().getString("eink").toBoolean()) {
+                val shelf = By.res("eink_bookshelf_list")
+                check(device.wait(Until.hasObject(shelf), 10_000)) { "E-Ink shelf not ready" }
+                checkNotNull(device.findObject(By.desc("我的"))).click()
+                check(device.wait(Until.hasObject(By.text("字体设置")), 5_000)) { "Mine not ready" }
+                checkNotNull(device.findObject(By.desc("书架"))).click()
+                check(device.wait(Until.hasObject(shelf), 5_000)) { "Shelf not restored" }
+                return@collect
+            }
             waitForBookshelf()
             openFirstBook()
 
@@ -131,7 +141,7 @@ class BaselineProfileGenerator {
 
     private fun packageName(): String =
         InstrumentationRegistry.getArguments().getString("targetAppId")
-            ?: "io.legato.kazusa"
+            ?: "io.legato.kazusa.eink"
 
     private companion object {
         val BOOKSHELF_LIST: BySelector = By.res("bookshelf_list")

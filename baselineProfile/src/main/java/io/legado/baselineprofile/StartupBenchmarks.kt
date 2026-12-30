@@ -8,6 +8,8 @@ import androidx.benchmark.macro.junit4.MacrobenchmarkRule
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.filters.LargeTest
 import androidx.test.platform.app.InstrumentationRegistry
+import androidx.test.uiautomator.By
+import androidx.test.uiautomator.Until
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -47,10 +49,10 @@ class StartupBenchmarks {
         benchmark(CompilationMode.Partial(BaselineProfileMode.Require))
 
     private fun benchmark(compilationMode: CompilationMode) {
-        // 默认值必须是 applicationId（io.legato.kazusa），不是 namespace（io.legado.app）；
-        // AGP 在设备上跑 Macrobenchmark 时会传 targetAppId，只有手动跑用例时才用这个兜底值。
-        val packageName = InstrumentationRegistry.getArguments().getString("targetAppId")
-            ?: "io.legato.kazusa"
+        val args = InstrumentationRegistry.getArguments()
+        val packageName = args.getString("targetAppId") ?: "io.legato.kazusa.eink"
+        // -e eink true 使用已开启墨水屏模式、有书且未开启自动跳转的设备。
+        val eink = args.getString("eink").toBoolean()
 
         rule.measureRepeated(
             packageName = packageName,
@@ -63,6 +65,11 @@ class StartupBenchmarks {
             },
             measureBlock = {
                 startActivityAndWait()
+                if (eink) {
+                    check(device.wait(Until.hasObject(By.res("eink_bookshelf_list")), 10_000)) {
+                        "E-Ink shelf did not become usable"
+                    }
+                }
             }
         )
     }

@@ -2,6 +2,7 @@ package io.legado.app.help
 
 import android.content.ComponentName
 import android.content.pm.PackageManager
+import android.os.Build
 import io.legado.app.constant.PreferKey
 import io.legado.app.help.config.AppConfigStore
 import io.legado.app.ui.main.Launcher0
@@ -39,89 +40,75 @@ object LauncherIconHelp {
     /** 墨水屏 launcher 直达别名（targetActivity=EInkMainActivity，见 Manifest）。 */
     private val einkEntry = ComponentName(appCtx, "io.legado.app.eink.LauncherEInk")
 
+    private val entries = (fullModeEntries + einkEntry).associateBy { it.className }
+
+    @Synchronized
     fun changeIcon(icon: String?) {
         if (icon.isNullOrEmpty()) return
-        var hasEnabled = false
-        componentNames.forEach {
-            if (icon.equals(it.className.substringAfterLast("."), true)) {
-                hasEnabled = true
-                //启用
-                packageManager.setComponentEnabledSetting(
-                    it,
-                    PackageManager.COMPONENT_ENABLED_STATE_ENABLED,
-                    PackageManager.DONT_KILL_APP
-                )
+        val requested = componentNames.firstOrNull {
+            icon.equals(it.className.substringAfterLast('.'), ignoreCase = true)
+        } ?: fullModeEntries.first()
+        sync(requested.className)
+    }
+
+    // 退出按钮和设置流可并发调用。在锁内重读当前值，避免延迟到达的旧事件切回墨水屏。
+    @Synchronized
+    fun syncEInkLauncher() = sync(requestedIcon = null)
+
+    private fun sync(requestedIcon: String?) {
+        val eink = AppConfigStore.getBoolean(PreferKey.eInkMode) == true
+        val enabled = entries.filterValues { component ->
+            when (packageManager.getComponentEnabledSetting(component)) {
+                PackageManager.COMPONENT_ENABLED_STATE_DEFAULT -> component == fullModeEntries.first()
+                PackageManager.COMPONENT_ENABLED_STATE_ENABLED -> true
+                else -> false
+            }
+        }.keys
+        val saved = AppConfigStore.getString(PreferKey.einkLauncherRestoreEntry)
+        val current = enabled.firstOrNull { it != einkEntry.className }
+        val restore = requestedIcon ?: if (einkEntry.className in enabled || current == null) {
+            saved ?: current
+        } else {
+            current
+        }
+        val names = entries.keys.toList()
+        val full = launcherTarget(names, false, restore)
+        if (eink && saved != full) AppConfigStore.putString(PreferKey.einkLauncherRestoreEntry, full)
+        val target = launcherTarget(names, eink, full)
+        val changes = launcherChanges(enabled, target)
+        if (changes.isNotEmpty()) {
+            if (Build.VERSION.SDK_INT >= 33) {
+                packageManager.setComponentEnabledSettings(changes.map { name ->
+                    PackageManager.ComponentEnabledSetting(
+                        entries.getValue(name), enabledState(name == target), PackageManager.DONT_KILL_APP
+                    )
+                })
             } else {
-                //禁用
-                packageManager.setComponentEnabledSetting(
-                    it,
-                    PackageManager.COMPONENT_ENABLED_STATE_DISABLED,
-                    PackageManager.DONT_KILL_APP
-                )
+                for (name in changes) {
+                    packageManager.setComponentEnabledSetting(
+                        entries.getValue(name), enabledState(name == target), PackageManager.DONT_KILL_APP
+                    )
+                }
             }
         }
-        if (hasEnabled) {
-            packageManager.setComponentEnabledSetting(
-                ComponentName(appCtx, MainActivity::class.java.name),
-                PackageManager.COMPONENT_ENABLED_STATE_DISABLED,
-                PackageManager.DONT_KILL_APP
-            )
-        } else {
-            packageManager.setComponentEnabledSetting(
-                ComponentName(appCtx, MainActivity::class.java.name),
-                PackageManager.COMPONENT_ENABLED_STATE_ENABLED,
-                PackageManager.DONT_KILL_APP
-            )
-        }
+        if (!eink && saved != null) AppConfigStore.putString(PreferKey.einkLauncherRestoreEntry, null)
     }
 
-    /**
-     * 墨水屏 launcher 直达入口随 eInkMode 同步切换（见 Manifest LauncherEInk
-     * 别名）：开启则记录当前全模式入口后停用全集、只留直达别名——冷启动直接
-     * 落 EInkMainActivity，不再绕道全模式 MainActivity；关闭则恢复记录项
-     * （缺省 MainActivity）。幂等：状态已一致时零操作，冷启动收集器重复调用
-     * 即自愈。调用方须在启动全模式入口的 Intent 之前完成恢复（DISABLED 状态
-     * 下的启动会被系统拒绝）。
-     */
-    fun syncEInkLauncher(eInkMode: Boolean) {
-        // 别名在 Manifest 里缺省 disabled，DEFAULT 即停用：只有显式 ENABLED 算启用
-        val aliasEnabled = packageManager.getComponentEnabledSetting(einkEntry) ==
-            PackageManager.COMPONENT_ENABLED_STATE_ENABLED
-        if (eInkMode == aliasEnabled) return
-        if (eInkMode) {
-            AppConfigStore.putString(PreferKey.einkLauncherRestoreEntry, currentFullModeEntry())
-            setEnabled(einkEntry, true)
-            fullModeEntries.forEach { setEnabled(it, false) }
-        } else {
-            setEnabled(einkEntry, false)
-            restoreFullModeEntry(AppConfigStore.getString(PreferKey.einkLauncherRestoreEntry))
-            AppConfigStore.putString(PreferKey.einkLauncherRestoreEntry, null)
-        }
+    private fun enabledState(enabled: Boolean) = if (enabled) {
+        PackageManager.COMPONENT_ENABLED_STATE_ENABLED
+    } else {
+        PackageManager.COMPONENT_ENABLED_STATE_DISABLED
     }
-
-    /** 当前启用的全模式入口类名：DEFAULT 按启用算（未动过图标时MainActivity 从未被显式置位）。 */
-    private fun currentFullModeEntry(): String =
-        fullModeEntries.firstOrNull { isEffectivelyEnabled(it) }?.className
-            ?: MainActivity::class.java.name
-
-    private fun restoreFullModeEntry(entryName: String?) {
-        val target = entryName ?: MainActivity::class.java.name
-        fullModeEntries.forEach { setEnabled(it, it.className == target) }
-    }
-
-    private fun isEffectivelyEnabled(component: ComponentName): Boolean {
-        val state = packageManager.getComponentEnabledSetting(component)
-        return state == PackageManager.COMPONENT_ENABLED_STATE_ENABLED ||
-            state == PackageManager.COMPONENT_ENABLED_STATE_DEFAULT
-    }
-
-    private fun setEnabled(component: ComponentName, enabled: Boolean) {
-        packageManager.setComponentEnabledSetting(
-            component,
-            if (enabled) PackageManager.COMPONENT_ENABLED_STATE_ENABLED
-            else PackageManager.COMPONENT_ENABLED_STATE_DISABLED,
-            PackageManager.DONT_KILL_APP,
-        )
-    }
-
 }
+
+/** 顺序与 fullModeEntries + einkEntry 一致，首项是默认入口，末项是墨水屏。 */
+internal fun launcherTarget(entries: List<String>, eink: Boolean, restore: String?): String =
+    if (eink) entries.last()
+    else restore?.takeIf { it != entries.last() && it in entries } ?: entries.first()
+
+/** 旧系统必须先打开目标，再关掉多余入口。中断后重新执行也能收敛。 */
+internal fun launcherChanges(enabled: Set<String>, target: String): List<String> =
+    buildList {
+        if (target !in enabled) add(target)
+        addAll(enabled - target)
+    }

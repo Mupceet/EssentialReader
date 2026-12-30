@@ -204,6 +204,8 @@ class App : Application(), SingletonImageLoader.Factory {
         if (isDebuggable) {
             ThreadUtils.setThreadAssertsDisabledForTesting(true)
         }
+        // 服务可在进程创建后立即提交前台通知。
+        createNotificationChannels()
         registerActivityLifecycleCallbacks(LifecycleHelp)
         // Rhino 的全局 ContextFactory 必须在任何线程执行 Context.enter() 之前安装：
         // 它只在 RhinoScriptEngine 的 object init 里通过 ContextFactory.initGlobal 生效，
@@ -242,20 +244,14 @@ class App : Application(), SingletonImageLoader.Factory {
             get<LabSettingsGateway>().settings
                 .map { it.eInkMode }
                 .distinctUntilChanged()
-                .collect { LauncherIconHelp.syncEInkLauncher(it) }
+                .collect { LauncherIconHelp.syncEInkLauncher() }
         }
         Coroutine.async {
             LogUtils.init(this@App)
             LogUtils.d("App", "onCreate")
             LogUtils.logDeviceInfo()
-            // WebView UA 采集会装配 WebView 提供者（Chromium 把 ~80ms 初始化
-            // 投到主线程执行，冷启动窗口内会顶掉首帧，见
-            // LogUtils.logWebViewUserAgent）——启动尘埃落定后再补记
-            delay(WEBVIEW_UA_LOG_DELAY_MILLIS)
-            LogUtils.logWebViewUserAgent()
             //预下载Cronet so
             Cronet.preDownload()
-            createNotificationChannels()
             LiveEventBus.config()
                 .lifecycleObserverAlwaysActive(true)
                 .autoClear(false)
@@ -267,14 +263,7 @@ class App : Application(), SingletonImageLoader.Factory {
             launch { installGmsTlsProvider(appCtx) }
             //初始化封面
             BookCover.toString()
-            //清除过期数据
-            appDb.cacheDao.clearDeadline(System.currentTimeMillis())
-            if (getPrefBoolean(PreferKey.autoClearExpired, true)) {
-                val clearTime = System.currentTimeMillis() - TimeUnit.DAYS.toMillis(1)
-                appDb.searchBookDao.clearExpired(clearTime)
-            }
-            RuleBigDataHelp.clearInvalid()
-            BookHelp.clearInvalidCache()
+            // 备份与主题临时文件可能被后续操作复用，仍在启动时清理。
             Backup.clearCache()
             get<ReadStyleGateway>().clearUnusedBackgrounds()
             ThemeConfigStore.clearBg()
@@ -294,6 +283,17 @@ class App : Application(), SingletonImageLoader.Factory {
                 AppWebDav.upConfig()
                 AppWebDav.downloadAllBookProgress()
             }
+        }
+        // 过期数据与书籍缓存清理独立延后，避免与首屏书单争用数据库。
+        Coroutine.async {
+            delay(5_000)
+            appDb.cacheDao.clearDeadline(System.currentTimeMillis())
+            if (getPrefBoolean(PreferKey.autoClearExpired, true)) {
+                val clearTime = System.currentTimeMillis() - TimeUnit.DAYS.toMillis(1)
+                appDb.searchBookDao.clearExpired(clearTime)
+            }
+            RuleBigDataHelp.clearInvalid()
+            BookHelp.clearInvalidCache()
         }
     }
 
@@ -429,6 +429,3 @@ class App : Application(), SingletonImageLoader.Factory {
     }
 
 }
-
-/** WebView UA 补记延迟：保证脱离冷启动窗口（含首帧、封面预热、数据加载）。 */
-private const val WEBVIEW_UA_LOG_DELAY_MILLIS = 10_000L

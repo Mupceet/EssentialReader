@@ -45,6 +45,18 @@ internal object CoverEngineImpl : CoverEngine {
     override suspend fun reloadCoverBytes(url: String, sourceOrigin: String?): ByteArray? =
         fetchCoverBytes(url, sourceOrigin, bypassCaches = true)
 
+    override suspend fun cachedCoverBytes(url: String): ByteArray? = try {
+        withContext(Dispatchers.IO) {
+            CoverFileCache.read(url)
+                ?.takeIf { it.length() in 1..MAX_CACHE_FILE_BYTES }
+                ?.readBytes()
+        }
+    } catch (e: CancellationException) {
+        throw e
+    } catch (_: Exception) {
+        null
+    }
+
     private suspend fun fetchCoverBytes(
         url: String,
         sourceOrigin: String?,
@@ -52,18 +64,7 @@ internal object CoverEngineImpl : CoverEngine {
     ): ByteArray? {
         // 1) 持久文件缓存快路径（与完整模式 CoverInterceptor 同键）
         if (!bypassCaches) {
-            val cachedBytes = try {
-                withContext(Dispatchers.IO) {
-                    CoverFileCache.read(url)
-                        ?.takeIf { it.length() in 1..MAX_CACHE_FILE_BYTES }
-                        ?.readBytes()
-                }
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                null
-            }
-            if (cachedBytes != null) return cachedBytes
+            cachedCoverBytes(url)?.let { return it }
         }
 
         // 2) 书源解析（防盗链请求头 / 最终地址）

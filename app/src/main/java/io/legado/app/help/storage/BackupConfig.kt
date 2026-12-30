@@ -15,6 +15,7 @@ internal val alwaysIgnoredPreferenceKeys = setOf(
     PreferKey.defaultBookTreeUri,
     PreferKey.webDavDeviceName,
     PreferKey.launcherIcon,
+    PreferKey.einkLauncherRestoreEntry,
     LocalPreferencesKeys.PASSWORD.name,
     LocalPreferencesKeys.MIGRATED_TO_SETTINGS.name,
     // 私密内容解锁的派生凭据。salt + verifier 是"可离线爆破的产物"：密码往往很短，
