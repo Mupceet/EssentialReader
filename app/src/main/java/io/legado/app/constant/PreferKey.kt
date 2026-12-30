@@ -524,6 +524,9 @@ object PreferKey {
 
     // E-Ink 模式当前状态（「我的」页开关；条目显隐门控是 LabSettings.enabled）
     const val eInkMode = "eInkMode"
+    // 进入墨水屏 launcher 直达前启用的全模式入口类名：退出墨水屏时恢复它
+    //（图标别名体系里 MainActivity 与 LauncherW/0-6 恰有一个启用，见 LauncherIconHelp）
+    const val einkLauncherRestoreEntry = "einkLauncherRestoreEntry"
     // 已退役的实验室「墨水屏显示」键（上游已移除该开关）：仅为存量迁移
     // （App.kt 的 eInkMode←labEInkDisplay）与旧备份恢复的设备相关过滤保留键名
     const val labEInkDisplay = "labEInkDisplay"

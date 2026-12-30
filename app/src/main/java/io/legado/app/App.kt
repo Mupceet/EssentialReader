@@ -41,6 +41,7 @@ import io.legado.app.di.mangaEngineModule
 import io.legado.app.domain.gateway.AppLocaleGateway
 import io.legado.app.domain.gateway.AppShellSettingsGateway
 import io.legado.app.domain.gateway.BackupSettingsGateway
+import io.legado.app.domain.gateway.LabSettingsGateway
 import io.legado.app.domain.gateway.OtherSettingsGateway
 import io.legado.app.domain.gateway.ReadSettingsGateway
 import io.legado.app.domain.gateway.ReadStyleGateway
@@ -49,6 +50,7 @@ import io.legado.app.help.AppFreezeMonitor
 import io.legado.app.help.AppWebDav
 import io.legado.app.help.CrashHandler
 import io.legado.app.help.DefaultData
+import io.legado.app.help.LauncherIconHelp
 import io.legado.app.help.DispatchersMonitor
 import io.legado.app.help.LifecycleHelp
 import io.legado.app.help.RuleBigDataHelp
@@ -233,6 +235,14 @@ class App : Application(), SingletonImageLoader.Factory {
                 .collect {
                     withContext(Main) { ThemeConfigStore.initNightMode() }
                 }
+        }
+        Coroutine.async {
+            // 墨水屏 launcher 直达入口随 eInkMode 同步切换（幂等：状态一致
+            // 时零操作，冷启动重复调用即自愈；直接改存储的写径也会经此流反射）
+            get<LabSettingsGateway>().settings
+                .map { it.eInkMode }
+                .distinctUntilChanged()
+                .collect { LauncherIconHelp.syncEInkLauncher(it) }
         }
         Coroutine.async {
             LogUtils.init(this@App)

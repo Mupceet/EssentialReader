@@ -98,6 +98,12 @@ android {
             if (project.hasProperty("RELEASE_STORE_FILE")) {
                 signingConfig = signingConfigs.getByName("myConfig")
             }
+            // 按 release 方式构建 debug 槽位包（-PRELEASE_AS_DEBUG_ID=1）：
+            // 包名落 .debug 槽位（与 debug 变体同 debug 签名、可覆盖安装且
+            // 数据保留），真机性能验证走 R8 代码而不用与正式包争包名
+            if (project.hasProperty("RELEASE_AS_DEBUG_ID")) {
+                applicationIdSuffix = ".debug"
+            }
             manifestPlaceholders["app_name"] = "@string/app_name"
             isMinifyEnabled = true
             isShrinkResources = true
