@@ -27,6 +27,7 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import coil3.request.ImageRequest
+import coil3.request.allowHardware
 import io.legado.app.eink.contract.EInkEngineRegistry
 import io.legado.app.eink.designsystem.theme.EInkColorScheme
 import io.legado.app.eink.designsystem.theme.EInkShapes
@@ -67,6 +68,11 @@ internal fun coverTargetSizePx(width: Dp, height: Dp, density: Density): Pair<In
  * http(s) 封面 data 为 [EInkCoverData]（经端口抓取字节），其余形态
  * （data: 内联/本地路径）原样交给模块图片栈内置 fetcher。目标尺寸由
  * 模块自设（[size]），不再跨桥。
+ *
+ * 解码为软件位图（`allowHardware(false)`）：墨水屏灰阶封面是静态小图，
+ * GPU 纹理上传无收益，硬件位图路径每次要付 allocateHardwareBitmap +
+ * CPU→gralloc 拷贝（真机 Neo 3 Ultra 实测单次 43~92ms）；软件位图留在
+ * 进程内存，绘制零分配。缓存键不受影响（配置不在键内）。
  */
 internal fun buildEInkCoverRequest(
     context: Context,
@@ -77,6 +83,7 @@ internal fun buildEInkCoverRequest(
 ): ImageRequest = ImageRequest.Builder(context)
     .data(coverRequestData(url, sourceOrigin))
     .size(widthPx, heightPx)
+    .allowHardware(false)
     .memoryCacheKey("eink-cover|$url|${widthPx}x$heightPx")
     .build()
 

@@ -59,6 +59,7 @@ import io.legado.app.eink.feature.bookshelf.adaptiveGridColumns
 import io.legado.app.eink.feature.bookshelf.adjustPanelTargetPage
 import io.legado.app.eink.feature.bookshelf.bookshelfGridCellWidth
 import io.legado.app.eink.feature.bookshelf.bookshelfListRowHeight
+import io.legado.app.eink.feature.bookshelf.firstScreenCoversReady
 import io.legado.app.eink.feature.common.EInkCoverHeight
 import io.legado.app.eink.feature.common.EInkCoverWidth
 import io.legado.app.eink.feature.common.coverTargetSizePx
@@ -125,6 +126,11 @@ internal fun HomeRoute(
     // 一次性跳到最新，只重组变化项。VM 后台收集不受影响，数据持续保鲜
     val latestUiState by viewModel.uiState.collectAsStateWithLifecycle()
     val uiState = rememberStaleWhenCovered(latestUiState, covered)
+
+    // 冷启动骨架门控：首页封面预热完成（或上限到点）前书架区显示同几何
+    // 骨架，首帧立即出界面无白屏；就绪后条目一次性组合。进程级一次性
+    // 信号，返回书架是驻留组合不再门控
+    val coversReady by firstScreenCoversReady.collectAsStateWithLifecycle()
 
     // 一次性消息 → Toast（分组管理操作失败反馈；与 BookDetailRoute 等同一消费模式）。
     // 驻留期间暂停收集：书架后台产生的消息 Toast 会越过顶层屏弹出
@@ -514,6 +520,7 @@ internal fun HomeRoute(
                     // 隐藏分页区不得占住按键枢纽栈顶；驻留期间整层让位
                     //（阅读页音量键翻页优先）
                     inputEnabled = selectedTab == HomeTabs.BOOKSHELF && !covered,
+                    coversReady = coversReady,
                 )
             },
             mine = {
