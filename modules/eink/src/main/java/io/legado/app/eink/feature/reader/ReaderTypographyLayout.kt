@@ -19,6 +19,9 @@ import kotlin.math.roundToInt
  * 规则编辑页、首层面板等共用格形态的尺寸口径。
  */
 
+/** 最密的外观页有七行，另留一条翻页区的高度，单页时可容纳展开的字体名。 */
+internal const val READER_TYPOGRAPHY_MAX_ROW_AREA_DP = 7 * READER_ROW_HEIGHT_DP + READER_PAGER_HEIGHT_DP
+
 /** 两列数值格之间的间距（弹框内用紧凑值，给标签与步进控件留宽度）。 */
 internal val ReaderPairGap = 6.dp
 

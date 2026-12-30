@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -25,11 +26,16 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalWindowInfo
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.paneTitle
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import io.legado.app.eink.R
 import io.legado.app.eink.app.hubPagingKeyEvent
 import io.legado.app.eink.contract.EInkEngineRegistry
 import io.legado.app.eink.contract.ReaderFontOption
@@ -39,10 +45,13 @@ import io.legado.app.eink.designsystem.content.EInkHorizontalDivider
 import io.legado.app.eink.designsystem.content.EInkListItem
 import io.legado.app.eink.designsystem.content.EInkText
 import io.legado.app.eink.designsystem.control.EInkButton
+import io.legado.app.eink.designsystem.control.EInkCloseButton
 import io.legado.app.eink.designsystem.control.EInkDialog
 import io.legado.app.eink.designsystem.control.EInkDialogWidthFraction
 import io.legado.app.eink.designsystem.navigation.EInkPageArrows
 import io.legado.app.eink.designsystem.navigation.EInkPageIndicator
+import io.legado.app.eink.designsystem.navigation.EInkProminentTabHeight as SectionTabsHeight
+import io.legado.app.eink.designsystem.navigation.EInkTabHeight as PageTabsHeight
 import io.legado.app.eink.designsystem.navigation.EInkTabs
 import io.legado.app.eink.designsystem.theme.EInkSpacing
 import io.legado.app.eink.designsystem.theme.EInkTheme
@@ -54,17 +63,8 @@ import kotlin.math.roundToInt
  * 2026-11-25-reader-typography-settings-design.md §5）。
  */
 
-/** 弹框高度占屏幕可用高度的比例；真机可调。 */
-private val DIALOG_HEIGHT_FRACTION = 0.72f
-
-/** [EInkDialog] 标题行及其下分隔线的占位。 */
-private val DIALOG_TITLE_HEIGHT: Dp = 53.dp
-
-/** 一级页签（[EInkTabs]）占位。 */
-private val SectionTabsHeight: Dp = 44.dp
-
-/** 二级页签行占位（[EInkTabs] 段高）：当前区只有一页时为 0；选择列表打开时是「‹ 返回」行。 */
-private val PageTabsHeight: Dp = 44.dp
+/** 矮屏沿用原来的可用高度比例，高屏再按行区容量封顶。 */
+private const val MAX_DIALOG_HEIGHT_FRACTION = 0.72f
 
 /** 导航行下的分隔线块：上间距 + 1dp 线；没有导航行时是同高的留白。 */
 private val DividerBlock: Dp = 9.dp
@@ -76,8 +76,8 @@ private val PagerArrowsHeight: Dp = 40.dp
 private val PickTrailingHeight: Dp = 36.dp
 
 /**
- * 居中透明卡片，背后的阅读内容即实时预览。标题下是一级页签（正文 / 标题 /
- * 页眉 / 页脚），其下二级页签（当前区的页）点击直达——两级是同一个设计
+ * 居中透明卡片，背后的阅读内容即实时预览。首行是一级页签（正文 / 标题 /
+ * 页眉 / 页脚）与关闭钮，其下二级页签（当前区的页）点击直达——两级是同一个设计
  * 系统页签组件（[EInkTabs]），两级页签行都在面板级插槽（belowTitle）里：
  * 结构线通到面板左右两端、选中指示条叠在结构线上，同一种效果；二级用
  * 紧凑形态，字号小一档、指示条 2dp。内容区不滚动，放不下时按行序拆成
@@ -171,20 +171,25 @@ internal fun ReaderTypographyDialog(
     val subLayouts = rememberReaderTypographyRowLayouts(subRows, view, fontOptions, contentWidth, metrics)
 
     // 面板高度固定，不随页内容变化（切页时弹框不跳）；下限保证至少容纳一行。
-    // 标题行、一级页签、作用范围提示都在内容区之外，先扣掉。可用高度取窗口
+    // 两级页签和作用范围提示都在内容区之外，先扣掉。可用高度取窗口
     // 容器尺寸而非 Configuration.screenHeightDp：后者在分屏 / 多窗口下与实际
     // 可用区域不一致；容器尺寸是像素，按密度换算
     val availableHeight = with(LocalDensity.current) {
         LocalWindowInfo.current.containerSize.height.toDp()
     }
     val scopeHintHeight = if (sharedLayout) ScopeHintHeight else 0.dp
+    // 用双排页签的高度统一封顶，切换到仅有一页的区域也不改变面板高度。
+    val panelHeight = minOf(
+        availableHeight * MAX_DIALOG_HEIGHT_FRACTION,
+        SectionTabsHeight + PageTabsHeight + EInkSpacing.m + scopeHintHeight +
+            DividerBlock + READER_TYPOGRAPHY_MAX_ROW_AREA_DP.dp,
+    )
     // 二级页签行（选项列表 / 二级配置界面打开时是「‹ 返回」行）：当前区只有
     // 一页且没在选择时不占位。行与一级页签同住 belowTitle 面板级插槽（结构线
     // 通到面板左右两端），高度在这里扣掉
     val pageTabsHeight = if (pick != null || subDef != null || pages.size > 1) PageTabsHeight else 0.dp
     val contentHeight = (
-        availableHeight * DIALOG_HEIGHT_FRACTION - DIALOG_TITLE_HEIGHT - SectionTabsHeight -
-            EInkSpacing.m - scopeHintHeight - pageTabsHeight
+        panelHeight - SectionTabsHeight - EInkSpacing.m - scopeHintHeight - pageTabsHeight
         ).coerceAtLeast(DividerBlock + READER_ROW_HEIGHT_DP.dp)
     // 行区高度（dp）：续页容量按它算，多页再扣翻页区
     val rowAreaDp = (contentHeight - DividerBlock).value.roundToInt()
@@ -257,8 +262,7 @@ internal fun ReaderTypographyDialog(
                 else -> onClose()
             }
         },
-        title = "更多排版设置",
-        onClose = onClose,
+        title = null,
         onBackdropClick = onBackdropClick,
         showActions = false,
         // 本弹框自身无输入（分段符 / 正则走叠加的 ReaderTextEntryDialog）：不随
@@ -268,11 +272,24 @@ internal fun ReaderTypographyDialog(
         // 导航行与一级页签同住这里——指示条叠在结构线上、左右靠边，与
         // 一级页签同效果
         belowTitle = {
-            if (sharedLayout) ScopeSharedLayoutHint()
+            val paneName = stringResource(R.string.eink_reader_typography)
+            val closeLabel = stringResource(R.string.eink_reader_close_typography)
             EInkTabs(
                 labels = sections.map { it.label },
                 selectedIndex = sections.indexOf(currentSection),
                 onSelect = { switchSection(sections[it]) },
+                prominent = true,
+                // 面板本身可点击，单独划分语义边界，避免 paneTitle 被合并进面板。
+                // 页签与关闭钮各自可点击，仍保留独立的读屏焦点。
+                modifier = Modifier.semantics(mergeDescendants = true) { paneTitle = paneName },
+                trailing = {
+                    EInkCloseButton(
+                        modifier = Modifier
+                            .size(width = 44.dp, height = SectionTabsHeight)
+                            .semantics { contentDescription = closeLabel },
+                        onClose = onClose,
+                    )
+                },
             )
             when {
                 subDef != null -> SettingPickHeader(
@@ -386,6 +403,7 @@ internal fun ReaderTypographyDialog(
                 }
             }
         }
+        if (sharedLayout) ScopeSharedLayoutHint()
     }
 
     // 录入弹框与主弹框同级组合（EInkDialog 要求全屏容器子级）
@@ -439,7 +457,7 @@ internal fun ReaderTypographyDialog(
     }
 }
 
-/** 标题下「排版作用范围」提示的占位高度。 */
+/** 底部「排版作用范围」提示的占位高度。 */
 private val ScopeHintHeight: Dp = 28.dp
 
 /** 排版配置为所有书籍共用时的提示（只读；开关本身在宿主阅读设置里改）。 */
@@ -449,7 +467,7 @@ private fun ScopeSharedLayoutHint() {
         text = "所有书籍共用这套排版",
         style = EInkTheme.typography.labelMedium,
         color = EInkTheme.colorScheme.onSurfaceVariant,
-        modifier = Modifier.padding(horizontal = EInkSpacing.m, vertical = EInkSpacing.xs),
+        modifier = Modifier.padding(vertical = EInkSpacing.xs),
     )
 }
 

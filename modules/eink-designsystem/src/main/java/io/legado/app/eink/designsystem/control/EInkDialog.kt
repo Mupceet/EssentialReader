@@ -48,6 +48,7 @@ const val EInkDialogWidthFraction = 0.86f
  *   各一条通宽横线（文案长于两字时三等分行会省略截断，且直接应答关系
  *   应保持二元对位——如「恢复进度」弹框的「以本设备为准」）。
  * - 面板弹框：[onClose] 非空时标题行右侧显示 × 关闭钮并在标题行下加分隔线；
+ *   [title] 为 null 时省略整行，由 [belowTitle] 自行组织导航与关闭钮。
  *   [showActions] = false 隐藏底部按钮组（排版调参等实时预览场景，背后
  *   内容不被遮盖）。
  *
@@ -78,7 +79,7 @@ const val EInkDialogWidthFraction = 0.86f
 @Composable
 fun EInkDialog(
     onDismiss: () -> Unit,
-    title: String,
+    title: String?,
     confirmText: String = "确定",
     cancelText: String = "取消",
     onConfirm: (() -> Unit)? = null,
@@ -132,21 +133,20 @@ fun EInkDialog(
                 .einkClickable(onClick = {})
             // 内边距下放到各行级：面板形态的分隔线要通到面板左右边缘
         ) {
-            Row(
-                // 标题行与常态面板（ReaderPanelContainer/底部调整面板）统一：
-                // 横 m、纵 s 对称（52dp，36dp 关闭钮撑高）
-                modifier = Modifier.padding(horizontal = EInkSpacing.m, vertical = EInkSpacing.s),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                EInkText(
-                    text = title,
-                    style = EInkTheme.typography.titleMedium,
-                    modifier = Modifier.weight(1f)
-                )
-                onClose?.let { EInkCloseButton(onClose = it) }
-            }
-            if (onClose != null) {
-                EInkHorizontalDivider()
+            if (title != null) {
+                Row(
+                    // 标题行与常态面板统一：横 m、纵 s 对称（52dp，36dp 关闭钮撑高）
+                    modifier = Modifier.padding(horizontal = EInkSpacing.m, vertical = EInkSpacing.s),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    EInkText(
+                        text = title,
+                        style = EInkTheme.typography.titleMedium,
+                        modifier = Modifier.weight(1f)
+                    )
+                    onClose?.let { EInkCloseButton(onClose = it) }
+                }
+                if (onClose != null) EInkHorizontalDivider()
             }
             // 标题下面板级插槽：无横向内边距，分隔线/进度行类元素
             // 通到面板左右边缘的口径与 onClose 分隔线一致；null 不渲染
@@ -210,17 +210,17 @@ fun EInkDialog(
 }
 
 /**
- * 标题行关闭钮（×）：36dp 触控目标（与按钮体系同高）、按压反色（§35）。
+ * 标题行关闭钮（×）：默认 36dp 触控目标（与按钮体系同高）、按压反色（§35）。
  * [EInkDialog] 与自组面板的标题行共用——自组标题行的面板直接用它，保证
  * 关闭钮的尺寸与反馈和弹框一致。
  *
  * @param onClose 点击回调
  */
 @Composable
-fun EInkCloseButton(onClose: () -> Unit) {
+fun EInkCloseButton(modifier: Modifier = Modifier, onClose: () -> Unit) {
     EInkPressBlock(
         onClick = onClose,
-        modifier = Modifier.size(36.dp),
+        modifier = modifier.size(36.dp),
     ) { colors, _ ->
         EInkText(
             text = "×",

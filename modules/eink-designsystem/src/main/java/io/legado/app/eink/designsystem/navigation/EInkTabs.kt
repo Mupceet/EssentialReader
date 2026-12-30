@@ -21,8 +21,11 @@ import io.legado.app.eink.designsystem.content.EInkText
 import io.legado.app.eink.designsystem.interaction.einkClickable
 import io.legado.app.eink.designsystem.theme.EInkTheme
 
-/** 页签段高（触控目标 ≥44dp，与顶栏动作按钮同档）。 */
-private val TabHeight = 44.dp
+/** 常规与紧凑页签等高，供面板分页计算及同高返回行共用。 */
+val EInkTabHeight = 44.dp
+
+/** 兼作标题的页签上下各增加 4dp 留白。 */
+val EInkProminentTabHeight = 52.dp
 
 /** 选中指示条高度。 */
 private val IndicatorHeight = 3.dp
@@ -41,7 +44,7 @@ private val RuleHeight = 1.dp
  * 灰、常规字重）——与列表行持久选中的表达同源（规范 §42：实心标记 +
  * 标题加粗，在墨水屏上比「去黑」可靠）。切换时行盒与基线都不变。
  *
- * **按压不做反色**：一枚页签横跨 1/3 屏宽、高 44dp，整块翻黑在墨水屏上
+ * **按压不做反色**：一枚页签可横跨 1/3 屏宽、高至少 44dp，整块翻黑在墨水屏上
  * 过重（真机反馈）；点页签的反馈由内容区即时切换承担。本组件因此不走
  * [io.legado.app.eink.designsystem.interaction.EInkPressBlock]。
  *
@@ -62,9 +65,11 @@ private val RuleHeight = 1.dp
  * @param selectedIndex 当前选中的下标
  * @param onSelect 点击页签的回调，参数为下标
  * @param modifier 布局定位；组件在其上追加 [fillMaxWidth]
- * @param compact 紧凑形态：叠在一级页签之下的二级页签用——同一种样式，
- *   字号小一档（bodyMedium）、指示条 2dp；底部结构线与一级页签一致
+ * @param compact 紧凑形态：二级页签使用正文字号（bodyMedium），
+ *   指示条 2dp；底部结构线与一级页签一致
  *   （指示条叠在线上、随组件宽度通到两端）
+ * @param prominent 一级页签兼作面板标题时沿用 titleMedium，行高 52dp，仅选中项加重。
+ * @param trailing 页签行末端可选操作，不参与页签等分，与页签共用底部结构线。
  */
 @Composable
 fun EInkTabs(
@@ -73,6 +78,8 @@ fun EInkTabs(
     onSelect: (Int) -> Unit,
     modifier: Modifier = Modifier,
     compact: Boolean = false,
+    prominent: Boolean = false,
+    trailing: (@Composable () -> Unit)? = null,
 ) {
     Box(modifier = modifier.fillMaxWidth()) {
         // 结构线先画：垫在页签之下，选中指示条覆盖它（紧凑形态同样画线，
@@ -84,7 +91,7 @@ fun EInkTabs(
                 .height(RuleHeight)
                 .background(EInkTheme.colorScheme.divider),
         )
-        Row(modifier = Modifier.fillMaxWidth()) {
+        Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             labels.forEachIndexed { index, label ->
                 EInkTab(
                     text = label,
@@ -92,8 +99,10 @@ fun EInkTabs(
                     modifier = Modifier.weight(1f),
                     onClick = { onSelect(index) },
                     compact = compact,
+                    prominent = prominent && !compact,
                 )
             }
+            trailing?.invoke()
         }
     }
 }
@@ -110,17 +119,19 @@ private fun EInkTab(
     modifier: Modifier,
     onClick: () -> Unit,
     compact: Boolean,
+    prominent: Boolean,
 ) {
     val scheme = EInkTheme.colorScheme
     val contentColor = if (selected) scheme.onBackground else scheme.secondaryContent
     val density = LocalDensity.current
-    val tabHeightPx = with(density) { TabHeight.toPx() }
+    val tabHeight = if (prominent) EInkProminentTabHeight else EInkTabHeight
+    val tabHeightPx = with(density) { tabHeight.toPx() }
     val indicatorHeightPx = with(density) {
         (if (compact) CompactIndicatorHeight else IndicatorHeight).toPx()
     }
     Box(
         modifier = modifier
-            .height(TabHeight)
+            .height(tabHeight)
             // 必须合并：与随后的点击语义同在一个布局节点上，外层语义
             // 不合并会把「选中态」和「点击动作」裂成两个读屏焦点
             .semantics(mergeDescendants = true) { this.selected = selected }
@@ -130,7 +141,11 @@ private fun EInkTab(
         EInkText(
             text = text,
             style = if (compact) EInkTheme.typography.bodyMedium else EInkTheme.typography.titleMedium,
-            fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
+            fontWeight = when {
+                prominent && selected -> FontWeight.ExtraBold
+                selected -> FontWeight.Bold
+                else -> FontWeight.Normal
+            },
             color = contentColor,
             modifier = Modifier.drawBehind {
                 if (!selected) return@drawBehind

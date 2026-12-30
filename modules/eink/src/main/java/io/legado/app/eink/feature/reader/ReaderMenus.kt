@@ -27,6 +27,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -623,7 +624,7 @@ internal fun ReaderLayoutPanel(
     StyleEntryRow(
         listOf(
             "边距调整" to onOpenMargins,
-            "更多排版设置" to onOpenTypography,
+            stringResource(R.string.eink_reader_typography) to onOpenTypography,
         ),
     )
 }

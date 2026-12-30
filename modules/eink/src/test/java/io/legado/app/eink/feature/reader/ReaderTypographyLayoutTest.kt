@@ -176,7 +176,7 @@ class ReaderTypographyLayoutTest {
     }
 
     @Test
-    fun `条件全开时各页在 410dp 行区仍为单页`() {
+    fun `条件全开时窄屏和阅读器宽屏在收紧后的行区仍为单页`() {
         val fullest = view(
             ReaderTextStyle(
                 bodyFont = ReaderFontSelection.File(fontPath),
@@ -194,16 +194,18 @@ class ReaderTypographyLayoutTest {
             highlightRulesSupported = true,
         )
         val pages = ReaderTypographyPages.pages + ReaderTypographyPages.underlineSubPage
-        for (page in pages) {
-            val rows = page.visibleRows(fullest, true)
-            val result = layouts(rows, fullest)
-            val physical = paginateReaderTypographyPage(
-                page,
-                result,
-                capacityDp = 410,
-                pagerHeightDp = READER_PAGER_HEIGHT_DP,
-            )
-            assertEquals("${page.id} 在窄屏下不应拆页", 1, physical.size)
+        for (width in listOf(278.dp, 446.dp, 512.dp)) {
+            for (page in pages) {
+                val rows = page.visibleRows(fullest, true)
+                val result = layouts(rows, fullest, width)
+                val physical = paginateReaderTypographyPage(
+                    page,
+                    result,
+                    capacityDp = READER_TYPOGRAPHY_MAX_ROW_AREA_DP,
+                    pagerHeightDp = READER_PAGER_HEIGHT_DP,
+                )
+                assertEquals("${page.id} 在 $width 下不应拆页", 1, physical.size)
+            }
         }
     }
 }
