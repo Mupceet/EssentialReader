@@ -231,13 +231,11 @@
             android:label="@string/my_eink_mode"
             android:configChanges="locale|layoutDirection|orientation|screenSize|smallestScreenSize|screenLayout|uiMode"
             android:windowSoftInputMode="adjustResize" />
-        <!-- 墨水屏 launcher 直达（启停由 LauncherIconHelp.syncEInkLauncher 随
-             eInkMode 切换）：冷启动不再绕道全模式 MainActivity——绕道要付两次
-             activityStart/Resume、完整 performCreate 与 splash 主题空窗（真机
-             trace ~90-120ms）。关闭墨水屏模式时恢复原 launcher 入口。 -->
+        <!-- 旧版可能只启用了这个桌面入口。保留组件名和图标，升级后也经
+             MainActivity 分流；新安装和模式切换均不启用该别名。 -->
         <activity-alias
             android:name=".eink.LauncherEInk"
-            android:targetActivity=".eink.EInkMainActivity"
+            android:targetActivity=".ui.main.MainActivity"
             android:enabled="false"
             android:exported="true"
             android:icon="@mipmap/launcherw"

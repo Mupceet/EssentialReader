@@ -67,7 +67,14 @@ abstract class BaseComposeActivity(
     @Composable
     protected abstract fun Content()
 
+    /** 只做启动分流的实例仍须完成 AppCompat 生命周期，无需初始化完整界面。 */
+    protected var isRedirecting = false
+
     override fun onCreate(savedInstanceState: Bundle?) {
+        if (isRedirecting) {
+            super.onCreate(savedInstanceState)
+            return
+        }
         window.decorView.disableAutoFill()
         AppContextWrapper.applyFont(this)
 

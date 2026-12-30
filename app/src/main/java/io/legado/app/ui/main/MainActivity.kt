@@ -439,17 +439,23 @@ open class MainActivity : BaseComposeActivity(), AudioPlay.CallBack {
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        // isFirstOpenApp 读取即消费，欢迎页优先于墨水屏分流。
+        val firstOpen = LocalConfig.isFirstOpenApp
+        if (!firstOpen && AppConfigStore.getBoolean(PreferKey.eInkMode) == true) {
+            isRedirecting = true
+            super.onCreate(savedInstanceState)
+            startActivity<EInkMainActivity>()
+            finish()
+            return
+        }
         installSplashScreen()
         shouldApplyDefaultToRead = savedInstanceState == null
         restoredReadBookRoute = savedInstanceState?.restoreReadBookRoute()
             ?: navRouteTracker.lastReadBookRoute()
         super.onCreate(savedInstanceState)
 
-        if (checkStartupRoute()) return
-        // 墨水屏模式（eInkMode，「我的」页开关）打开时接管界面；条目显隐门控
-        // 是实验室「启用实验室」，两者独立
-        if (AppConfigStore.getBoolean(PreferKey.eInkMode) == true) {
-            startActivity<EInkMainActivity>()
+        if (firstOpen) {
+            startActivity<WelcomeActivity>()
             finish()
             return
         }
@@ -1161,17 +1167,6 @@ open class MainActivity : BaseComposeActivity(), AudioPlay.CallBack {
         }
     }
 
-    private fun checkStartupRoute(): Boolean {
-        return when {
-            LocalConfig.isFirstOpenApp -> {
-                startActivity<WelcomeActivity>()
-                finish()
-                true
-            }
-            else -> false
-        }
-    }
-
     /**
      * 启动时的版本检查：检查失败（离线、镜像不可用、已是最新）静默跳过，
      * 有新版本才弹窗，并等到弹窗关闭再继续启动流程。
@@ -1351,6 +1346,8 @@ open class MainActivity : BaseComposeActivity(), AudioPlay.CallBack {
 
     override fun onDestroy() {
         super.onDestroy()
+        // 分流实例没有进入完整模式，不触发离开完整模式时的缓存清理和备份。
+        if (isRedirecting) return
         Coroutine.async {
             BookHelp.clearInvalidCache()
         }

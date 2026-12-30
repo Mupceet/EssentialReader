@@ -41,7 +41,6 @@ import io.legado.app.di.mangaEngineModule
 import io.legado.app.domain.gateway.AppLocaleGateway
 import io.legado.app.domain.gateway.AppShellSettingsGateway
 import io.legado.app.domain.gateway.BackupSettingsGateway
-import io.legado.app.domain.gateway.LabSettingsGateway
 import io.legado.app.domain.gateway.OtherSettingsGateway
 import io.legado.app.domain.gateway.ReadSettingsGateway
 import io.legado.app.domain.gateway.ReadStyleGateway
@@ -79,6 +78,7 @@ import io.legado.app.utils.isDebuggable
 import kotlinx.coroutines.Dispatchers.Main
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -239,12 +239,11 @@ class App : Application(), SingletonImageLoader.Factory {
                 }
         }
         Coroutine.async {
-            // 墨水屏 launcher 直达入口随 eInkMode 同步切换（幂等：状态一致
-            // 时零操作，冷启动重复调用即自愈；直接改存储的写径也会经此流反射）
-            get<LabSettingsGateway>().settings
-                .map { it.eInkMode }
-                .distinctUntilChanged()
-                .collect { LauncherIconHelp.syncEInkLauncher() }
+            // 仅处理旧版遗留图标和用户主动换图标，模式切换不再改桌面入口。
+            LauncherIconHelp.migrateLegacyIcon()
+            LifecycleHelp.appVisible
+                .filter { visible -> !visible }
+                .collect { LauncherIconHelp.onAppInvisible() }
         }
         Coroutine.async {
             LogUtils.init(this@App)

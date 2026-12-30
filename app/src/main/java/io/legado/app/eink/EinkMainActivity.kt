@@ -16,7 +16,6 @@ import io.legado.app.constant.PreferKey
 import io.legado.app.domain.gateway.AppUiConfigurationGateway
 import io.legado.app.eink.bridge.EInkBridge
 import io.legado.app.eink.contract.EInkHostActivity
-import io.legado.app.help.LauncherIconHelp
 import io.legado.app.help.config.AppConfigStore
 import io.legado.app.help.http.LocalNetworkBlockedNotifier
 import io.legado.app.ui.main.MainIntent
@@ -128,10 +127,6 @@ class EInkMainActivity : EInkHostActivity() {
         // 同步写 AppConfigStore 无竞态，preferencesFlow 派生的 LabSettings 流
         // 会随之更新；MainActivity 冷启动分流立即读该键，不会被弹回
         AppConfigStore.putBoolean(PreferKey.eInkMode, false)
-        // 先恢复全模式 launcher 入口再启动：launcher Intent 按当前启用的
-        // MAIN/LAUNCHER 组件解析，墨水屏直达别名还启用着会解析回 EInk 自身；
-        // 恢复动作与 App.onCreate 的 eInkMode 收集器幂等（状态一致零操作）
-        LauncherIconHelp.syncEInkLauncher()
         // 不能显式指向 MainActivity：切换图标后该组件被禁用，
         // 须解析当前启用的 launcher 组件（主类或 Launcher 别名）
         context.startActivity(
