@@ -1,49 +1,49 @@
 {
-  "tag_name": "3.26.17-beta.50",
-  "name": "Pre-release 3.26.17-beta.50",
+  "tag_name": "3.26.17-beta.51",
+  "name": "Pre-release 3.26.17-beta.51",
   "body": "**此版本为测试版，会存在不稳定问题。**\n\n# 更新日志\n\n墨本阅读——开源阅读 legado 的墨水屏增强发行版：同一本书，两种读法。\n\n## 3.26.17-beta（预发布）\n\n本次更新：阅读排版设置全新改版，新增高亮规则管理页与目录页缓存入口；底部操作栏按钮统一为图标加文字；启动速度与返回书架明显提速；修复下拉书签误触发、锁屏壁纸旋转、注释浮层过宽等问题。\n\n### 新增\n\n* 阅读排版设置全新改版：点「排版」直接打开设置弹框，按正文 / 标题 / 页眉 / 页脚分区页签管理；设置项按窗口宽度自适应排布，手机窄屏自动改为标签在上、控件在下，不再挤作一行\n* 排版数值项（字号、缩进、行距、段距、边距等）改用步进控件：左右按钮单档增减，点数值可直接键入并提示可填范围，不再拖动滑条\n* 字体、字重改分段选择：正文支持系统默认 / 衬线 / 等宽 / 自定义，标题等区域支持「跟随正文」；自定义字体名直接显示在格内\n* 新增高亮规则管理页：在墨水屏阅读设置里直接查看、开关、排序高亮规则，不用再回完整模式\n* 目录页新增「缓存」入口：顶栏一键打开缓存面板，自当前阅读章起向后缓存；缓存面板避让顶栏与底部操作栏\n* 底部操作栏动作按钮统一为图标加文字竖排，文字标签可在设置里开关\n* 书架调整面板支持上下滑动整页翻页，与底部箭头按钮同口径\n\n### 优化\n\n* 启动性能优化：打开应用更快进入书架，封面加载不再反复刷新（真机实测冷启动约 1.34s → 1.17s）\n* 返回书架更流畅，不再卡顿\n\n### 修复\n\n* 下拉添加书签的折角左尖点探出一条毛刺的问题\n* 隐藏状态栏时，从屏幕顶缘下拉会误触发添加书签的问题（该手势归还系统状态栏）\n* 翻页、滚动时按钮误闪按压反色的问题\n* 页内注释浮层过宽的问题：宽度随内容收窄、贴着链接展示，不再整条横贯屏幕\n* 段落评论弹窗不跟随阅读弹窗高度设置的问题\n* 锁屏壁纸在 180° 旋转固件上方向不对的问题\n* 边距调整弹框页签下划线未贯通到面板边缘的问题",
   "prerelease": true,
-  "created_at": "2026-12-30T09:31:51Z",
+  "created_at": "2026-12-30T11:07:17Z",
   "assets": [
     {
-      "browser_download_url": "https://github.com/Mupceet/EssentialReader/releases/download/3.26.17-beta.50/mapping-core.txt",
+      "browser_download_url": "https://github.com/Mupceet/EssentialReader/releases/download/3.26.17-beta.51/mapping-core.txt",
       "content_type": "text/plain",
-      "created_at": "2026-12-30T10:20:38Z",
+      "created_at": "2026-12-30T12:04:21Z",
       "download_count": 0,
-      "id": 970950963,
+      "id": 971446486,
       "name": "mapping-core.txt",
       "state": "uploaded",
-      "url": "https://api.github.com/repos/Mupceet/EssentialReader/releases/assets/970950963"
+      "url": "https://api.github.com/repos/Mupceet/EssentialReader/releases/assets/971446486"
     },
     {
-      "browser_download_url": "https://github.com/Mupceet/EssentialReader/releases/download/3.26.17-beta.50/moben-3.26.17-beta.50-core-arm64-v8a.apk",
+      "browser_download_url": "https://github.com/Mupceet/EssentialReader/releases/download/3.26.17-beta.51/moben-3.26.17-beta.51-core-arm64-v8a.apk",
       "content_type": "application/vnd.android.package-archive",
-      "created_at": "2026-12-30T10:20:38Z",
+      "created_at": "2026-12-30T12:04:21Z",
       "download_count": 0,
-      "id": 970950960,
-      "name": "moben-3.26.17-beta.50-core-arm64-v8a.apk",
+      "id": 971446487,
+      "name": "moben-3.26.17-beta.51-core-arm64-v8a.apk",
       "state": "uploaded",
-      "url": "https://api.github.com/repos/Mupceet/EssentialReader/releases/assets/970950960"
+      "url": "https://api.github.com/repos/Mupceet/EssentialReader/releases/assets/971446487"
     },
     {
-      "browser_download_url": "https://github.com/Mupceet/EssentialReader/releases/download/3.26.17-beta.50/moben-3.26.17-beta.50-core-armeabi-v7a.apk",
+      "browser_download_url": "https://github.com/Mupceet/EssentialReader/releases/download/3.26.17-beta.51/moben-3.26.17-beta.51-core-armeabi-v7a.apk",
       "content_type": "application/vnd.android.package-archive",
-      "created_at": "2026-12-30T10:20:38Z",
+      "created_at": "2026-12-30T12:04:21Z",
       "download_count": 0,
-      "id": 970950966,
-      "name": "moben-3.26.17-beta.50-core-armeabi-v7a.apk",
+      "id": 971446485,
+      "name": "moben-3.26.17-beta.51-core-armeabi-v7a.apk",
       "state": "uploaded",
-      "url": "https://api.github.com/repos/Mupceet/EssentialReader/releases/assets/970950966"
+      "url": "https://api.github.com/repos/Mupceet/EssentialReader/releases/assets/971446485"
     },
     {
-      "browser_download_url": "https://github.com/Mupceet/EssentialReader/releases/download/3.26.17-beta.50/moben-3.26.17-beta.50-core-universal.apk",
+      "browser_download_url": "https://github.com/Mupceet/EssentialReader/releases/download/3.26.17-beta.51/moben-3.26.17-beta.51-core-universal.apk",
       "content_type": "application/vnd.android.package-archive",
-      "created_at": "2026-12-30T10:20:38Z",
+      "created_at": "2026-12-30T12:04:21Z",
       "download_count": 0,
-      "id": 970950959,
-      "name": "moben-3.26.17-beta.50-core-universal.apk",
+      "id": 971446488,
+      "name": "moben-3.26.17-beta.51-core-universal.apk",
       "state": "uploaded",
-      "url": "https://api.github.com/repos/Mupceet/EssentialReader/releases/assets/970950959"
+      "url": "https://api.github.com/repos/Mupceet/EssentialReader/releases/assets/971446488"
     }
   ]
 }
