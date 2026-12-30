@@ -1,17 +1,17 @@
 package io.legado.app.eink.feature.reader
 
-import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
 import io.legado.app.eink.designsystem.content.EInkText
 import io.legado.app.eink.designsystem.interaction.EInkPressBlock
 import io.legado.app.eink.designsystem.theme.EInkShapes
@@ -90,7 +90,9 @@ internal fun parseReaderNumberInput(
 private const val NumberTolerance = 1e-4
 
 /**
- * 紧凑数值步进控件：左「−」、中间当前值、右「＋」。
+ * 紧凑数值步进控件：左「−」、中间当前值、右「＋」，三段同住一个描边容器
+ * ——1dp outline + [EInkShapes.medium] 圆角，与分段按钮轨道同一语言。
+ * 三段各自按压反色；中间值不再是常驻实心块，常态融入容器、按压瞬时反色。
  * 中间值是唯一的写入口：点开数值输入弹框，不再拖动。左右只做单档增减。
  * [sideButtonWidth] / [height] 由弹框按内容宽度选档（手机紧凑、宽屏放大）。
  * [glyphStyle] 由调用方按同一档位选择，宽档同步放大「− / ＋」字形。
@@ -112,7 +114,10 @@ internal fun ReaderNumberStepper(
 ) {
     val scheme = EInkTheme.colorScheme
     Row(
-        modifier = modifier.height(height),
+        modifier = modifier
+            .height(height)
+            .clip(EInkShapes.medium)
+            .border(1.dp, scheme.outline, EInkShapes.medium),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         StepButton(
@@ -129,28 +134,16 @@ internal fun ReaderNumberStepper(
             modifier = Modifier
                 .width(valueWidth)
                 .height(height),
-            selected = true,
-            shape = EInkShapes.small,
             role = Role.Button,
             onClickLabel = "输入$label，当前$valueText",
-        ) { colors, pressed ->
-            Box(
-                modifier = Modifier
-                    .matchParentSize()
-                    .background(
-                        color = if (pressed) scheme.surface else Color.Transparent,
-                        shape = EInkShapes.small,
-                    ),
-                contentAlignment = Alignment.Center,
-            ) {
-                EInkText(
-                    text = valueText,
-                    color = if (pressed) scheme.onSurface else colors.contentColor,
-                    style = EInkTheme.typography.labelMedium,
-                    maxLines = 1,
-                    softWrap = false,
-                )
-            }
+        ) { colors, _ ->
+            EInkText(
+                text = valueText,
+                color = colors.contentColor,
+                style = EInkTheme.typography.labelMedium,
+                maxLines = 1,
+                softWrap = false,
+            )
         }
         StepButton(
             glyph = "＋",
