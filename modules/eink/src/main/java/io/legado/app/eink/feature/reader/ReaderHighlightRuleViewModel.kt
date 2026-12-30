@@ -70,7 +70,7 @@ internal class ReaderHighlightRuleViewModel : ViewModel() {
         val profiles: List<String> = emptyList(),
         /** 字体文件枚举（字体格取值文案用；选择本身跳字体设置页）。 */
         val fontOptions: List<ReaderFontOption> = emptyList(),
-        /** 读写进行中（保存、导入、导出）：动作按钮置灰。 */
+        /** 读写进行中（编辑保存、导入、导出）：动作按钮置灰；列表开关/排序不置忙态。 */
         val busy: Boolean = false,
     ) {
         /** 导入清单里被勾选的条数。 */
@@ -124,10 +124,10 @@ internal class ReaderHighlightRuleViewModel : ViewModel() {
 
     fun onIntent(intent: HighlightRuleIntent) {
         when (intent) {
-            is HighlightRuleIntent.ToggleEnabled -> commit { rules ->
+            is HighlightRuleIntent.ToggleEnabled -> commit(busy = false) { rules ->
                 rules.map { if (it.id == intent.id) it.copy(enabled = intent.enabled) else it }
             }
-            is HighlightRuleIntent.Move -> commit { rules -> moved(rules, intent.id, intent.up) }
+            is HighlightRuleIntent.Move -> commit(busy = false) { rules -> moved(rules, intent.id, intent.up) }
             HighlightRuleIntent.New -> openDraft(null)
             is HighlightRuleIntent.Edit -> openDraft(intent.id)
             HighlightRuleIntent.CancelEdit -> closeEditor()
@@ -215,13 +215,18 @@ internal class ReaderHighlightRuleViewModel : ViewModel() {
      * 整表提交：[transform] 套用在最新落库的列表上，落库后用宿主返回的规则
      * （清洗、钳制之后的值）替换快照。提交排队执行，不丢动作。[transform]
      * 原样返回入参（同一实例）表示本次没有变化，不落库。
+     *
+     * [busy] = false 用于开关、排序这类行内即时操作：落库+重排期间不置忙态，
+     * 行内容变化本身就是反馈，右上角动作按钮不再灰置闪烁（每次 busy 往返
+     * 都是墨水屏上一次可见刷新）。并发安全不依赖 busy，由 [saveMutex] 保证。
      */
     private fun commit(
         onDone: () -> Unit = {},
+        busy: Boolean = true,
         transform: (List<ReaderHighlightRule>) -> List<ReaderHighlightRule>,
     ) {
         val eng = engine ?: return
-        beginWork()
+        if (busy) beginWork()
         viewModelScope.launch {
             try {
                 saveMutex.withLock {
@@ -239,7 +244,7 @@ internal class ReaderHighlightRuleViewModel : ViewModel() {
             } catch (e: Exception) {
                 _messages.tryEmit("保存失败：${e.localizedMessage ?: "未知错误"}")
             } finally {
-                endWork()
+                if (busy) endWork()
             }
         }
     }

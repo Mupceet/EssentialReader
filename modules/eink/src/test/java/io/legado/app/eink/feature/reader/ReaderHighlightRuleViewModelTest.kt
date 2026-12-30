@@ -7,6 +7,7 @@ import io.legado.app.eink.contract.ReaderHighlightRuleImport
 import io.legado.app.eink.contract.ReaderHighlightRuleImportItem
 import io.legado.app.eink.contract.ReaderHighlightRuleImportStatus
 import io.legado.app.eink.contract.ReaderHighlightRuleSource
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -152,6 +153,26 @@ class ReaderHighlightRuleViewModelTest {
         // 两次提交各落一次，后一次套在前一次的结果上（不是拿旧表覆盖）
         assertEquals(2, ruleEngine.saves.size)
         assertEquals(listOf(false, true, false), vm.uiState.value.rules.map { it.enabled })
+    }
+
+    @Test
+    fun `列表开关不进忙态，界面只刷新一次`() {
+        val vm = ReaderHighlightRuleViewModel()
+        settled(vm)
+
+        // 收集开关全程的状态发射：真机上每次发射都是一次墨水屏刷新，
+        // busy 置灰会让右上角动作按钮明→灰→黑闪两次
+        val emissions = mutableListOf<ReaderHighlightRuleViewModel.UiState>()
+        val job = CoroutineScope(Dispatchers.Main).launch { vm.uiState.collect { emissions += it } }
+        val baseline = emissions.size // 起步先发当前值，截掉只统计开关带来的发射
+        vm.onIntent(HighlightRuleIntent.ToggleEnabled("a", false))
+        settled(vm)
+        job.cancel()
+
+        assertEquals(listOf(false, true, true), vm.uiState.value.rules.map { it.enabled })
+        val toggled = emissions.drop(baseline)
+        assertEquals("开关应只产生一次状态发射", 1, toggled.size)
+        assertFalse("列表开关不应进入忙态", toggled.any { it.busy })
     }
 
     @Test
