@@ -388,7 +388,7 @@ private fun HighlightRulesScreen(
         ) {
             when {
                 !state.supported -> EInkEmptyState("当前宿主不支持高亮规则管理")
-                state.loading -> EInkLoading()
+                state.loading -> EInkLoading(modifier = Modifier.fillMaxSize())
                 review != null -> ImportReviewList(
                     review = review,
                     listState = reviewPager.listState,
