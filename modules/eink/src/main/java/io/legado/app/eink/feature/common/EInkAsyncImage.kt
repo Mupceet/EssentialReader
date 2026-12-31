@@ -3,6 +3,7 @@ package io.legado.app.eink.feature.common
 import android.content.Context
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -79,6 +80,7 @@ internal fun LoadImage(
     contentScale: ContentScale = ContentScale.Crop,
     loading: (@Composable () -> Unit)?,
     failure: (@Composable () -> Unit)?,
+    overlay: (@Composable BoxScope.(showingPlaceholder: Boolean) -> Unit)? = null,
 ) {
     // null = 请求尚未出首个状态，与 Loading 一样先显示占位（对齐
     // GlideImage「占位立即可见」的行为）
@@ -93,9 +95,15 @@ internal fun LoadImage(
             onState = { state = it },
         )
         when (state) {
-            is AsyncImagePainter.State.Error -> failure?.invoke()
-            is AsyncImagePainter.State.Success -> Unit
-            else -> loading?.invoke()
+            is AsyncImagePainter.State.Error -> {
+                failure?.invoke()
+                overlay?.invoke(this, true)
+            }
+            is AsyncImagePainter.State.Success -> overlay?.invoke(this, false)
+            else -> {
+                loading?.invoke()
+                overlay?.invoke(this, true)
+            }
         }
     }
 }

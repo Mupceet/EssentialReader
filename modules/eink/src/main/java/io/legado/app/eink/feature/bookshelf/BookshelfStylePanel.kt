@@ -37,8 +37,8 @@ private val BookshelfBottomBarInset = 57.dp
  * 承接）。
  *
  * 行构成与布局联动：布局（书架布局/网格列表双按钮，选中高亮）与未读角标 /
- * 新章高亮恒显；网格布局追加封面宽度（40..150dp 步进 5）与书名行数
- * （1..5 步进 1），列表布局追加最新章节。全部布尔/二选一行统一为
+ * 阅读进度 / 新章高亮恒显；网格布局追加封面宽度（40..150dp 步进 5）与
+ * 书名行数（1..5 步进 1），列表布局追加最新章节。全部布尔/二选一行统一为
  * 双按钮并排、选中高亮，同值点击不提交。
  */
 @Composable
@@ -112,7 +112,11 @@ fun BookshelfStylePanel(
                 ChoiceRow("书架布局", style.isGridLayout, onText = "网格", offText = "列表") { target ->
                     onStyleChange(style.copy(isGridLayout = target))
                 }
-                // 未读角标 / 新章高亮两种布局都生效，恒显
+                // 未读角标 / 新章高亮 / 阅读进度三种布局都生效，恒显；
+                // 阅读进度置顶，未读角标与新章高亮功能相关相邻
+                ChoiceRow("阅读进度", style.showReadProgress, onText = "显示", offText = "隐藏") { value ->
+                    onStyleChange(style.copy(showReadProgress = value))
+                }
                 ChoiceRow("未读角标", style.showUnreadBadge, onText = "显示", offText = "隐藏") { value ->
                     onStyleChange(style.copy(showUnreadBadge = value))
                 }

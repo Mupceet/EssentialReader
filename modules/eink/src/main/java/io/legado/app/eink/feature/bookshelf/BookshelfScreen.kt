@@ -408,6 +408,13 @@ private fun BookGridItem(
                 .fillMaxWidth()
                 .aspectRatio(EInkCoverWidth / EInkCoverHeight)
         ) {
+            // 阅读进度计数标（白底，组卡计数标同款；2026-12-31 定稿首发
+            // 形态，宿主样式开关门控）：实际渲染出真实封面 → 右下角；占位
+            // 封面（无地址/默认封面开关/加载失败）→ 左下角——占位封面书名
+            // 大字贴右缘，左下不遮字；左上未读角标与底部进度标互不干扰。
+            // 占位判定含加载失败，只在 EInkBookCover 渲染时成立，故经
+            // overlay 槽位随实际渲染态分流；宿主未取到进度基准（目录为空）
+            // 为 null 不显示
             EInkBookCover(
                 url = book.coverUrl,
                 name = book.name,
@@ -415,7 +422,21 @@ private fun BookGridItem(
                 sourceOrigin = book.origin,
                 modifier = Modifier.fillMaxSize(),
                 width = gridCellWidth,
-                height = gridCoverHeight
+                height = gridCoverHeight,
+                overlay = { showingPlaceholder ->
+                    if (style.showReadProgress) {
+                        book.progressPercent?.let { percent ->
+                            Box(
+                                modifier = Modifier.align(
+                                    if (showingPlaceholder) Alignment.BottomStart
+                                    else Alignment.BottomEnd
+                                )
+                            ) {
+                                ShelfCornerBadge("$percent%")
+                            }
+                        }
+                    }
+                },
             )
             // 角标规则与列表项一致：刷新中"…"，未读角标受宿主开关门控
             //（本次刷新发现新章时高亮）；位置在封面左上角——文字占位封面
@@ -488,18 +509,34 @@ private fun BookListItem(
             .padding(horizontal = EInkSpacing.m, vertical = EInkSpacing.s)
     ) {
         // 解码目标尺寸（width/height 参数）与显示尺寸（modifier）同源：
-        // 内存缓存键带尺寸，与预取逐字节一致（EInkBookCover KDoc）
-        EInkBookCover(
-            url = book.coverUrl,
-            name = book.name,
-            author = book.displayAuthor,
-            sourceOrigin = book.origin,
-            modifier = Modifier
-                .width(listCoverWidth)
-                .height(listCoverHeight),
-            width = listCoverWidth,
-            height = listCoverHeight
-        )
+        // 内存缓存键带尺寸，与预取逐字节一致（EInkBookCover KDoc）。
+            // 阅读进度计数标：同网格规则（真实封面右下角，占位封面左下角，
+            // 宿主样式开关门控），经 overlay 槽位随实际渲染态分流
+            EInkBookCover(
+                url = book.coverUrl,
+                name = book.name,
+                author = book.displayAuthor,
+                sourceOrigin = book.origin,
+                modifier = Modifier
+                    .width(listCoverWidth)
+                    .height(listCoverHeight),
+                width = listCoverWidth,
+                height = listCoverHeight,
+                overlay = { showingPlaceholder ->
+                    if (style.showReadProgress) {
+                        book.progressPercent?.let { percent ->
+                            Box(
+                                modifier = Modifier.align(
+                                    if (showingPlaceholder) Alignment.BottomStart
+                                    else Alignment.BottomEnd
+                                )
+                            ) {
+                                ShelfCornerBadge("$percent%")
+                            }
+                        }
+                    }
+                },
+            )
         Spacer(modifier = Modifier.width(EInkSpacing.m))
         Column(
             modifier = Modifier

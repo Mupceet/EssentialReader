@@ -8,6 +8,7 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
@@ -109,6 +110,11 @@ internal fun buildEInkCoverRequest(
  *
  * 无封面地址、用户开启“使用默认封面”、加载中或加载失败时，显示文字
  * 占位封面（竖排大字书卷式，见 [EInkDefaultCover]）。
+ *
+ * [overlay]：随封面渲染内容叠加的槽位（书架进度计数标等），参数告知
+ * 当前是否正在渲染占位封面（无地址/默认封面开关/加载中/加载失败均为
+ * 真）。叠加内容要按占位/真实封面分流摆放位置时依赖该参数——占位判定
+ * 只在组件内部成立，调用侧无法预知加载结果。
  */
 @Composable
 fun EInkBookCover(
@@ -119,11 +125,15 @@ fun EInkBookCover(
     width: Dp = EInkCoverWidth,
     height: Dp = EInkCoverHeight,
     sourceOrigin: String? = null,
+    overlay: (@Composable BoxScope.(showingPlaceholder: Boolean) -> Unit)? = null,
 ) {
-    // 单点 clip：加载图与占位共用同一圆角轮廓（draw 阶段裁剪，静态单帧）
-    val coverModifier = modifier.clip(EInkShapes.medium)
+    // 单点 clip：加载图与占位共用同一圆角轮廓（draw 阶段裁剪，静态单帧）；
+    // 三条路径统一包一层 Box，overlay 与内容同界
     if (url.isNullOrBlank() || EInkEngineRegistry.globalSettings.useDefaultCover) {
-        EInkDefaultCover(name = name, author = author, modifier = coverModifier)
+        Box(modifier = modifier.clip(EInkShapes.medium)) {
+            EInkDefaultCover(name = name, author = author, modifier = Modifier.matchParentSize())
+            overlay?.invoke(this, true)
+        }
         return
     }
 
@@ -136,7 +146,15 @@ fun EInkBookCover(
     val key = coverMemoryKey(url, targetWidthPx, targetHeightPx)
     val painter = rememberCachedPainter(loader, context, key)
     if (painter != null) {
-        Image(painter, name, coverModifier, contentScale = ContentScale.Crop)
+        Box(modifier = modifier.clip(EInkShapes.medium)) {
+            Image(
+                painter,
+                name,
+                Modifier.matchParentSize(),
+                contentScale = ContentScale.Crop
+            )
+            overlay?.invoke(this, false)
+        }
         return
     }
 
@@ -156,10 +174,11 @@ fun EInkBookCover(
     LoadImage(
         model = model,
         contentDescription = name,
-        modifier = coverModifier,
+        modifier = modifier.clip(EInkShapes.medium),
         loader = loader,
         loading = placeholderContent,
         failure = placeholderContent,
+        overlay = overlay,
     )
 }
 

@@ -63,7 +63,7 @@ fun GroupCollageTile(
                 }
             }
             Box(modifier = Modifier.align(Alignment.BottomStart)) {
-                CountBadge(bookCount)
+                ShelfCornerBadge("$bookCount 本")
             }
             return@Box
         }
@@ -106,15 +106,18 @@ fun GroupCollageTile(
             }
         }
         Box(modifier = Modifier.align(Alignment.BottomStart)) {
-            CountBadge(bookCount)
+            ShelfCornerBadge("$bookCount 本")
         }
     }
 }
 
-/** 左下角计数标：带 1dp 边框的圆角矩形，叠在磁贴左下角上（BottomStart
- *  零内边距）；白天主题白底黑字，夜间随主题反转。空组占位复用。 */
+/**
+ * 封面左下角角标（组卡计数标与书籍进度标共用同一视觉）：带 1dp 边框的
+ * 圆角矩形，叠在封面/磁贴左下角上（调用方 BottomStart 零内边距）；
+ * 白天主题白底黑字，夜间随主题反转。空组占位复用。
+ */
 @Composable
-private fun CountBadge(bookCount: Int) {
+internal fun ShelfCornerBadge(text: String) {
     val colors = EInkTheme.colorScheme
     Box(
         modifier = Modifier
@@ -123,7 +126,7 @@ private fun CountBadge(bookCount: Int) {
         contentAlignment = Alignment.Center,
     ) {
         EInkText(
-            text = "$bookCount 本",
+            text = text,
             style = EInkTheme.typography.labelSmall,
             color = colors.onSurface,
             modifier = Modifier.padding(horizontal = EInkSpacing.s, vertical = EInkSpacing.xs),

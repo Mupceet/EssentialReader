@@ -45,6 +45,10 @@ data class BookshelfItemUiModel(
     /** 未读章节数（预计算）。 */
     val unreadCount: Int,
 
+    /** 阅读进度百分比（0..100，宿主按章节序预换算，口径见宿主映射）；
+     *  目录为空等无进度基准为 null（进度角标不显示）。 */
+    val progressPercent: Int? = null,
+
     /** 本次目录刷新发现新章（角标高亮）。 */
     val hasNewChapter: Boolean,
 )
