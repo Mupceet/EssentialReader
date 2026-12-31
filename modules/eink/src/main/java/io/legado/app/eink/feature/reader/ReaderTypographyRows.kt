@@ -152,6 +152,8 @@ internal class ReaderTypographyActions(
     val setFooterPaddingRight: (Int) -> Unit,
     /** 槽位内容类型（页眉/页脚左中右）；[item] 为目标槽位格。 */
     val setTipContent: (ReaderTypographyItem, Int) -> Unit,
+    /** 槽位内容选「自定义」：内容类型与模板一次写回；[item] 为目标槽位格。 */
+    val setTipTemplate: (ReaderTypographyItem, String) -> Unit,
     /** 进入完整的字体设置页，按区域（正文 / 标题 / 页眉 / 页脚）分流写入。 */
     val onOpenFontSettings: (ReaderFontArea) -> Unit,
     /** 进入高亮规则管理页（宿主提供该能力时才有这一格）。 */
@@ -1108,24 +1110,35 @@ internal class ReaderPickRow(
     val onClick: () -> Unit,
     val selected: Boolean = false,
     val disabled: Boolean = false,
+    /** 覆盖默认的无障碍动作名（如已选的「自定义」是重新编辑模板，不是「当前」）。 */
+    val onClickLabel: String? = null,
 )
 
-/** 槽位内容格的选项列表：取自目录选项；同栏其它槽已选的类型置灰（宿主只渲染第一个槽）。 */
+/**
+ * 槽位内容格的选项列表：取自目录选项；同栏其它槽已选的类型置灰（宿主只渲染
+ * 第一个槽）。选项点击一律经 [onPick]，「自定义」是写类型还是先录模板由
+ * 调用方决定。
+ */
 internal fun ReaderTypographyItem.contentPickRows(
     catalog: ReaderStyleCatalog,
     style: ReaderTextStyle,
-    actions: ReaderTypographyActions,
+    onPick: (Int) -> Unit,
 ): List<ReaderPickRow> {
     require(type == ReaderRowType.CONTENT_CHOICE) { "$name 不是槽位内容格" }
     val choice = catalog.find(paramIds.single()) as? ReaderStyleParam.Choice
     val disabled = disabledContentValues(this, style)
     return choice?.options.orEmpty().map { option ->
+        val selected = option.value == contentValue(style)
+        // 已选「自定义」且宿主提供模板录入时，再点即重新编辑模板
+        val reeditTemplate = option.value == TIP_CONTENT_CUSTOM && selected &&
+            templatePlaceholders(catalog) != null
         ReaderPickRow(
             key = "content:${option.value}",
             label = option.label,
-            selected = option.value == contentValue(style),
+            selected = selected,
             disabled = option.value in disabled,
-            onClick = { actions.setTipContent(this, option.value) },
+            onClick = { onPick(option.value) },
+            onClickLabel = if (reeditTemplate) "编辑自定义模板" else null,
         )
     }
 }

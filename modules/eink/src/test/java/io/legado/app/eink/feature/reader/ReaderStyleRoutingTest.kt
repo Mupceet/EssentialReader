@@ -71,4 +71,21 @@ class ReaderStyleRoutingTest {
         // 目录缺失仍保守重排
         assertTrue(styleChangeNeedsRelayout(catalog, old, old.copy(headerLeftContent = 1)))
     }
+
+    @Test
+    fun `槽位自定义模板按目录标记路由`() {
+        // 与宿主同形：模板只换槽位文本，不影响分页
+        val hostLike = ReaderStyleCatalog(
+            listOf(
+                ReaderStyleParam.Text(
+                    ReaderStyleParamIds.HEADER_LEFT_TEMPLATE, true, false,
+                    placeholders = listOf(ReaderStyleParam.Text.Placeholder("{Time}", "时间")),
+                ),
+            ),
+        )
+        val old = ReaderTextStyle()
+        assertFalse(styleChangeNeedsRelayout(hostLike, old, old.copy(headerLeftTemplate = "{Time}")))
+        // 目录缺失仍保守重排
+        assertTrue(styleChangeNeedsRelayout(catalog, old, old.copy(headerLeftTemplate = "{Time}")))
+    }
 }

@@ -1,12 +1,17 @@
 package io.legado.app.eink.feature.reader
 
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -19,6 +24,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.dp
 import io.legado.app.eink.designsystem.content.EInkText
+import io.legado.app.eink.designsystem.control.EInkButton
 import io.legado.app.eink.designsystem.control.EInkDialog
 import io.legado.app.eink.designsystem.control.EInkTextField
 import io.legado.app.eink.designsystem.theme.EInkSpacing
@@ -36,7 +42,12 @@ import io.legado.app.eink.designsystem.theme.EInkTheme
  *
  * [supportingText] 是输入框下的固定说明（数值格用它显示输入范围）；
  * [keyboardOptions] 供数值输入切到数字键盘。两者默认关闭，不影响文本录入。
+ *
+ * [insertions] 是输入框下可点选插入的片段（如自定义模板的占位符）：按流式
+ * 换行排成 [EInkButton]，点按把片段插到光标处、光标移到片段之后，并计作
+ * 一次改动（校验错误随之显示）。
  */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun ReaderTextEntryDialog(
     title: String,
@@ -53,6 +64,8 @@ internal fun ReaderTextEntryDialog(
     supportingText: String? = null,
     /** 输入法键盘类型；数值输入传数字键盘。 */
     keyboardOptions: KeyboardOptions = KeyboardOptions.Default,
+    /** 输入框下可点选插入的片段；空 = 不显示。 */
+    insertions: List<ReaderTextInsertion> = emptyList(),
 ) {
     var textValue by remember(initial) {
         mutableStateOf(
@@ -103,6 +116,32 @@ internal fun ReaderTextEntryDialog(
                     modifier = Modifier.padding(top = EInkSpacing.xs),
                 )
             }
+            if (insertions.isNotEmpty()) {
+                // 可点选插入的片段：chip 形态的 EInkButton（同搜索历史），放不下换行；
+                // 排在说明之下、错误提示之上
+                FlowRow(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = EInkSpacing.s),
+                    horizontalArrangement = Arrangement.spacedBy(EInkSpacing.s),
+                    verticalArrangement = Arrangement.spacedBy(EInkSpacing.s),
+                ) {
+                    insertions.forEach { insertion ->
+                        key(insertion.label, insertion.text) {
+                            EInkButton(
+                                text = insertion.label,
+                                onClick = {
+                                    textValue = textValue.insertAtCursor(insertion.text)
+                                    edited = true
+                                },
+                                style = EInkTheme.typography.bodyMedium,
+                                contentPadding = PaddingValues(horizontal = EInkSpacing.s),
+                                onClickLabel = "插入${insertion.label}",
+                            )
+                        }
+                    }
+                }
+            }
             if (error != null) {
                 EInkText(
                     text = error,
@@ -113,4 +152,16 @@ internal fun ReaderTextEntryDialog(
             }
         }
     }
+}
+
+/** 文本录入框里可点选插入的片段：[label] 是按钮文案，[text] 是插入的文本。 */
+internal data class ReaderTextInsertion(val label: String, val text: String)
+
+/** 把 [text] 插到光标处（以选区末尾为准），光标移到插入文本之后。 */
+private fun TextFieldValue.insertAtCursor(text: String): TextFieldValue {
+    val cursor = selection.end.coerceIn(0, this.text.length)
+    return TextFieldValue(
+        text = this.text.substring(0, cursor) + text + this.text.substring(cursor),
+        selection = TextRange(cursor + text.length),
+    )
 }

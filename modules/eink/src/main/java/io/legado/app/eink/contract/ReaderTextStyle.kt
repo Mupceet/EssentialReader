@@ -215,6 +215,28 @@ data class ReaderTextStyle(
     /** 页脚右侧槽位内容类型。 */
     val footerRightContent: Int? = null,
 
+    // ---- 页眉/页脚槽位自定义模板（0.8.7 之后新增）；null = 不管理 ----
+    // 只在对应槽位内容类型为「自定义」时参与渲染；宿主目录未声明对应文本
+    // 参数（旧宿主）时模块不提供编辑，这些字段保持 null。
+
+    /** 页眉左侧槽位的自定义模板。 */
+    val headerLeftTemplate: String? = null,
+
+    /** 页眉中间槽位的自定义模板。 */
+    val headerMiddleTemplate: String? = null,
+
+    /** 页眉右侧槽位的自定义模板。 */
+    val headerRightTemplate: String? = null,
+
+    /** 页脚左侧槽位的自定义模板。 */
+    val footerLeftTemplate: String? = null,
+
+    /** 页脚中间槽位的自定义模板。 */
+    val footerMiddleTemplate: String? = null,
+
+    /** 页脚右侧槽位的自定义模板。 */
+    val footerRightTemplate: String? = null,
+
     /** 正文左边距（dp）。 */
     val paddingLeft: Int = 16,
 

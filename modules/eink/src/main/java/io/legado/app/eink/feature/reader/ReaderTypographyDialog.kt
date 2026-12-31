@@ -90,7 +90,10 @@ private val PickTrailingHeight: Dp = 36.dp
  * 原有格形态。字体格上直接选系统预设 / 跟随正文，选「自定义」才
  * 跳转完整的字体设置页；槽位内容格的选择不叠弹框，同框换页：二级页签行换成
  * 「‹ 返回 + 对象名」，行区换成选项列表，
- * 选定即回。系统返回逐级回退（选择列表 → 设置页 → 关闭弹框），× 与点弹框
+ * 选定即写回（选项列表不关、停在当前页，「已选」标记随之移动）；其中的「自定义」在
+ * 宿主提供模板参数时叠一个模板录入框（已选的再点即重新编辑），确认后内容类型与
+ * 模板一次写回，取消不改任何值。
+ * 系统返回逐级回退（选择列表 → 设置页 → 关闭弹框），× 与点弹框
  * 外直接关闭。
  *
  * 位置记忆：每个区记住上次停留的页，关闭重开、旋转、去字体设置页再回来
@@ -124,6 +127,8 @@ internal fun ReaderTypographyDialog(
     var subPageIndex by remember(subPage) { mutableIntStateOf(0) }
     // 分段判断符录入：文本输入弹框，叠在本弹框之上
     var textEditTarget by remember { mutableStateOf<ReaderTypographyItem?>(null) }
+    // 槽位自定义模板录入的目标格；非空时叠一个文本输入弹框
+    var templateEditTarget by remember { mutableStateOf<ReaderTypographyItem?>(null) }
     // 数值格的直接录入目标；非空时叠一个数值输入弹框
     var numberEdit by remember { mutableStateOf<ReaderNumberEdit?>(null) }
 
@@ -152,7 +157,17 @@ internal fun ReaderTypographyDialog(
     )
     // 目标格已不在当前页（目录或取值变化）时收起选项列表
     val pick = pickTarget?.takeIf { it in page.items }
-    val pickRows = pick?.let { it.contentPickRows(catalog, style, actions) }.orEmpty()
+    // 选项点击：「自定义」在宿主提供模板参数时先录模板（取消不改任何值），
+    // 其余选项直接写回
+    val pickRows = pick?.let { target ->
+        target.contentPickRows(catalog, style) { value ->
+            if (value == TIP_CONTENT_CUSTOM && target.templatePlaceholders(catalog) != null) {
+                templateEditTarget = target
+            } else {
+                actions.setTipContent(target, value)
+            }
+        }
+    }.orEmpty()
     val subDef = if (subPage == ReaderTypographySubPage.UNDERLINE) {
         ReaderTypographyPages.underlineSubPage
     } else {
@@ -427,6 +442,27 @@ internal fun ReaderTypographyDialog(
         }
     }
 
+    // 槽位自定义模板录入：叠在排版弹框（及其上的选项列表）之上。占位符表
+    // 取自宿主为该槽声明的模板参数——做成可点选插入的按钮；确认时内容类型与
+    // 模板一次写回
+    templateEditTarget?.let { target ->
+        val placeholders = target.templatePlaceholders(catalog).orEmpty()
+        ReaderTextEntryDialog(
+            title = "自定义模板",
+            initial = target.templateValue(style).orEmpty(),
+            confirmText = "应用",
+            validate = { validateTipTemplate(it, placeholders) },
+            onConfirm = {
+                actions.setTipTemplate(target, it)
+                templateEditTarget = null
+            },
+            onDismiss = { templateEditTarget = null },
+            scrim = true,
+            supportingText = tipTemplateHint(placeholders),
+            insertions = tipTemplateInsertions(placeholders),
+        )
+    }
+
     numberEdit?.let { edit ->
         ReaderTextEntryDialog(
             title = "输入${edit.label}",
@@ -522,7 +558,7 @@ private fun PickListRow(row: ReaderPickRow) {
         modifier = Modifier.height(READER_ROW_HEIGHT_DP.dp),
         onClick = row.onClick,
         enabled = !row.disabled,
-        onClickLabel = if (row.selected) {
+        onClickLabel = row.onClickLabel ?: if (row.selected) {
             "当前${row.label}"
         } else if (row.disabled) {
             "${row.label}（同栏其它位置已使用）"

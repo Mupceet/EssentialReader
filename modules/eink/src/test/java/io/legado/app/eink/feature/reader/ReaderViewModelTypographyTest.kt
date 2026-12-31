@@ -117,4 +117,23 @@ class ReaderViewModelTypographyTest {
         // 槽位内容只写目标槽
         assertNull(applied.headerRightContent)
     }
+
+    @Test
+    fun `槽位选自定义时内容类型与模板一次写回`() {
+        val vm = ReaderViewModel(Application())
+
+        vm.setTipTemplate(FOOTER_RIGHT_CONTENT, "{BookName} {Time}")
+
+        // 同一次 applyStyle 带上两个字段，不落「已是自定义、模板还是旧的」的中间态
+        val last = engine.appliedStyles.last()
+        assertEquals(TIP_CONTENT_CUSTOM, last.footerRightContent)
+        assertEquals("{BookName} {Time}", last.footerRightTemplate)
+        val applied = engine.currentStyle()
+        assertEquals(TIP_CONTENT_CUSTOM, applied.footerRightContent)
+        assertEquals("{BookName} {Time}", applied.footerRightTemplate)
+        // 其它槽的类型与模板不动
+        assertNull(applied.footerLeftContent)
+        assertNull(applied.footerLeftTemplate)
+        assertNull(applied.headerLeftTemplate)
+    }
 }

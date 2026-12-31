@@ -1283,6 +1283,18 @@ class ReaderViewModel(application: Application) : AndroidViewModel(application),
         updateTipInfo()
     }
 
+    /**
+     * 槽位内容选「自定义」并录入模板：内容类型与模板在同一次写回里提交，
+     * 不落「已是自定义、模板还是旧的」的中间态。同样只换槽位文本、不触发
+     * 重排；录入框已校验模板合法。
+     */
+    internal fun setTipTemplate(item: ReaderTypographyItem, template: String) {
+        applyStyleChange {
+            item.withTemplateValue(item.withContentValue(it, TIP_CONTENT_CUSTOM), template)
+        }
+        updateTipInfo()
+    }
+
     /** 页脚是否应用页眉样式（字体与字号跟随页眉；宿主 applyHeaderStyle）。 */
     fun setFooterFollowHeader(value: Boolean) = applyStyleChange {
         it.copy(footerFollowHeader = value)

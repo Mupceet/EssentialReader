@@ -46,8 +46,7 @@ data class ReaderHeaderFooterVisibility(
 )
 
 /**
- * 页眉/页脚槽位的视觉形态（完整模式 ReaderTipVisual 的契约镜像；完整模式
- * 的经典电池不在模块绘制，宿主桥会替换为最接近的已支持形态）。
+ * 页眉/页脚槽位的视觉形态（完整模式 ReaderTipVisual 的契约镜像，两端同构）。
  */
 enum class ReaderTipVisual {
     TEXT,
@@ -58,18 +57,36 @@ enum class ReaderTipVisual {
 }
 
 /**
+ * 模板图形占位符在槽位文案里的落点：[at] 是字符下标（图形画在该下标之前），
+ * [visual] 是电池样式——[ReaderTipVisual.BATTERY_OUTER]（电量：图标 + 外侧
+ * 数字）、[ReaderTipVisual.BATTERY_INNER]（电量内显）、[ReaderTipVisual.
+ * BATTERY_ICON]（仅电量图标）。解析产物按 [at] 升序。
+ */
+@Stable
+data class ReaderTipInlineGraphic(
+    val at: Int,
+    val visual: ReaderTipVisual,
+)
+
+/**
  * 页眉/页脚单个槽位的最终渲染模型（完整模式槽位配置解析产物）。
  *
  * [text] 是槽位文本：文本型槽位为格式化结果；电量图形槽位为空串；时间+
  * 图形电量为时间文本；箭头为章节标题。空串仅对 [ReaderTipVisual.TEXT]
  * 表示不绘制，图形型槽位仍会绘制自身（如空章节标题时的箭头）。模块按
  * [visual] 与 [batteryPercent] 使用本地绘制代码复现完整模式图形。
+ *
+ * [inlineGraphics] 是 [text] 内嵌图形电池的落点与样式（只伴随
+ * [ReaderTipVisual.TEXT] 出现）：自定义模板里 `{Battery}` / `{BatteryInside}` /
+ * `{BatteryIcon}` 的解析产物，图标画法与同名槽位类型同款；只有图形的模板
+ * 文案为空，照样绘制。
  */
 @Stable
 data class ReaderTipSlot(
     val text: String,
     val visual: ReaderTipVisual = ReaderTipVisual.TEXT,
     val batteryPercent: Int = 0,
+    val inlineGraphics: List<ReaderTipInlineGraphic> = emptyList(),
 )
 
 /**

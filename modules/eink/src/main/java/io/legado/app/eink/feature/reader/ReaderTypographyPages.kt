@@ -101,7 +101,11 @@ internal enum class ReaderRowType {
     /** 文本参数（标题分段判断符 / 正则）：点击打开录入弹框。 */
     TEXT,
 
-    /** 页眉 / 页脚槽位内容类型：点击打开弹框内的选项列表。 */
+    /**
+     * 页眉 / 页脚槽位内容类型：点击打开弹框内的选项列表。选「自定义」时
+     * 经 [ReaderTypographyItem.templateParamId] 对应的模板参数打开录入框
+     * （宿主声明了该参数才有）。
+     */
     CONTENT_CHOICE,
 }
 
@@ -172,7 +176,9 @@ internal class ReaderTypographyView(
  *
  * [paramIds] 是该格依赖的目录参数——任一未声明或不可用即整格隐藏，空表示
  * 不依赖目录；[visibleWhen] 是随当前取值的条件显示。契约目录协商参数由
- * 完整性测试对账：每个 id 必须至少被一格引用。
+ * 完整性测试对账：每个 id 必须至少被一格引用（槽位内容格另经
+ * [ReaderTypographyItem.templateParamId] 软引用模板参数——未声明只是不出
+ * 录入框，内容格照常呈现）。
  */
 internal enum class ReaderTypographyItem(
     val label: String,
@@ -843,6 +849,9 @@ internal fun fontDisplayName(path: String, options: List<ReaderFontOption>): Str
 /** 槽位内容「无」（宿主 ReadTipType.tipNone 同构）：不绘制，可多槽同选。 */
 internal const val TIP_CONTENT_NONE = 0
 
+/** 槽位内容「自定义」（宿主 ReadTipType.tipCustom 同构）：显示该槽的自定义模板。 */
+internal const val TIP_CONTENT_CUSTOM = 18
+
 /** 槽位内容格的当前取值（宿主 ReadTipType 同构 Int）；null = 宿主不管理。 */
 internal fun ReaderTypographyItem.contentValue(style: ReaderTextStyle): Int? = when (this) {
     HEADER_LEFT_CONTENT -> style.headerLeftContent
@@ -866,15 +875,109 @@ internal fun ReaderTypographyItem.withContentValue(style: ReaderTextStyle, value
         else -> style
     }
 
+/** 槽位内容格对应的自定义模板参数 id；非槽位内容格为 null。 */
+internal val ReaderTypographyItem.templateParamId: String?
+    get() = when (this) {
+        HEADER_LEFT_CONTENT -> Ids.HEADER_LEFT_TEMPLATE
+        HEADER_MIDDLE_CONTENT -> Ids.HEADER_MIDDLE_TEMPLATE
+        HEADER_RIGHT_CONTENT -> Ids.HEADER_RIGHT_TEMPLATE
+        FOOTER_LEFT_CONTENT -> Ids.FOOTER_LEFT_TEMPLATE
+        FOOTER_MIDDLE_CONTENT -> Ids.FOOTER_MIDDLE_TEMPLATE
+        FOOTER_RIGHT_CONTENT -> Ids.FOOTER_RIGHT_TEMPLATE
+        else -> null
+    }
+
+/** 槽位内容格的当前自定义模板；null = 宿主不管理。 */
+internal fun ReaderTypographyItem.templateValue(style: ReaderTextStyle): String? = when (this) {
+    HEADER_LEFT_CONTENT -> style.headerLeftTemplate
+    HEADER_MIDDLE_CONTENT -> style.headerMiddleTemplate
+    HEADER_RIGHT_CONTENT -> style.headerRightTemplate
+    FOOTER_LEFT_CONTENT -> style.footerLeftTemplate
+    FOOTER_MIDDLE_CONTENT -> style.footerMiddleTemplate
+    FOOTER_RIGHT_CONTENT -> style.footerRightTemplate
+    else -> null
+}
+
+/** 把槽位内容格的自定义模板写成 [value]；非槽位内容格原样返回。 */
+internal fun ReaderTypographyItem.withTemplateValue(style: ReaderTextStyle, value: String): ReaderTextStyle =
+    when (this) {
+        HEADER_LEFT_CONTENT -> style.copy(headerLeftTemplate = value)
+        HEADER_MIDDLE_CONTENT -> style.copy(headerMiddleTemplate = value)
+        HEADER_RIGHT_CONTENT -> style.copy(headerRightTemplate = value)
+        FOOTER_LEFT_CONTENT -> style.copy(footerLeftTemplate = value)
+        FOOTER_MIDDLE_CONTENT -> style.copy(footerMiddleTemplate = value)
+        FOOTER_RIGHT_CONTENT -> style.copy(footerRightTemplate = value)
+        else -> style
+    }
+
+/**
+ * 槽位内容格的模板录入能力：宿主目录为该槽声明了可用的模板文本参数时返回
+ * 其占位符表（记号 + 点选按钮上的短名），否则 null——选「自定义」不出录入
+ * 框、只写内容类型（旧宿主的「自定义」只在已配置模板的槽位出现，照常生效）。
+ */
+internal fun ReaderTypographyItem.templatePlaceholders(
+    catalog: ReaderStyleCatalog,
+): List<ReaderStyleParam.Text.Placeholder>? =
+    templateParamId?.let { id ->
+        (catalog.find(id) as? ReaderStyleParam.Text)?.takeIf { it.available }?.placeholders
+    }
+
 /**
  * 本槽选项里应置灰的取值：同一栏其它槽已选的内容类型。宿主对同一内容类型
- * 只渲染第一个槽——选了却不显示，不如直接禁用；「无」不绘制，可多槽同选。
+ * 只渲染第一个槽——选了却不显示，不如直接禁用；「无」不绘制，可多槽同选；
+ * 「自定义」按模板区分（同栏同模板才只渲染首个），其它槽的自定义不占本槽。
  */
 internal fun disabledContentValues(item: ReaderTypographyItem, style: ReaderTextStyle): Set<Int> =
     item.siblingContentItems()
         .mapNotNull { it.contentValue(style) }
-        .filter { it != TIP_CONTENT_NONE }
+        .filter { it != TIP_CONTENT_NONE && it != TIP_CONTENT_CUSTOM }
         .toSet()
+
+// ---- 自定义模板 ----
+
+/**
+ * 模板里出现的占位符内部名：`{` 到下一个 `}` 之间的非空串（与宿主
+ * `CustomTipPlaceholder.extractPlaceholders` 同规则）；未闭合的 `{` 忽略。
+ */
+internal fun extractTipPlaceholders(template: String): List<String> {
+    if (template.isEmpty()) return emptyList()
+    val result = mutableListOf<String>()
+    var index = 0
+    while (index < template.length) {
+        val open = template.indexOf('{', index)
+        if (open < 0) break
+        val close = template.indexOf('}', open + 1)
+        if (close < 0) break
+        val inside = template.substring(open + 1, close)
+        if (inside.isNotEmpty()) result += inside
+        index = close + 1
+    }
+    return result
+}
+
+/**
+ * 自定义模板的合法性：不能全为空白；宿主声明了占位符表时，模板里的每个
+ * `{Xxx}` 都须在表内。返回给用户看的错误文案，null = 合法。
+ */
+internal fun validateTipTemplate(
+    text: String,
+    placeholders: List<ReaderStyleParam.Text.Placeholder>,
+): String? {
+    if (text.isBlank()) return "模板不能为空"
+    if (placeholders.isEmpty()) return null
+    val tokens = placeholders.map { it.token }.toSet()
+    val unknown = extractTipPlaceholders(text).firstOrNull { "{$it}" !in tokens }
+    return unknown?.let { "模板包含未知占位符：{$it}" }
+}
+
+/** 录入框下方的占位符点选按钮：按钮文案用短名，点按插入记号。 */
+internal fun tipTemplateInsertions(
+    placeholders: List<ReaderStyleParam.Text.Placeholder>,
+): List<ReaderTextInsertion> = placeholders.map { ReaderTextInsertion(label = it.label, text = it.token) }
+
+/** 模板录入框下方的说明：有占位符按钮时提示点按插入；宿主未声明占位符表时不显示。 */
+internal fun tipTemplateHint(placeholders: List<ReaderStyleParam.Text.Placeholder>): String? =
+    placeholders.takeIf { it.isNotEmpty() }?.let { "点按下方按钮，占位符插入到光标处" }
 
 // ---- 分段判断符 ----
 

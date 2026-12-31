@@ -52,13 +52,26 @@ sealed interface ReaderStyleParam {
      * 文本参数（如标题分段判断符）。值经 [ReaderTextStyle] 对应字段读写；
      * 目录只声明可用性与是否影响分页——输入约束按参数语义由行组件处理
      * （如正则须可编译），不设通用长度/格式限制。
+     *
+     * 模板类文本（页眉/页脚槽位自定义模板）另经 [placeholders] 声明合法
+     * 占位符全集：非空时行组件校验模板里的每个 `{Xxx}` 都在表内，未知
+     * 占位符拒绝写入，并把它们做成录入框里可点选插入的按钮；空 = 不是
+     * 模板，不校验占位符。
      */
     data class Text(
         override val id: String,
         override val available: Boolean,
         override val affectsLayout: Boolean,
         val default: String = "",
-    ) : ReaderStyleParam
+        /** 模板的合法占位符；空 = 不校验占位符。 */
+        val placeholders: List<Placeholder> = emptyList(),
+    ) : ReaderStyleParam {
+        /**
+         * 模板占位符：[token] 是写进模板的完整记号（`{BookName}`），
+         * [label] 是点选按钮上的本地化短名（书名）。
+         */
+        data class Placeholder(val token: String, val label: String)
+    }
 
     /** 字体选择参数；选项动态来自 ReaderEngine.availableFonts()，不入目录。 */
     data class Font(
@@ -159,6 +172,12 @@ class ReaderStyleCatalog(val params: List<ReaderStyleParam>) {
  * 目录提供）、[TITLE_SEGMENT_DELIMITER]（经 [ReaderStyleParam.Text]）与
  * [FOOTER_FONT] 入目录。两端对齐、底部对齐存于全局阅读设置而非样式键，
  * 宿主在 applyStyle 内单独写入。
+ *
+ * **0.8.7 之后新增：槽位自定义模板入账**（版本串待发布时抬）：页眉页脚
+ * 六个槽位的自定义模板经 [HEADER_LEFT_TEMPLATE] 等六个 [ReaderStyleParam.
+ * Text] 入目录（只换槽位文本、不影响分页；合法占位符表由宿主随参数声明），
+ * 模块在槽位内容选「自定义」时打开模板录入。旧宿主不声明这些行即不出录入
+ * （「自定义」选项只在宿主目录提供时出现）。
  *
  * ## 高亮规则样式词汇表（per-rule，非全局设置参数）
  *
@@ -276,6 +295,15 @@ object ReaderStyleParamIds {
     const val FOOTER_LEFT_CONTENT = "footer.left-content"
     const val FOOTER_MIDDLE_CONTENT = "footer.middle-content"
     const val FOOTER_RIGHT_CONTENT = "footer.right-content"
+
+    // ---- 页眉/页脚槽位自定义模板（0.8.7 之后新增）：[ReaderStyleParam.Text]，
+    // 占位符表由宿主声明；只在该槽内容类型为「自定义」时参与渲染 ----
+    const val HEADER_LEFT_TEMPLATE = "header.left-template"
+    const val HEADER_MIDDLE_TEMPLATE = "header.middle-template"
+    const val HEADER_RIGHT_TEMPLATE = "header.right-template"
+    const val FOOTER_LEFT_TEMPLATE = "footer.left-template"
+    const val FOOTER_MIDDLE_TEMPLATE = "footer.middle-template"
+    const val FOOTER_RIGHT_TEMPLATE = "footer.right-template"
 }
 
 /**

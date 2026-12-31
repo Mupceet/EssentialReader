@@ -748,6 +748,7 @@ fun ReaderRoute(
             setFooterPaddingLeft = viewModel::setFooterPaddingLeft,
             setFooterPaddingRight = viewModel::setFooterPaddingRight,
             setTipContent = viewModel::setTipContent,
+            setTipTemplate = viewModel::setTipTemplate,
             onOpenFontSettings = onOpenFontSettings,
             onOpenHighlightRules = onOpenHighlightRules,
         )

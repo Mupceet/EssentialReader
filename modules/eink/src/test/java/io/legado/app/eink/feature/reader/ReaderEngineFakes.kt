@@ -139,6 +139,14 @@ internal fun injectReaderEngines(engine: ReaderEngine?, settings: GlobalSettings
     }.set(EInkEngineRegistry, settings)
 }
 
+/** 槽位自定义模板参数的占位符表（全目录用；四个足够覆盖校验分支，含一个图形占位符）。 */
+internal val FAKE_TIP_PLACEHOLDERS: List<ReaderStyleParam.Text.Placeholder> = listOf(
+    ReaderStyleParam.Text.Placeholder("{BookName}", "书名"),
+    ReaderStyleParam.Text.Placeholder("{ChapterTitle}", "章节标题"),
+    ReaderStyleParam.Text.Placeholder("{Time}", "时间"),
+    ReaderStyleParam.Text.Placeholder("{Battery}", "电量"),
+)
+
 /** 全参数可用的目录（口径见文件头 KDoc）。 */
 internal fun fullReaderStyleCatalog(): ReaderStyleCatalog {
     val toggles = setOf(
@@ -171,6 +179,15 @@ internal fun fullReaderStyleCatalog(): ReaderStyleCatalog {
         ReaderStyleParamIds.HEADER_FONT,
         ReaderStyleParamIds.FOOTER_FONT,
     )
+    // 槽位自定义模板：与宿主同形的文本参数（带占位符表、不影响分页）
+    val templates = setOf(
+        ReaderStyleParamIds.HEADER_LEFT_TEMPLATE,
+        ReaderStyleParamIds.HEADER_MIDDLE_TEMPLATE,
+        ReaderStyleParamIds.HEADER_RIGHT_TEMPLATE,
+        ReaderStyleParamIds.FOOTER_LEFT_TEMPLATE,
+        ReaderStyleParamIds.FOOTER_MIDDLE_TEMPLATE,
+        ReaderStyleParamIds.FOOTER_RIGHT_TEMPLATE,
+    )
     return ReaderStyleCatalog(
         allReaderStyleParamIds().map { id ->
             when {
@@ -189,6 +206,12 @@ internal fun fullReaderStyleCatalog(): ReaderStyleCatalog {
                 id in fonts -> ReaderStyleParam.Font(id, available = true, affectsLayout = true)
                 id == ReaderStyleParamIds.TITLE_SEGMENT_DELIMITER ->
                     ReaderStyleParam.Text(id, available = true, affectsLayout = true)
+                id in templates -> ReaderStyleParam.Text(
+                    id,
+                    available = true,
+                    affectsLayout = false,
+                    placeholders = FAKE_TIP_PLACEHOLDERS,
+                )
                 else -> ReaderStyleParam.Stepped(
                     id, available = true, affectsLayout = true, min = 0f, max = 200f, default = 7f,
                 )

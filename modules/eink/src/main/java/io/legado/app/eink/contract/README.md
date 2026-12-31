@@ -113,7 +113,7 @@
   `SearchResultHandle`：引擎实体的不透明句柄。宿主 bridge 包装真实实体，
   模块只持有回传，不解读；实体被替换时的句柄语义见各端口方法 KDoc。
 - **`ReaderTextStyle.kt`** — 排版参数快照：设置面板编辑 →
-  `ReaderEngine.applyStyle` 整体写入；另含 39 个可空协商扩展字段
+  `ReaderEngine.applyStyle` 整体写入；另含 45 个可空协商扩展字段
   （null = 不跨桥写，保持宿主值）。字段单位与编辑区间见文件头 KDoc。
 - **`ReaderStyleCatalog.kt`** — 排版参数协商目录（`ReaderStyleParam`
   描述符 + 稳定 id 集 `ReaderStyleParamIds` + 旧宿主回落基线
@@ -160,6 +160,19 @@
   写）；`GlobalSettings` 增只读位 `sharedLayout`（默认 false，模块只用来提示
   排版作用范围）。要启用须宿主目录声明这些行并在 applyStyle 写入（两端/
   底部对齐存全局阅读设置而非样式键，不随书）。
+- **槽位自定义模板（0.8.7 之后新增，版本串待发布时抬）** —
+  `ReaderStyleParam.Text` 增 `placeholders`（占位符记号 + 本地化短名，空 = 不校验）；
+  `ReaderStyleParamIds` 新增 6 个 id（页眉页脚六个 `{left,middle,right}-template`）；
+  `ReaderTextStyle` 对应新增 6 个可空字段（均带默认，旧宿主零改动即不跨桥
+  写）。模块在槽位内容选项里点「自定义」时打开模板录入框，占位符做成可点选
+  插入的按钮，确认后把内容类型与模板一次写回；目录声明了对应模板行才有录入
+  框，未声明的宿主点「自定义」只写内容类型（与此前行为一致）。要启用须宿主
+  目录为六个模板 id 各声明一行 `Text(available = true, affectsLayout = false,
+  placeholders = …)` 并在 applyStyle 写入。模板里的三个图形占位符（宿主
+  `{Battery}` 电量 / `{BatteryInside}` 电量内显 / `{BatteryIcon}` 仅电量图标）不产生
+  文字：`ReaderTipSlot` 增 `inlineGraphics`（文案内嵌图形的落点 + 样式，
+  `ReaderTipInlineGraphic`），模块按「文本片 / 图形电池」的原子序列测宽、省略与
+  绘制——旧宿主不传该字段即纯文本槽位。
 - **高亮规则管理（0.8.7 之后新增，版本串待发布时抬）** —
   `ReaderHighlightRule.kt`：规则投影 `ReaderHighlightRule`（只带墨水屏渲染
   得到的字段；实体其余字段——SVG 下划线、背景图与九宫格、边框、夜间色、

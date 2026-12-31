@@ -60,6 +60,13 @@ internal fun styleChangeNeedsRelayout(
         Ids.FOOTER_LEFT_CONTENT to (old.footerLeftContent != new.footerLeftContent),
         Ids.FOOTER_MIDDLE_CONTENT to (old.footerMiddleContent != new.footerMiddleContent),
         Ids.FOOTER_RIGHT_CONTENT to (old.footerRightContent != new.footerRightContent),
+        // 槽位自定义模板只换槽位文本（目录标为不影响分页）
+        Ids.HEADER_LEFT_TEMPLATE to (old.headerLeftTemplate != new.headerLeftTemplate),
+        Ids.HEADER_MIDDLE_TEMPLATE to (old.headerMiddleTemplate != new.headerMiddleTemplate),
+        Ids.HEADER_RIGHT_TEMPLATE to (old.headerRightTemplate != new.headerRightTemplate),
+        Ids.FOOTER_LEFT_TEMPLATE to (old.footerLeftTemplate != new.footerLeftTemplate),
+        Ids.FOOTER_MIDDLE_TEMPLATE to (old.footerMiddleTemplate != new.footerMiddleTemplate),
+        Ids.FOOTER_RIGHT_TEMPLATE to (old.footerRightTemplate != new.footerRightTemplate),
         Ids.FOOTER_FONT to (old.footerFont != new.footerFont),
         Ids.HEADER_FONT to (old.headerFont != new.headerFont),
         Ids.HEADER_MODE to (old.headerMode != new.headerMode),

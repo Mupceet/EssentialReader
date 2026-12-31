@@ -267,11 +267,14 @@ class ReaderTypographyPagesTest {
 
     @Test
     fun `每个目录协商参数都有格，不再有待接入清单`() {
-        val used = ReaderTypographyItem.entries.flatMap { it.paramIds }
+        // 模板参数经槽位内容格软引用：未声明只是不出录入框，内容格照常呈现
+        val used = ReaderTypographyItem.entries.flatMap { it.paramIds + listOfNotNull(it.templateParamId) }
         val all = allReaderStyleParamIds().toSet()
 
         assertEquals("格引用的 id 必须真实存在", emptySet<String>(), used.toSet() - all)
         assertEquals("目录参数不得无格", emptySet<String>(), all - used.toSet())
+        // 模板参数不进内容格的硬依赖：旧宿主不声明时内容格不能跟着隐藏
+        assertTrue(ReaderTypographyItem.entries.none { Ids.HEADER_LEFT_TEMPLATE in it.paramIds })
         // 一个参数只归一格；正文 / 标题字重、标题字号各有「选项格 + 自定义滑条格」
         // 两格引用，下划线的两个参数各有「入口跳转格 + 二级界面线型格」两格引用
         val duplicated = used.groupingBy { it }.eachCount().filterValues { it > 1 }.keys
@@ -659,6 +662,147 @@ class ReaderTypographyPagesTest {
         assertEquals(setOf(2), disabledContentValues(HEADER_RIGHT_CONTENT, style))
         assertEquals(setOf(1), disabledContentValues(FOOTER_RIGHT_CONTENT, style))
         assertEquals(emptySet<Int>(), disabledContentValues(BODY_SIZE, style))
+    }
+
+    @Test
+    fun `自定义模板读写与同栏不去重`() {
+        // 同栏另一槽已是自定义：按模板区分，不占本槽的「自定义」
+        val style = ReaderTextStyle(
+            headerLeftContent = TIP_CONTENT_CUSTOM,
+            headerLeftTemplate = "{BookName}",
+        )
+
+        // 只有槽位内容格有模板参数；六个内容格各对应自己的模板 id
+        assertNull(BODY_SIZE.templateParamId)
+        assertEquals(Ids.HEADER_LEFT_TEMPLATE, HEADER_LEFT_CONTENT.templateParamId)
+        assertEquals(Ids.FOOTER_RIGHT_TEMPLATE, FOOTER_RIGHT_CONTENT.templateParamId)
+
+        assertEquals("{BookName}", HEADER_LEFT_CONTENT.templateValue(style))
+        assertNull(HEADER_RIGHT_CONTENT.templateValue(style))
+        assertEquals("{Time}", HEADER_LEFT_CONTENT.withTemplateValue(style, "{Time}").headerLeftTemplate)
+        // 只写目标槽的模板，内容类型与其它槽不动
+        val changed = FOOTER_RIGHT_CONTENT.withTemplateValue(style, "{ChapterTitle}")
+        assertEquals("{ChapterTitle}", changed.footerRightTemplate)
+        assertEquals("{BookName}", changed.headerLeftTemplate)
+        assertEquals(TIP_CONTENT_CUSTOM, changed.headerLeftContent)
+
+        // 同栏另一槽已是自定义：本槽的「自定义」不置灰；其它已选类型照常置灰
+        val both = style.copy(headerRightContent = 2)
+        assertEquals(emptySet<Int>(), disabledContentValues(HEADER_MIDDLE_CONTENT, style))
+        assertEquals(setOf(2), disabledContentValues(HEADER_MIDDLE_CONTENT, both))
+    }
+
+    @Test
+    fun `模板录入能力取自宿主目录的模板参数`() {
+        assertEquals(FAKE_TIP_PLACEHOLDERS, HEADER_LEFT_CONTENT.templatePlaceholders(catalog))
+        assertEquals(FAKE_TIP_PLACEHOLDERS, FOOTER_RIGHT_CONTENT.templatePlaceholders(catalog))
+        // 旧宿主不声明模板参数：没有录入框，内容格照常可见
+        val oldHost = ReaderStyleCatalog(
+            listOf(
+                ReaderStyleParam.Choice(
+                    Ids.HEADER_LEFT_CONTENT, true, false,
+                    listOf(
+                        ReaderStyleParam.Choice.Option(0, "无"),
+                        ReaderStyleParam.Choice.Option(TIP_CONTENT_CUSTOM, "自定义"),
+                    ),
+                    0,
+                ),
+            ),
+        )
+        assertNull(HEADER_LEFT_CONTENT.templatePlaceholders(oldHost))
+        assertTrue(HEADER_LEFT_CONTENT.isAvailable(oldHost))
+        // 声明了但不可用 / 不是文本参数：同样没有录入框
+        val unavailable = ReaderStyleCatalog(
+            listOf(
+                ReaderStyleParam.Text(Ids.HEADER_LEFT_TEMPLATE, available = false, affectsLayout = false),
+            ),
+        )
+        assertNull(HEADER_LEFT_CONTENT.templatePlaceholders(unavailable))
+        val wrongType = ReaderStyleCatalog(
+            listOf(ReaderStyleParam.Stepped(Ids.HEADER_LEFT_TEMPLATE, true, false, 0f, 1f, 0f)),
+        )
+        assertNull(HEADER_LEFT_CONTENT.templatePlaceholders(wrongType))
+        assertNull(BODY_SIZE.templatePlaceholders(catalog))
+    }
+
+    @Test
+    fun `自定义模板校验_空白与未知占位符拒绝`() {
+        val placeholders = FAKE_TIP_PLACEHOLDERS
+
+        assertEquals("模板不能为空", validateTipTemplate("", placeholders))
+        assertEquals("模板不能为空", validateTipTemplate("   ", placeholders))
+        // 没有占位符的固定文案合法
+        assertNull(validateTipTemplate("阅读中", placeholders))
+        assertNull(validateTipTemplate("{BookName} {Time}", placeholders))
+        assertNull(validateTipTemplate("第 {Time} 页", placeholders))
+        // 未闭合的花括号不当作占位符
+        assertNull(validateTipTemplate("{BookName", placeholders))
+        assertNull(validateTipTemplate("{}", placeholders))
+        // 图形占位符与文字占位符同一套校验：表内的放行，表外的拒绝
+        assertNull(validateTipTemplate("{Time} {Battery}", placeholders))
+        assertEquals(
+            "模板包含未知占位符：{BatteryIcon}",
+            validateTipTemplate("{BookName} {BatteryIcon}", placeholders),
+        )
+        // 宿主未声明占位符表：不校验占位符，只拒空白
+        assertNull(validateTipTemplate("{Anything}", emptyList()))
+        assertNotNull(validateTipTemplate(" ", emptyList()))
+
+        assertEquals(listOf("BookName", "Battery"), extractTipPlaceholders("{BookName} {Battery}"))
+        assertEquals(emptyList<String>(), extractTipPlaceholders(""))
+        // 有占位符表：说明改为提示点按插入，按钮文案用短名、点按插入记号
+        assertEquals("点按下方按钮，占位符插入到光标处", tipTemplateHint(placeholders))
+        assertNull(tipTemplateHint(emptyList()))
+        assertEquals(
+            listOf(
+                ReaderTextInsertion("书名", "{BookName}"),
+                ReaderTextInsertion("章节标题", "{ChapterTitle}"),
+                ReaderTextInsertion("时间", "{Time}"),
+                ReaderTextInsertion("电量", "{Battery}"),
+            ),
+            tipTemplateInsertions(placeholders),
+        )
+        assertEquals(emptyList<ReaderTextInsertion>(), tipTemplateInsertions(emptyList()))
+    }
+
+    @Test
+    fun `选项列表_自定义已选且可录入时动作名为重新编辑`() {
+        fun choice(templateEditable: Boolean = true) = ReaderStyleCatalog(
+            listOf(
+                ReaderStyleParam.Choice(
+                    Ids.HEADER_LEFT_CONTENT, true, false,
+                    listOf(
+                        ReaderStyleParam.Choice.Option(0, "无"),
+                        ReaderStyleParam.Choice.Option(2, "时间"),
+                        ReaderStyleParam.Choice.Option(TIP_CONTENT_CUSTOM, "自定义"),
+                    ),
+                    2,
+                ),
+                ReaderStyleParam.Text(
+                    Ids.HEADER_LEFT_TEMPLATE, available = templateEditable, affectsLayout = false,
+                    placeholders = FAKE_TIP_PLACEHOLDERS,
+                ),
+            ),
+        )
+        val picks = mutableListOf<Int>()
+
+        val plain = HEADER_LEFT_CONTENT.contentPickRows(choice(), ReaderTextStyle(headerLeftContent = 2)) { picks += it }
+        assertEquals(listOf("无", "时间", "自定义"), plain.map { it.label })
+        assertEquals(listOf(false, true, false), plain.map { it.selected })
+        assertNull(plain[2].onClickLabel)
+        plain[2].onClick()
+        plain[0].onClick()
+        assertEquals(listOf(TIP_CONTENT_CUSTOM, 0), picks)
+
+        // 已选「自定义」且宿主提供模板录入：再点即重新编辑模板，无障碍动作名点明
+        val customStyle = ReaderTextStyle(headerLeftContent = TIP_CONTENT_CUSTOM, headerLeftTemplate = "{Time}")
+        val selected = HEADER_LEFT_CONTENT.contentPickRows(choice(), customStyle) { picks += it }
+        assertEquals(listOf(false, false, true), selected.map { it.selected })
+        assertEquals("编辑自定义模板", selected[2].onClickLabel)
+
+        // 宿主不提供模板录入（旧宿主）：已选「自定义」仍是普通「当前」项
+        val notEditable = HEADER_LEFT_CONTENT.contentPickRows(choice(templateEditable = false), customStyle) { }
+        assertNull(notEditable[2].onClickLabel)
     }
 
     @Test
