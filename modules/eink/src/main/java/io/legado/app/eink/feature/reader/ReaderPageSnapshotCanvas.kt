@@ -21,16 +21,15 @@ import io.legado.app.eink.designsystem.theme.EInkTheme
  * [pageVersion] forces a draw when the engine replaces content behind the same
  * snapshot object. Snapshot coordinates are window coordinates (the canvas is
  * full-screen); the bookmark fold sits in the window's top-right corner, with
- * the transparent header band drawing its content over it. When the system
- * status bar is shown, [bookmarkBadgeTopInsetPx] moves the fold down by the
- * status bar height so the fold keeps its shape and stays visible.
+ * the transparent header band drawing its content over it. [bookmarkFold]
+ * uses the same page margins and system bar inset as the tap target.
  */
 @Composable
 internal fun ReaderPageSnapshotCanvas(
     page: ReaderPageSnapshot?,
     pageVersion: Int,
+    bookmarkFold: ReaderBookmarkFoldLayout,
     modifier: Modifier = Modifier,
-    bookmarkBadgeTopInsetPx: Float = 0f,
 ) {
     val scheme = EInkTheme.colorScheme
     val textColorArgb = scheme.onBackground.toArgb()
@@ -53,7 +52,7 @@ internal fun ReaderPageSnapshotCanvas(
                     backgroundColorArgb = backgroundColorArgb,
                     highlightColorArgb = highlightColorArgb,
                     imageAntiAlias = imageAntiAlias,
-                    bookmarkBadgeTopInsetPx = bookmarkBadgeTopInsetPx,
+                    bookmarkFold = bookmarkFold,
                 ),
             )
         }

@@ -3,6 +3,7 @@ package io.legado.app.eink.feature.reader.screensaver
 import android.graphics.Typeface
 import io.legado.app.eink.contract.ReaderPageSnapshot
 import io.legado.app.eink.contract.ReaderTextStyle
+import io.legado.app.eink.feature.reader.ReaderBookmarkFoldLayout
 import io.legado.app.eink.feature.reader.ReaderUiState
 import java.security.MessageDigest
 
@@ -42,6 +43,7 @@ internal data class ReaderScreensaverRequest(
     val footerTypeface: Typeface?,
     val imageAntiAlias: Boolean,
     val headerExtentPx: Float,
+    val bookmarkFold: ReaderBookmarkFoldLayout,
     val footerExtentPx: Float,
     val systemBarTopInsetPx: Float,
     val systemBarBottomInsetPx: Float,
@@ -61,6 +63,7 @@ internal fun ReaderUiState.toScreensaverRequest(
     footerTypeface: Typeface?,
     imageAntiAlias: Boolean,
     headerExtentPx: Float,
+    bookmarkFold: ReaderBookmarkFoldLayout,
     footerExtentPx: Float,
     systemBarTopInsetPx: Float,
     systemBarBottomInsetPx: Float,
@@ -91,6 +94,7 @@ internal fun ReaderUiState.toScreensaverRequest(
         footerTypeface = footerTypeface,
         imageAntiAlias = imageAntiAlias,
         headerExtentPx = headerExtentPx,
+        bookmarkFold = bookmarkFold,
         footerExtentPx = footerExtentPx,
         systemBarTopInsetPx = systemBarTopInsetPx.coerceAtLeast(0f),
         systemBarBottomInsetPx = systemBarBottomInsetPx.coerceAtLeast(0f),
@@ -196,6 +200,7 @@ internal object ReaderScreensaverFingerprint {
             digest.float(line.dashOffPx)
         }
         digest.int(if (page.bookmarkBadge) 1 else 0)
+        if (page.bookmarkBadge) digest.float(request.bookmarkFold.topGapPx)
         digest.float(page.contentFillRatio)
 
         digest.text(request.chapterTitle)

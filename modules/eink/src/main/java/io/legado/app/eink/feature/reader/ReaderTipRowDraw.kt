@@ -6,6 +6,7 @@ import android.graphics.Path
 import android.graphics.Typeface
 import android.graphics.drawable.Drawable
 import android.text.TextPaint
+import io.legado.app.eink.contract.ReaderTextStyle
 import io.legado.app.eink.contract.ReaderTipSlot
 import io.legado.app.eink.contract.ReaderTipVisual
 
@@ -42,6 +43,20 @@ internal object ReaderTipRowGeometry {
 
     /** 分割线厚度（同宿主 0.5dp View）。 */
     const val DIVIDER_THICKNESS_DP = 0.5f
+
+    /** 随状态栏（读回 null、显式选择 0）按页眉展开时的高度给折角定尺寸。
+     * 仅用于折角，不能把这个高度计入正文分页或实际页眉占位。 */
+    fun bookmarkHeaderExtentPx(
+        style: ReaderTextStyle,
+        density: Float,
+        visibleExtentPx: Float,
+        measureLineHeight: () -> Float,
+    ): Float = when (style.headerMode) {
+        1 -> visibleExtentPx
+        2 -> 0f
+        else -> (style.headerPaddingTop + style.headerPaddingBottom) * density +
+            measureLineHeight() + if (style.headerDivider == true) DIVIDER_THICKNESS_DP * density else 0f
+    }
 }
 
 /**

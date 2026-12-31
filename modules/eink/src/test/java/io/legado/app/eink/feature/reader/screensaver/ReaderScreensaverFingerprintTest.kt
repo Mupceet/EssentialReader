@@ -5,6 +5,7 @@ import io.legado.app.eink.contract.ReaderPageSnapshot
 import io.legado.app.eink.contract.ReaderPaintSpec
 import io.legado.app.eink.contract.ReaderRuleLine
 import io.legado.app.eink.contract.ReaderTextStyle
+import io.legado.app.eink.feature.reader.ReaderBookmarkFoldLayout
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
@@ -20,6 +21,15 @@ class ReaderScreensaverFingerprintTest {
         illustrationValue = "overlay2.png",
         activeLockScreenTypeValue = IREADER_LOCK_SCREEN_TYPE_READING_PROGRESS,
     )
+
+    @Test
+    fun foldLayoutOnlyMattersForBookmarkedPages() {
+        val marked = request("page", bookmarked = true)
+        val plain = request("page")
+        val changed = marked.bookmarkFold.copy(topGapPx = 42f)
+        assertNotEquals(fingerprint(marked, settings), fingerprint(marked.copy(bookmarkFold = changed), settings))
+        assertEquals(fingerprint(plain, settings), fingerprint(plain.copy(bookmarkFold = changed), settings))
+    }
 
     @Test
     fun ignoresPageVersionButReflectsVisibleContentAndSettings() {
@@ -210,6 +220,7 @@ class ReaderScreensaverFingerprintTest {
     private fun request(
         text: String,
         ruleLines: List<ReaderRuleLine> = emptyList(),
+        bookmarked: Boolean = false,
     ): ReaderScreensaverRequest {
         val spec = ReaderPaintSpec(
             textSizePx = 40f,
@@ -235,6 +246,7 @@ class ReaderScreensaverFingerprintTest {
             ),
             images = emptyList(),
             ruleLines = ruleLines,
+            bookmarkBadge = bookmarked,
         )
         return ReaderScreensaverRequest(
             page = page,
@@ -261,6 +273,7 @@ class ReaderScreensaverFingerprintTest {
             footerTypeface = null,
             imageAntiAlias = true,
             headerExtentPx = 60f,
+            bookmarkFold = ReaderBookmarkFoldLayout(50f, 72f, 92f, 40f),
             footerExtentPx = 90f,
             systemBarTopInsetPx = 50f,
             systemBarBottomInsetPx = 30f,
@@ -290,6 +303,7 @@ class ReaderScreensaverFingerprintTest {
             footerTypeface = footerTypeface,
             imageAntiAlias = imageAntiAlias,
             headerExtentPx = headerExtentPx,
+            bookmarkFold = bookmarkFold,
             footerExtentPx = footerExtentPx,
             systemBarTopInsetPx = systemBarTopInsetPx,
             systemBarBottomInsetPx = systemBarBottomInsetPx,
@@ -320,6 +334,7 @@ class ReaderScreensaverFingerprintTest {
             footerTypeface = footerTypeface,
             imageAntiAlias = imageAntiAlias,
             headerExtentPx = headerExtentPx,
+            bookmarkFold = bookmarkFold,
             footerExtentPx = footerExtentPx,
             systemBarTopInsetPx = systemBarTopInsetPx,
             systemBarBottomInsetPx = systemBarBottomInsetPx,
@@ -350,6 +365,7 @@ class ReaderScreensaverFingerprintTest {
             footerTypeface = footerTypeface,
             imageAntiAlias = imageAntiAlias,
             headerExtentPx = headerExtentPx,
+            bookmarkFold = bookmarkFold,
             footerExtentPx = footerExtentPx,
             systemBarTopInsetPx = systemBarTopInsetPx,
             systemBarBottomInsetPx = systemBarBottomInsetPx,

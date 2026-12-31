@@ -240,6 +240,29 @@ fun ReaderRoute(
             bottom = contentPadding.bottom.toDp(),
         )
     }
+    val headerExtentPx = EInkEngineRegistry.readerEngine.headerDecorationExtentPx
+    // 自动页眉可能随状态栏消失。即使启动时就显示状态栏，也用相同的字体度量折角。
+    val bookmarkHeaderExtentPx = remember(
+        uiState.style, density, headerExtentPx, tipTypefaces.header, tipTypefaces.headerSizePx,
+    ) {
+        ReaderTipRowGeometry.bookmarkHeaderExtentPx(uiState.style, density, headerExtentPx) {
+            val metrics = tipRowPaint(
+                typeface = tipTypefaces.header,
+                configuredSizeSp = uiState.style.headerSize ?: 14,
+                configuredSizePx = tipTypefaces.headerSizePx,
+                availablePx = 0f, // 测量自然行高，不按当前页眉占位收缩
+                density = density,
+                colorArgb = colorScheme.onSurfaceVariant.toArgb(),
+            ).fontMetrics
+            ReaderTipRowGeometry.lineHeight(metrics.ascent, metrics.descent)
+        }
+    }
+    val bookmarkFold = ReaderBookmarkFoldLayout(
+        topInsetPx = contentPadding.top.toFloat(),
+        topGapPx = bookmarkHeaderExtentPx + uiState.style.paddingTop * density,
+        rightGapPx = contentPadding.right + uiState.style.paddingRight * density,
+        textSizePx = uiState.page?.contentSpec?.textSizePx ?: 0f,
+    )
     val screensaverRequest = uiState.toScreensaverRequest(
         viewportWidthPx = viewportWidthPx,
         viewportHeightPx = viewportHeightPx,
@@ -253,7 +276,8 @@ fun ReaderRoute(
         headerTypeface = tipTypefaces.header,
         footerTypeface = tipTypefaces.footer,
         imageAntiAlias = EInkEngineRegistry.globalSettings.useAntiAlias,
-        headerExtentPx = EInkEngineRegistry.readerEngine.headerDecorationExtentPx,
+        headerExtentPx = headerExtentPx,
+        bookmarkFold = bookmarkFold,
         footerExtentPx = EInkEngineRegistry.readerEngine.footerDecorationExtentPx,
         systemBarTopInsetPx = contentPadding.top.toFloat(),
         systemBarBottomInsetPx = contentPadding.bottom.toFloat(),
@@ -918,6 +942,8 @@ fun ReaderRoute(
             bottomBarVisible = uiState.controlsVisible && !showTypographyDialog && !showMarginDialog,
             contentPaddingValues = contentPaddingValues,
             contentPaddingPx = contentPadding,
+            headerExtentPx = headerExtentPx,
+            bookmarkFold = bookmarkFold,
             // 下拉书签顶部排除区 = 状态栏框架高度（忽略可见性采样，隐藏时
             // 非 0；与 contentPadding 的「隐藏时为 0」口径不同，见
             // ReaderDragArbitration 空间门控）
@@ -1487,6 +1513,8 @@ internal fun ReaderScreen(
     bottomBarVisible: Boolean,
     contentPaddingValues: PaddingValues,
     contentPaddingPx: ReaderEngine.ReaderContentPadding,
+    headerExtentPx: Float,
+    bookmarkFold: ReaderBookmarkFoldLayout,
     // 状态栏框架高度（getInsetsIgnoringVisibility(systemBars()).top，
     // 隐藏时非 0）：下拉书签认领的顶部排除区——隐藏状态栏时该区下拉
     // 归属系统「下滑显示状态栏」手势（BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE），
@@ -1567,7 +1595,7 @@ internal fun ReaderScreen(
         // 页角书签点击热区：能力/状态栏避让高度/回调都跨手势实时读，
         // 不因它们变化重启点击检测器
         val currentPageBookmarkEnabled by rememberUpdatedState(pageBookmarkEnabled)
-        val currentBookmarkTopInset by rememberUpdatedState(contentPaddingPx.top)
+        val currentBookmarkFold by rememberUpdatedState(bookmarkFold)
         val currentOnTogglePageBookmark by rememberUpdatedState(onTogglePageBookmark)
         // 下拉添加书签开关同法实时读：其它设置面板中途切换时在途手势
         // 不重启，下一手势即按新值参与书签认领
@@ -1670,12 +1698,12 @@ internal fun ReaderScreen(
                                 currentPageBookmarkEnabled &&
                                 currentError == null &&
                                 currentPage != null &&
-                                readerBookmarkFoldHit(
+                                currentBookmarkFold.hit(
                                     x = offset.x,
                                     y = offset.y,
                                     viewportWidthPx = size.width,
+                                    viewportHeightPx = size.height,
                                     density = densityFactor,
-                                    topInsetPx = currentBookmarkTopInset.toFloat(),
                                 )
                             ) {
                                 currentOnTogglePageBookmark()
@@ -2014,9 +2042,7 @@ internal fun ReaderScreen(
                 page = state.page,
                 pageVersion = state.pageVersion,
                 modifier = Modifier.fillMaxSize(),
-                // 状态栏未隐藏时 contentPadding.top 为状态栏高度（隐藏时为 0）：
-                // 折角整体下移该高度，系统状态栏不透明时也不会遮住角标
-                bookmarkBadgeTopInsetPx = contentPaddingPx.top.toFloat(),
+                bookmarkFold = bookmarkFold,
             )
             // 选区覆盖层：灰色选中带垫在页画布下方（zIndex 由覆盖层自管），
             // 把手/指针独占在正文上方；操作条以 zIndex(2f) 组合在本层之上
@@ -2128,7 +2154,7 @@ internal fun ReaderScreen(
             }
             }
         if (state.headerVisible) {
-            val extentPx = EInkEngineRegistry.readerEngine.headerDecorationExtentPx
+            val extentPx = headerExtentPx
             // 页眉带 = 窗口绝对 [contentPadding.top, +extent)：画布全屏后
             // 覆盖层自避让（此前由 readerSystemBarInsets 布局层承担）
             Box(

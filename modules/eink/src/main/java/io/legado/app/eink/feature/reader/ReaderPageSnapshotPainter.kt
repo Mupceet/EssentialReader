@@ -7,10 +7,12 @@ import android.graphics.Path
 import android.graphics.RectF
 import android.graphics.Typeface
 import android.os.Build
+import androidx.compose.ui.graphics.toArgb
 import io.legado.app.eink.contract.ReaderImageSlot
 import io.legado.app.eink.contract.ReaderPageLine
 import io.legado.app.eink.contract.ReaderPageSnapshot
 import io.legado.app.eink.contract.ReaderPaintSpec
+import io.legado.app.eink.designsystem.theme.EInkGrayscale
 import io.legado.app.eink.feature.reader.selection.decorationSpanX
 import io.legado.app.eink.feature.reader.selection.linkSpanX
 
@@ -30,8 +32,7 @@ internal data class ReaderPageRenderStyle(
     val backgroundColorArgb: Int,
     val highlightColorArgb: Int,
     val imageAntiAlias: Boolean,
-    /** 状态栏未隐藏时的顶部高度，书签折角整体下移该高度（px）。 */
-    val bookmarkBadgeTopInsetPx: Float = 0f,
+    val bookmarkFold: ReaderBookmarkFoldLayout,
 )
 
 /**
@@ -54,71 +55,74 @@ internal fun underlineVisualOf(mode: Int): ReaderUnderlineVisual = when (mode) {
     else -> ReaderUnderlineVisual.SOLID
 }
 
-/** 书签折角（dog-ear）几何（px）：右上角斜折，折起纸面是角点的镜像。 */
+/** 书签折角（px）。以纸张完全压平时的镜像顶点为基准，纸尖上翘，投影留在原范围内。 */
 internal data class ReaderBookmarkFoldGeometry(
     val leftPx: Float,
     val topPx: Float,
     val widthPx: Float,
     val heightPx: Float,
     val flapApexX: Float,
-    val flapApexY: Float,
-)
+) {
+    val shadowDepthPx get() = widthPx * APEX_Y_RATIO
+    val flapApexY get() = topPx + shadowDepthPx
+    val tipX get() = flapApexX + widthPx * 0.02f
+    val tipDepthPx get() = shadowDepthPx - widthPx * 0.045f
+    val shadowX get() = tipX + widthPx * 0.15f
+}
 
-private const val BOOKMARK_FOLD_WIDTH_DP = 60f
-private const val BOOKMARK_FOLD_HEIGHT_DP = 36f
-private const val BOOKMARK_FOLD_SHADOW_START = 0.25f
-private const val BOOKMARK_FOLD_SHADOW_END = 0.40f
-private const val BOOKMARK_FOLD_SHADOW_DEPTH_RATIO = 0.18f
+private const val APEX_Y_RATIO = 15f / 17f
+private const val BOOKMARK_FOLD_STROKE_RATIO = 1f / 60f
 private const val BOOKMARK_TAP_AREA_DP = 80f
 
 /** 书内链接下划线相对装饰下划线宽度的比例：比标记线细，读作「可点」而非「划线」。 */
 private const val LINK_UNDERLINE_SCALE = 0.75f
 
-/**
- * 折角贴窗口右上角：折线从顶边向内 [widthPx] 处斜到右边向下
- * [heightPx] 处（宽扁约 1.6:1），被折走的右上角与折起纸面关于折线
- * 对称，因此纸面顶点是角点的镜像、会伸到右侧折点下方，形成斜角
- * 变形的折页。[topInsetPx] 为顶部系统状态栏高度，未隐藏状态栏时
- * 折角整体下移该高度。live 与屏保共用同一几何。
- */
-internal fun readerBookmarkFoldGeometry(
-    viewportWidthPx: Int,
-    density: Float,
-    topInsetPx: Float = 0f,
-): ReaderBookmarkFoldGeometry {
-    val widthPx = BOOKMARK_FOLD_WIDTH_DP * density
-    val heightPx = BOOKMARK_FOLD_HEIGHT_DP * density
-    val t = widthPx * widthPx / (widthPx * widthPx + heightPx * heightPx)
-    return ReaderBookmarkFoldGeometry(
-        leftPx = viewportWidthPx - widthPx,
-        topPx = topInsetPx,
-        widthPx = widthPx,
-        heightPx = heightPx,
-        flapApexX = viewportWidthPx - 2f * widthPx * (1f - t),
-        flapApexY = topInsetPx + 2f * t * heightPx,
-    )
-}
+/** 页边距按排版设置计算，不跟随每页首行的标题、插图或段落留白变化。 */
+internal data class ReaderBookmarkFoldLayout(
+    val topInsetPx: Float,
+    /** 折角定尺寸用的上留白，自动页眉始终按展开计算，不含状态栏。 */
+    val topGapPx: Float,
+    val rightGapPx: Float,
+    val textSizePx: Float,
+) {
+    fun geometry(viewportWidthPx: Int, viewportHeightPx: Int): ReaderBookmarkFoldGeometry {
+        val shortSide = minOf(viewportWidthPx, viewportHeightPx).toFloat()
+        // 保持 5:3 折线，右上角关于折线的镜像距右边 9/17 宽、距顶边 15/17 宽。
+        val minDepth = topGapPx + textSizePx * 0.15f
+        val maxDepth = topGapPx + textSizePx * 0.25f
+        val preferred = maxOf(shortSide * 0.08f, minDepth / APEX_Y_RATIO)
+        // 页眉隐藏时，纸尖可以落在右边距内。纸面左缘向下每走 15px 向右收 8px，
+        // 只要在 maxDepth 处退出正文区，就无需继续缩小。零边距时仍留半字宽。
+        val maxWidth = maxOf(
+            maxDepth / APEX_Y_RATIO,
+            rightGapPx + maxDepth * (8f / 15f),
+            textSizePx * 0.5f,
+        )
+        val width = minOf(preferred, maxWidth, shortSide * 0.14f)
+        return ReaderBookmarkFoldGeometry(
+            leftPx = viewportWidthPx - width,
+            topPx = topInsetPx,
+            widthPx = width,
+            heightPx = width * (3f / 5f),
+            flapApexX = viewportWidthPx - width * (9f / 17f),
+        )
+    }
 
-/**
- * 折角书签的点击热区：覆盖折角可见范围（右上角宽 60dp、高为纸面顶点）。
- * 实际命中区向左侧/下方扩到至少 80dp 见方，便于手指点击；不依赖当前页
- * 是否已有书签——未显示折角时同一角落仍可作为添加入口。
- */
-internal fun readerBookmarkFoldHit(
-    x: Float,
-    y: Float,
-    viewportWidthPx: Int,
-    density: Float,
-    topInsetPx: Float = 0f,
-): Boolean {
-    val fold = readerBookmarkFoldGeometry(viewportWidthPx, density, topInsetPx)
-    val visualHeight = maxOf(fold.heightPx, fold.flapApexY - fold.topPx)
-    val targetSize = maxOf(BOOKMARK_TAP_AREA_DP * density, fold.widthPx, visualHeight)
-    val right = fold.leftPx + fold.widthPx
-    val top = fold.topPx
-    val left = right - targetSize
-    val bottom = top + targetSize
-    return x >= left && x <= right && y >= top && y <= bottom
+    /** 点击热区覆盖折角，至少 80dp 见方，未加书签时仍可点按添加。 */
+    fun hit(
+        x: Float,
+        y: Float,
+        viewportWidthPx: Int,
+        viewportHeightPx: Int,
+        density: Float,
+    ): Boolean {
+        val fold = geometry(viewportWidthPx, viewportHeightPx)
+        // 5:3 折线的纸尖高度小于折角宽度。
+        val targetSize = maxOf(BOOKMARK_TAP_AREA_DP * density, fold.widthPx)
+        val right = viewportWidthPx.toFloat()
+        return x >= right - targetSize && x <= right &&
+            y >= topInsetPx && y <= topInsetPx + targetSize
+    }
 }
 
 /**
@@ -137,6 +141,8 @@ internal class ReaderPageSnapshotPainter {
     private val highlightPaint = Paint()
     private val imagePaint = Paint()
     private val linePaint = Paint().apply { isAntiAlias = true }
+    private val foldPath = Path()
+    private val foldPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { strokeJoin = Paint.Join.ROUND }
     // 段落标记画笔：引用条/圆点（style 按分支切换）；序号文字专用右对齐画笔
     private val markerPaint = Paint().apply { isAntiAlias = true }
     private val markerTextPaint = Paint().apply {
@@ -394,86 +400,74 @@ internal class ReaderPageSnapshotPainter {
         }
     }
 
-    /**
-     * 右上角折角：被折走的页角画深色三角，折起纸面盖住正文，纸面下缘
-     * 另投一个向右侧折点收尖的阴影三角。画在正文之后，得到纸角遮住
-     * 正文的真实效果。
-     */
+    /** 先画纸页背后的暗面和投影，再用不透明的纸背盖住正文。 */
     private fun drawBookmarkFold(canvas: Canvas, style: ReaderPageRenderStyle) {
-        val fold = readerBookmarkFoldGeometry(
-            viewportWidthPx = style.widthPx,
-            density = style.density,
-            topInsetPx = style.bookmarkBadgeTopInsetPx,
-        )
+        val fold = style.bookmarkFold.geometry(style.widthPx, style.heightPx)
+        val w = fold.widthPx
+        if (w <= 0f) return
         val left = fold.leftPx
-        val top = fold.topPx
-        val right = left + fold.widthPx
-        val foldBottom = top + fold.heightPx
-        val flapX = fold.flapApexX
-        val flapY = fold.flapApexY
+        val right = left + w
+        val bottom = fold.heightPx
+        // 纸尖离开纸面后向折痕略微回收，原镜像位置仍界定投影的最深处。
+        val tipX = fold.tipX
+        val shadowY = fold.shadowDepthPx
+        val tipY = fold.tipDepthPx
+        val stroke = (w * BOOKMARK_FOLD_STROKE_RATIO).coerceAtLeast(1f)
+        val dark = style.backgroundColorArgb == EInkGrayscale.black.toArgb()
+        val path = foldPath
+        val paint = foldPaint
 
-        highlightPaint.isAntiAlias = true
-        highlightPaint.style = Paint.Style.FILL
-        highlightPaint.color = style.textColorArgb
-
-        // 被折走露出的右上角
-        val corner = Path().apply {
-            moveTo(left, top)
-            lineTo(right, top)
-            lineTo(right, foldBottom)
-            close()
-        }
-        canvas.drawPath(corner, highlightPaint)
-
-        // 折起纸面下方投出的阴影三角：沿纸面下缘从折角顶点向右侧折点收尖
-        val shadowStartX = flapX + (right - flapX) * BOOKMARK_FOLD_SHADOW_START
-        val shadowStartY = flapY + (foldBottom - flapY) * BOOKMARK_FOLD_SHADOW_START
-        val shadowEndX = flapX + (right - flapX) * BOOKMARK_FOLD_SHADOW_END
-        val shadowEndY = flapY + (foldBottom - flapY) * BOOKMARK_FOLD_SHADOW_END +
-            fold.heightPx * BOOKMARK_FOLD_SHADOW_DEPTH_RATIO
-        val shadow = Path().apply {
-            moveTo(right, foldBottom)
-            lineTo(shadowStartX, shadowStartY)
-            lineTo(shadowEndX, shadowEndY)
-            close()
-        }
-        canvas.drawPath(shadow, highlightPaint)
-
-        // 折起的纸面三角（角点关于折线的镜像为纸面顶点）
-        val folded = Path().apply {
-            moveTo(left, top)
-            lineTo(right, foldBottom)
-            lineTo(flapX, flapY)
-            close()
-        }
-        highlightPaint.color = style.backgroundColorArgb
-        canvas.drawPath(folded, highlightPaint)
-
-        linePaint.style = Paint.Style.STROKE
-        linePaint.strokeWidth = style.density
-        // 圆头连接：折角左尖点 (left, top) 夹角仅约 31°，默认斜接会让描边
-        // 沿角平分线外探约 1.87dp，在尖点左上方探出一截细尖刺（状态栏
-        // 显示时折角不在屏幕上缘、不被裁切，2026-12-24 真机反馈）
-        linePaint.strokeJoin = Paint.Join.ROUND
-        linePaint.color = style.textColorArgb
-        linePaint.pathEffect = null
-        val outline = Path().apply {
-            moveTo(left, top)
-            lineTo(right, foldBottom)
-            lineTo(flapX, flapY)
-            close()
-        }
-        // 描边以路径为中心、自带半宽：圆头在尖点处仍会探出顶边约 0.5dp，
-        // 在顶边左端留一个小凸点。描边约束在顶边之下，左上角收成与顶边
-        // 齐平的小圆角
+        // 整体平移，避免状态栏高度参与曲线控制点计算。裁切顶边突出的半个线宽。
         val checkpoint = canvas.save()
-        canvas.clipRect(
-            left - style.density, top, right + style.density, flapY + style.density,
-        )
-        canvas.drawPath(outline, linePaint)
+        canvas.translate(0f, fold.topPx)
+        canvas.clipRect(left - stroke, 0f, right, shadowY + stroke)
+        path.rewind()
+        path.moveTo(left, 0f)
+        path.lineTo(right, 0f)
+        path.lineTo(right, bottom)
+        path.close()
+        paint.style = Paint.Style.FILL
+        paint.color = (if (dark) EInkGrayscale.gray200 else EInkGrayscale.gray700).toArgb()
+        canvas.drawPath(path, paint)
+
+        // 纸尖与投影错开，右折点固定。投影沿直边收尖，露出纸尖下方的空隙。
+        val shadowX = fold.shadowX
+        path.rewind()
+        path.moveTo(tipX + w * 0.015f, tipY - w * 0.21f)
+        path.lineTo(shadowX, shadowY)
+        path.lineTo(right, bottom)
+        path.close()
+        paint.color = (if (dark) EInkGrayscale.gray300 else EInkGrayscale.gray500).toArgb()
+        canvas.drawPath(path, paint)
+
+        // 两条纸边保持笔直，只在纸尖留一个小圆角。抬起感由纸尖与投影的错位表现。
+        path.rewind()
+        path.moveTo(left, 0f)
+        path.lineTo(tipX - (tipX - left) * 0.02f, tipY * 0.98f)
+        path.quadTo(tipX, tipY, tipX + (right - tipX) * 0.035f, tipY + (bottom - tipY) * 0.035f)
+        path.lineTo(right, bottom)
+        paint.color = (if (dark) EInkGrayscale.gray900 else EInkGrayscale.gray50).toArgb()
+        canvas.drawPath(path, paint)
+
+        paint.style = Paint.Style.STROKE
+        paint.strokeWidth = stroke
+        paint.color = style.textColorArgb
+        canvas.drawPath(path, paint)
+
+        // 纸背靠近折痕的一道实灰由中间向两端收细，避免在墨水屏上使用渐变。
+        path.rewind()
+        path.moveTo(left, 0f)
+        path.quadTo(left + w * 0.48f, w * 0.34f, right, bottom)
+        path.close()
+        paint.style = Paint.Style.FILL
+        paint.color = (if (dark) EInkGrayscale.gray700 else EInkGrayscale.gray100).toArgb()
+        canvas.drawPath(path, paint)
+        // 折痕仍是直线，比悬空的纸边更细。
+        paint.style = Paint.Style.STROKE
+        paint.color = style.textColorArgb
+        paint.strokeWidth = (stroke * 0.6f).coerceAtLeast(1f)
+        canvas.drawLine(left, 0f, right, bottom, paint)
         canvas.restoreToCount(checkpoint)
-        // linePaint 为共享画笔：恢复默认连接方式，不影响后续实线/虚线绘制
-        linePaint.strokeJoin = Paint.Join.MITER
     }
 
     private fun drawSolidLine(
