@@ -9,6 +9,9 @@ package io.legado.app.constant
  *
  * 真正的配置项是「哪个位置放哪个类型」，即 `ReadBookConfig.tipHeaderLeft` 等六项，
  * 它们的取值来自这里。
+ *
+ * 值一旦发布就不再复用：15 / 16 曾是经典电量两种（已移除，无人使用），旧配置里
+ * 残留的取值按未知类型处理（槽位留空，完整模式下拉显示原数字）。
  */
 @Suppress("ConstPropertyName")
 object ReadTipType {
@@ -27,8 +30,6 @@ object ReadTipType {
     const val tipChapterTitleArrow = 12
     const val tipBatteryInside = 13
     const val tipBatteryIcon = 14
-    const val tipBatteryClassic = 15
-    const val tipTimeBatteryClassic = 16
     const val tipChapterTitleArrowClassic = 17
     const val tipCustom = 18
     const val tipWholeBookPage = 19
@@ -36,7 +37,7 @@ object ReadTipType {
 }
 
 /**
- * 页眉页脚每个位置的可选项取值。**顺序必须与 `R.array.read_tip` 一致**——
+ * 页眉/页脚每个位置的可选项取值。**顺序必须与 `R.array.read_tip` 一致**——
  * 显示名从那个数组取、取值从这里取，两者按下标配对。
  *
  * 它是静态选项表、不是配置状态，所以不进 `ReadBookConfig`（否则「弹层
@@ -47,9 +48,9 @@ object ReadTipType {
 val TIP_TYPE_PICKER_VALUES: Array<Int> = with(ReadTipType) {
     arrayOf(
         tipNone, tipBookName, tipChapterTitle, tipChapterTitleArrow, tipChapterTitleArrowClassic,
-        tipTime, tipBattery, tipBatteryClassic, tipBatteryInside, tipBatteryIcon,
+        tipTime, tipBattery, tipBatteryInside, tipBatteryIcon,
         tipBatteryPercentage, tipPage, tipTotalProgress, tipTotalProgress1, tipPageAndTotal,
-        tipTimeBattery, tipTimeBatteryClassic, tipTimeBatteryPercentage, tipWholeBookPage,
+        tipTimeBattery, tipTimeBatteryPercentage, tipWholeBookPage,
         tipWholeBookPageAndProgress, tipCustom
     )
 }

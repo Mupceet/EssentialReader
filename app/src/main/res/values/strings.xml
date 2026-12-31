@@ -1402,6 +1402,9 @@
     <string name="placeholder_chapter_title">ChapterTitle</string>
     <string name="placeholder_time">Time</string>
     <string name="placeholder_battery_percent">BatteryPercent</string>
+    <string name="placeholder_battery">Battery</string>
+    <string name="placeholder_battery_inside">BatteryInside</string>
+    <string name="placeholder_battery_icon">BatteryIcon</string>
     <string name="placeholder_chapter_index">ChapterIndex</string>
     <string name="placeholder_chapter_size">ChapterSize</string>
     <string name="placeholder_page_index">PageIndex</string>

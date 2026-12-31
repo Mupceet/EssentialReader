@@ -80,7 +80,6 @@
         <item>標題+箭頭</item>
         <item>時間</item>
         <item>電量</item>
-        <item>經典電量</item>
         <item>電量內顯</item>
         <item>僅電量圖標</item>
         <item>電量%</item>
@@ -89,7 +88,6 @@
         <item>進度(xx/yyy)</item>
         <item>頁數同埋進度</item>
         <item>時間同埋電量</item>
-        <item>時間同埋電量經典</item>
         <item>時間同埋電量%</item>
         <item>全書頁數</item>
         <item>全書頁數及進度</item>

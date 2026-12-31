@@ -2787,6 +2787,9 @@
     <string name="placeholder_chapter_title">章节标题</string>
     <string name="placeholder_time">时间</string>
     <string name="placeholder_battery_percent">电量百分比</string>
+    <string name="placeholder_battery">电量</string>
+    <string name="placeholder_battery_inside">电量内显</string>
+    <string name="placeholder_battery_icon">仅电量图标</string>
     <string name="placeholder_chapter_index">当前章节序号</string>
     <string name="placeholder_chapter_size">章节总数</string>
     <string name="placeholder_page_index">当前页码</string>

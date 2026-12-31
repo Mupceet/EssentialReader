@@ -5,19 +5,11 @@ import io.legado.app.feature.reader.core.model.ReaderTipVisual as HostReaderTipV
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
-/** 宿主视觉跨桥：经典电池在墨水屏统一替换为框内电量，其余直通。 */
+/** 宿主视觉跨桥：两端视觉枚举同构，逐项直通。 */
 class ReaderTipVisualContractTest {
 
     @Test
-    fun `经典电池替换为框内电量`() {
-        assertEquals(
-            ContractReaderTipVisual.BATTERY_INNER,
-            tipVisualToContract(HostReaderTipVisual.BATTERY_CLASSIC),
-        )
-    }
-
-    @Test
-    fun `其余视觉类型原样直通`() {
+    fun `视觉类型原样直通`() {
         assertEquals(
             ContractReaderTipVisual.TEXT,
             tipVisualToContract(HostReaderTipVisual.TEXT),

@@ -104,6 +104,13 @@ internal fun buildStyleMutations(style: ReaderTextStyle): List<ReadStyleMutation
     style.footerLeftContent?.let { int(ReadStyleIntKey.TipFooterLeft, it) }
     style.footerMiddleContent?.let { int(ReadStyleIntKey.TipFooterMiddle, it) }
     style.footerRightContent?.let { int(ReadStyleIntKey.TipFooterRight, it) }
+    // 槽位自定义模板（0.8.7 之后新增）：宿主同构直传，只在槽位内容为「自定义」时参与渲染
+    style.headerLeftTemplate?.let { str(ReadStyleStringKey.CustomTipHeaderLeft, it) }
+    style.headerMiddleTemplate?.let { str(ReadStyleStringKey.CustomTipHeaderMiddle, it) }
+    style.headerRightTemplate?.let { str(ReadStyleStringKey.CustomTipHeaderRight, it) }
+    style.footerLeftTemplate?.let { str(ReadStyleStringKey.CustomTipFooterLeft, it) }
+    style.footerMiddleTemplate?.let { str(ReadStyleStringKey.CustomTipFooterMiddle, it) }
+    style.footerRightTemplate?.let { str(ReadStyleStringKey.CustomTipFooterRight, it) }
 }
 
 /**

@@ -1874,6 +1874,9 @@
     <string name="placeholder_chapter_title">章節標題</string>
     <string name="placeholder_time">時間</string>
     <string name="placeholder_battery_percent">電量百分比</string>
+    <string name="placeholder_battery">電量</string>
+    <string name="placeholder_battery_inside">電量內顯</string>
+    <string name="placeholder_battery_icon">僅電量圖標</string>
     <string name="placeholder_chapter_index">當前章節序號</string>
     <string name="placeholder_chapter_size">章節總數</string>
     <string name="placeholder_page_index">當前頁碼</string>

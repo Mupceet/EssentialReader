@@ -117,9 +117,11 @@ import io.legado.app.feature.reader.core.model.ReaderPageId
 import io.legado.app.feature.reader.core.model.ReaderPageTip
 import io.legado.app.feature.reader.core.model.ReaderPageWindow
 import io.legado.app.feature.reader.core.model.ReaderRect
-import io.legado.app.feature.reader.core.model.ReaderTextStyle
 import io.legado.app.feature.reader.core.model.ReaderTextBackgroundImage
+import io.legado.app.feature.reader.core.model.ReaderTextStyle
 import io.legado.app.feature.reader.core.model.ReaderTipAlignment
+import io.legado.app.feature.reader.core.model.ReaderTipAtom
+import io.legado.app.feature.reader.core.model.ReaderTipInlineLayout
 import io.legado.app.feature.reader.core.model.ReaderTipRow
 import io.legado.app.feature.reader.core.model.ReaderTipRowLayout
 import io.legado.app.feature.reader.core.model.ReaderTipVisual
@@ -2050,13 +2052,6 @@ private const val LONG_PRESS_TIMEOUT_MILLIS = 600L
 /** 旧 `TextColumn.selectedPaint`（`#63858585`）：选区/搜索命中是压在字形上的 39% 灰块。 */
 private val legacySelectionFill = Color(0x63858585)
 
-/** 旧 `BatteryViewOrgin` 经典模式的数字字体（`assets/font/number.ttf`）。 */
-private val batteryClassicTypeface: android.graphics.Typeface? by lazy {
-    runCatching {
-        android.graphics.Typeface.createFromAsset(appCtx.assets, "font/number.ttf")
-    }.getOrNull()
-}
-
 /** View 版 `BatteryView` 使用的轮廓；绘制时复用原有 `ic_battery` 矢量资源。 */
 private val batteryOutlineState: Drawable.ConstantState? by lazy {
     AppCompatResources.getDrawable(appCtx, R.drawable.ic_battery)?.constantState
@@ -3839,9 +3834,13 @@ private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawTipRow(
     val startTip = row.tips.firstOrNull { it.alignment == ReaderTipAlignment.START }
     val centerTip = row.tips.firstOrNull { it.alignment == ReaderTipAlignment.CENTER }
     val endTip = row.tips.firstOrNull { it.alignment == ReaderTipAlignment.END }
-    fun tipWidth(tip: ReaderPageTip): Float =
-        if (tip.visual == ReaderTipVisual.TEXT) paint.measureText(tip.text)
-        else visualTipWidthPx(tip, paint)
+    fun tipWidth(tip: ReaderPageTip): Float = when {
+        // 自定义模板内嵌图形电池：文本片 + 图形的原子序列宽度
+        tip.visual == ReaderTipVisual.TEXT && tip.inlineGraphics.isNotEmpty() ->
+            inlineTipWidth(tip, paint)
+        tip.visual == ReaderTipVisual.TEXT -> paint.measureText(tip.text)
+        else -> visualTipWidthPx(tip, paint)
+    }
     // 对照旧 `view_book_page.xml` 的三槽约束：
     // - 左槽 `layout_width=0dp` + `constraintHorizontal_weight=1`，右边界是 `barrier`
     //   （`barrierDirection=start`、`barrierAllowsGoneWidgets=false`）= 可见的中/右槽起始边的最小值，
@@ -3853,11 +3852,22 @@ private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawTipRow(
         endTip?.let { rightEdge - tipWidth(it) },
     ).minOrNull()
     row.tips.forEach { tip ->
-        if (tip.visual == ReaderTipVisual.TEXT) {
-            val available = when (tip.alignment) {
-                ReaderTipAlignment.START -> (barrierStart ?: rightEdge) - leftEdge
-                else -> rightEdge - leftEdge
-            }.coerceAtLeast(0f)
+        val available = when (tip.alignment) {
+            ReaderTipAlignment.START -> (barrierStart ?: rightEdge) - leftEdge
+            else -> rightEdge - leftEdge
+        }.coerceAtLeast(0f)
+        if (tip.visual == ReaderTipVisual.TEXT && tip.inlineGraphics.isNotEmpty()) {
+            // 内嵌图形电池：整槽按原子序列排，不再靠 paint.textAlign 对齐
+            val atoms = inlineTipAtoms(tip, paint, available)
+            if (atoms.isEmpty()) return@forEach
+            val width = inlineTipWidth(atoms, paint, tip.batteryPercent)
+            val x = when (tip.alignment) {
+                ReaderTipAlignment.START -> leftEdge
+                ReaderTipAlignment.CENTER -> size.width / 2f - width / 2f
+                ReaderTipAlignment.END -> rightEdge - width
+            }
+            drawInlineTip(canvas, atoms, x, baseline, tip.batteryPercent, paint)
+        } else if (tip.visual == ReaderTipVisual.TEXT) {
             val text = ellipsizeTipText(tip.text, paint, available)
             if (text.isEmpty()) return@forEach
             val x = when (tip.alignment) {
@@ -3876,6 +3886,112 @@ private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawTipRow(
     }
 }
 
+/** 内嵌图形电池的图标与同名槽位同宽（28dp），与相邻原子之间留 4dp（同「时间及电量」）。 */
+private const val TIP_INLINE_BATTERY_WIDTH_DP = 28f
+private const val TIP_INLINE_GAP_DP = 4f
+
+/** 「电量」图形与外侧数字的间距（与 `BATTERY_OUTER` 槽同几何）。 */
+private const val TIP_INLINE_NUMBER_GAP_DP = 2f
+
+/** 内嵌图形电池的宽度：电量为图标 + 间距 + 数字，其余只有图标。 */
+private fun androidx.compose.ui.graphics.drawscope.DrawScope.inlineBatteryWidth(
+    style: ReaderTipVisual,
+    paint: Paint,
+    batteryPercent: Int,
+): Float {
+    val icon = TIP_INLINE_BATTERY_WIDTH_DP * density
+    return when (style) {
+        ReaderTipVisual.BATTERY_OUTER ->
+            icon + TIP_INLINE_NUMBER_GAP_DP * density +
+                paint.measureText(batteryPercent.coerceIn(0, 100).toString())
+        else -> icon
+    }
+}
+
+private fun androidx.compose.ui.graphics.drawscope.DrawScope.inlineTipWidth(
+    atoms: List<ReaderTipAtom>,
+    paint: Paint,
+    batteryPercent: Int,
+): Float = ReaderTipInlineLayout.width(
+    atoms,
+    measureText = paint::measureText,
+    measureBattery = { inlineBatteryWidth(it, paint, batteryPercent) },
+    gap = TIP_INLINE_GAP_DP * density,
+)
+
+private fun androidx.compose.ui.graphics.drawscope.DrawScope.inlineTipWidth(
+    tip: ReaderPageTip,
+    paint: Paint,
+): Float = inlineTipWidth(
+    ReaderTipInlineLayout.atoms(tip.text, tip.inlineGraphics),
+    paint,
+    tip.batteryPercent,
+)
+
+/** 内嵌图形槽按可用宽度省略后的原子序列（空 = 不绘制）。 */
+private fun androidx.compose.ui.graphics.drawscope.DrawScope.inlineTipAtoms(
+    tip: ReaderPageTip,
+    paint: Paint,
+    available: Float,
+): List<ReaderTipAtom> = ReaderTipInlineLayout.ellipsize(
+    atoms = ReaderTipInlineLayout.atoms(tip.text, tip.inlineGraphics),
+    measureText = paint::measureText,
+    measureBattery = { inlineBatteryWidth(it, paint, tip.batteryPercent) },
+    gap = TIP_INLINE_GAP_DP * density,
+    ellipsisWidth = paint.measureText(ReaderTipInlineLayout.ELLIPSIS),
+    maxWidth = available,
+)
+
+/**
+ * 自左向右依次画文本片与图形电池；三种电池样式与同名槽位同款：电量 = 图标
+ * （外框 + 按电量填充）+ 外侧数字，电量内显 = 外框 + 框内数字，仅电量图标 =
+ * 图标。
+ */
+private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawInlineTip(
+    canvas: android.graphics.Canvas,
+    atoms: List<ReaderTipAtom>,
+    left: Float,
+    baseline: Float,
+    batteryPercent: Int,
+    paint: Paint,
+) {
+    val gap = TIP_INLINE_GAP_DP * density
+    val number = batteryPercent.coerceIn(0, 100).toString()
+    paint.textAlign = Paint.Align.LEFT
+    var x = left
+    atoms.forEachIndexed { index, atom ->
+        if (index > 0) x += gap
+        when (atom) {
+            is ReaderTipAtom.Text -> {
+                canvas.drawText(atom.text, x, baseline, paint)
+                x += paint.measureText(atom.text)
+            }
+            is ReaderTipAtom.Battery -> {
+                if (atom.style == ReaderTipVisual.BATTERY_INNER) {
+                    drawBatteryGlyph(
+                        canvas, x, baseline, batteryPercent, paint,
+                        drawNumberInside = true, fillInner = false,
+                    )
+                } else {
+                    drawBatteryGlyph(
+                        canvas, x, baseline, batteryPercent, paint,
+                        drawNumberInside = false, fillInner = true,
+                    )
+                }
+                if (atom.style == ReaderTipVisual.BATTERY_OUTER) {
+                    canvas.drawText(
+                        number,
+                        x + (TIP_INLINE_BATTERY_WIDTH_DP + TIP_INLINE_NUMBER_GAP_DP) * density,
+                        baseline,
+                        paint,
+                    )
+                }
+                x += inlineBatteryWidth(atom.style, paint, batteryPercent)
+            }
+        }
+    }
+}
+
 /** 非文字 tip（电池/箭头）的绘制宽度：`drawVisualTip` 与左槽 barrier 计算共用同一份几何。 */
 private fun androidx.compose.ui.graphics.drawscope.DrawScope.visualTipWidthPx(
     tip: ReaderPageTip,
@@ -3890,7 +4006,6 @@ private fun androidx.compose.ui.graphics.drawscope.DrawScope.visualTipWidthPx(
         ReaderTipVisual.BATTERY_OUTER -> batteryWidth + 2f * unit + numberWidth
         ReaderTipVisual.BATTERY_INNER -> (if (tip.text.isEmpty()) 0f else textWidth + gap) + batteryWidth
         ReaderTipVisual.BATTERY_ICON -> batteryWidth
-        ReaderTipVisual.BATTERY_CLASSIC -> (if (tip.text.isEmpty()) 0f else textWidth + gap) + numberWidth + 10f * unit
         ReaderTipVisual.ARROW -> 12f * unit + 8f * unit + textWidth
         ReaderTipVisual.TEXT -> textWidth
     }
@@ -3955,37 +4070,6 @@ private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawVisualTip(
                 drawNumberInside = false,
                 fillInner = true
             )
-        ReaderTipVisual.BATTERY_CLASSIC -> {
-            // 旧 `BatteryViewOrgin`：经典模式的文字与数字都用 `assets/font/number.ttf`。
-            val numberPaint = Paint(paint).apply {
-                batteryClassicTypeface?.let { typeface = it }
-            }
-            val classicNumberWidth = numberPaint.measureText(number)
-            val numberLeft = if (tip.text.isEmpty()) left + 4f * unit else {
-                canvas.drawText(tip.text, left, baseline, numberPaint)
-                left + numberPaint.measureText(tip.text) + gap + 4f * unit
-            }
-            canvas.drawText(number, numberLeft, baseline, numberPaint)
-            val top = baseline + numberPaint.fontMetrics.ascent - 2f * unit
-            val bottom = baseline + numberPaint.fontMetrics.descent + 2f * unit
-            val frame = Paint(numberPaint).apply {
-                style = Paint.Style.STROKE; strokeWidth = unit.coerceAtLeast(1f)
-            }
-            canvas.drawRect(
-                numberLeft - 2f * unit,
-                top,
-                numberLeft + classicNumberWidth + 2f * unit,
-                bottom,
-                frame
-            )
-            canvas.drawRect(
-                numberLeft + classicNumberWidth + 2f * unit,
-                top + (bottom - top) / 3f,
-                numberLeft + classicNumberWidth + 4f * unit,
-                bottom - (bottom - top) / 3f,
-                Paint(numberPaint).apply { style = Paint.Style.FILL },
-            )
-        }
         ReaderTipVisual.ARROW -> {
             val centerY = baseline + (paint.fontMetrics.ascent + paint.fontMetrics.descent) / 2f
             val arrow = android.graphics.Path().apply {

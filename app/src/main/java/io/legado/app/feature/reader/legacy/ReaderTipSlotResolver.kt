@@ -2,6 +2,7 @@ package io.legado.app.feature.reader.legacy
 
 import io.legado.app.R
 import io.legado.app.constant.ReadTipType
+import io.legado.app.feature.reader.core.model.ReaderTipInlineGraphic
 import io.legado.app.feature.reader.core.model.ReaderTipValueContext
 import io.legado.app.feature.reader.core.model.ReaderTipValueFormatter
 import io.legado.app.feature.reader.core.model.ReaderTipValueType
@@ -22,6 +23,12 @@ object ReaderTipSlotResolver {
         val text: String,
         val visual: ReaderTipVisual = ReaderTipVisual.TEXT,
         val batteryPercent: Int = 0,
+        /**
+         * [text] 内嵌图形电池的落点与样式：自定义模板里 `{Battery}` /
+         * `{BatteryInside}` / `{BatteryIcon}` 的解析产物，只在
+         * [ReaderTipVisual.TEXT] 下出现，绘制见 `ReaderTipInlineLayout`。
+         */
+        val inlineGraphics: List<ReaderTipInlineGraphic> = emptyList(),
     )
 
     /** ReadTipType → 文本取值类型。 */
@@ -32,15 +39,13 @@ object ReaderTipSlotResolver {
         ReadTipType.tipBattery,
         ReadTipType.tipBatteryPercentage,
         ReadTipType.tipBatteryInside,
-        ReadTipType.tipBatteryIcon,
-        ReadTipType.tipBatteryClassic -> ReaderTipValueType.BATTERY
+        ReadTipType.tipBatteryIcon -> ReaderTipValueType.BATTERY
         ReadTipType.tipPage -> ReaderTipValueType.PAGE
         ReadTipType.tipTotalProgress -> ReaderTipValueType.TOTAL_PROGRESS
         ReadTipType.tipPageAndTotal -> ReaderTipValueType.PAGE_AND_TOTAL
         ReadTipType.tipBookName -> ReaderTipValueType.BOOK_NAME
         ReadTipType.tipTimeBattery,
-        ReadTipType.tipTimeBatteryPercentage,
-        ReadTipType.tipTimeBatteryClassic -> ReaderTipValueType.TIME_BATTERY
+        ReadTipType.tipTimeBatteryPercentage -> ReaderTipValueType.TIME_BATTERY
         ReadTipType.tipTotalProgress1 -> ReaderTipValueType.CHAPTER_INDEX_AND_TOTAL
         ReadTipType.tipChapterTitleArrow,
         ReadTipType.tipChapterTitleArrowClassic -> ReaderTipValueType.CHAPTER_TITLE_ARROW
@@ -75,19 +80,9 @@ object ReaderTipSlotResolver {
             visual = ReaderTipVisual.BATTERY_ICON,
             batteryPercent = context.batteryPercent,
         )
-        ReadTipType.tipBatteryClassic -> ResolvedTipSlot(
-            text = "",
-            visual = ReaderTipVisual.BATTERY_CLASSIC,
-            batteryPercent = context.batteryPercent,
-        )
         ReadTipType.tipTimeBattery -> ResolvedTipSlot(
             text = context.time,
             visual = ReaderTipVisual.BATTERY_INNER,
-            batteryPercent = context.batteryPercent,
-        )
-        ReadTipType.tipTimeBatteryClassic -> ResolvedTipSlot(
-            text = context.time,
-            visual = ReaderTipVisual.BATTERY_CLASSIC,
             batteryPercent = context.batteryPercent,
         )
         ReadTipType.tipChapterTitleArrow,
@@ -96,6 +91,19 @@ object ReaderTipSlotResolver {
             visual = ReaderTipVisual.ARROW,
             batteryPercent = context.batteryPercent,
         )
+        // 自定义模板：三个图形占位符不产生文字，记为内嵌图形的落点与样式；只有图形
+        // 的模板（文案为空）照样绘制
+        ReadTipType.tipCustom -> ReaderTipValueFormatter.formatCustom(customTemplate, context).let { custom ->
+            if (custom.text.isEmpty() && custom.graphics.isEmpty()) {
+                null
+            } else {
+                ResolvedTipSlot(
+                    text = custom.text,
+                    batteryPercent = context.batteryPercent,
+                    inlineGraphics = custom.graphics,
+                )
+            }
+        }
         else -> {
             val text = ReaderTipValueFormatter.format(type(type), context, customTemplate)
             if (text.isEmpty()) null else ResolvedTipSlot(text = text)

@@ -225,6 +225,7 @@ object LegacyReaderPageDecorationFactory : KoinComponent {
                         alignment = alignments[index],
                         visual = it.visual,
                         batteryPercent = it.batteryPercent,
+                        inlineGraphics = it.inlineGraphics,
                     )
                 }
             }

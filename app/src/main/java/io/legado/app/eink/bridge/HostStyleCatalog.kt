@@ -1,9 +1,11 @@
 package io.legado.app.eink.bridge
 
 import io.legado.app.constant.ReadTipType
+import io.legado.app.constant.TIP_TYPE_PICKER_VALUES
 import io.legado.app.eink.contract.ReaderStyleCatalog
 import io.legado.app.eink.contract.ReaderStyleParam
 import io.legado.app.eink.contract.ReaderStyleParamIds as Ids
+import io.legado.app.help.config.CustomTipPlaceholder
 
 /**
  * 宿主排版参数目录：当前 ReadBookConfig 引擎约束的完整声明，
@@ -23,21 +25,26 @@ import io.legado.app.eink.contract.ReaderStyleParamIds as Ids
  * 0.8.7 入账：两端对齐 / 底部对齐（全局阅读设置，[create] 只提供可用性、
  * 默认值与影响分页标记，写入在 ReaderEngineImpl.applyStyle 单独处理）、
  * 页脚跟随页眉开关、页脚字体、标题分段判断符（文本参数）、页眉页脚六个
- * 槽位内容类型。槽位选项为墨水屏上可文本化的类型子集
- * （[EINK_TIP_CONTENT_TYPES]），文案与完整模式同出 `R.array.read_tip`——
+ * 槽位内容类型。槽位选项与完整模式的槽位下拉是同一份顺序契约
+ * （[TIP_TYPE_PICKER_VALUES]），文案与完整模式同出 `R.array.read_tip`——
  * 由调用方读资源后按类型传入，[create] 保持无 Context 依赖、可单测。
+ * 图形型变体（三种电池、带箭头的章节标题）由模块本地绘制，两端视觉枚举同构。
+ *
+ * 槽位自定义模板（0.8.7 之后新增）：六个模板 id 各声明一行文本参数——只在
+ * 该槽内容为「自定义」时参与渲染、不改占位高度；占位符表取自
+ * [CustomTipPlaceholder]，模块在槽位内容选「自定义」时据此校验录入。
  */
 internal object HostStyleCatalog {
 
     /**
      * @param tipContentLabels 槽位内容类型的显示文案（[ReadTipType] 值 → 文案）；
      *   缺省为空，选项文案退化为空串（仅无资源场景与测试）。
-     * @param slotsWithCustomTemplate 已配置自定义模板的槽位参数 id——只有这些
-     *   槽位的选项里才出现「自定义模板」。
+     * @param tipPlaceholders 槽位自定义模板的占位符（记号 + 本地化短名）；缺省
+     *   为记号当短名（仅无资源场景与测试）。
      */
     fun create(
         tipContentLabels: Map<Int, String> = emptyMap(),
-        slotsWithCustomTemplate: Set<String> = emptySet(),
+        tipPlaceholders: List<ReaderStyleParam.Text.Placeholder> = defaultTipPlaceholders(),
     ): ReaderStyleCatalog = ReaderStyleCatalog(
         listOf(
             stepped(Ids.BODY_SIZE, 5f, 50f, 20f),
@@ -128,12 +135,19 @@ internal object HostStyleCatalog {
             // 页脚字体：跟随开关关闭时独立配置
             ReaderStyleParam.Font(Ids.FOOTER_FONT, available = true, affectsLayout = true),
             // 槽位内容类型：默认值取宿主 Config 出厂值
-            tipContentChoice(Ids.HEADER_LEFT_CONTENT, ReadTipType.tipTime, tipContentLabels, slotsWithCustomTemplate),
-            tipContentChoice(Ids.HEADER_MIDDLE_CONTENT, ReadTipType.tipNone, tipContentLabels, slotsWithCustomTemplate),
-            tipContentChoice(Ids.HEADER_RIGHT_CONTENT, ReadTipType.tipBattery, tipContentLabels, slotsWithCustomTemplate),
-            tipContentChoice(Ids.FOOTER_LEFT_CONTENT, ReadTipType.tipChapterTitle, tipContentLabels, slotsWithCustomTemplate),
-            tipContentChoice(Ids.FOOTER_MIDDLE_CONTENT, ReadTipType.tipNone, tipContentLabels, slotsWithCustomTemplate),
-            tipContentChoice(Ids.FOOTER_RIGHT_CONTENT, ReadTipType.tipPageAndTotal, tipContentLabels, slotsWithCustomTemplate),
+            tipContentChoice(Ids.HEADER_LEFT_CONTENT, ReadTipType.tipTime, tipContentLabels),
+            tipContentChoice(Ids.HEADER_MIDDLE_CONTENT, ReadTipType.tipNone, tipContentLabels),
+            tipContentChoice(Ids.HEADER_RIGHT_CONTENT, ReadTipType.tipBattery, tipContentLabels),
+            tipContentChoice(Ids.FOOTER_LEFT_CONTENT, ReadTipType.tipChapterTitle, tipContentLabels),
+            tipContentChoice(Ids.FOOTER_MIDDLE_CONTENT, ReadTipType.tipNone, tipContentLabels),
+            tipContentChoice(Ids.FOOTER_RIGHT_CONTENT, ReadTipType.tipPageAndTotal, tipContentLabels),
+            // 槽位自定义模板：只换槽位文本，占位符表供模块校验录入与点选插入
+            tipTemplate(Ids.HEADER_LEFT_TEMPLATE, tipPlaceholders),
+            tipTemplate(Ids.HEADER_MIDDLE_TEMPLATE, tipPlaceholders),
+            tipTemplate(Ids.HEADER_RIGHT_TEMPLATE, tipPlaceholders),
+            tipTemplate(Ids.FOOTER_LEFT_TEMPLATE, tipPlaceholders),
+            tipTemplate(Ids.FOOTER_MIDDLE_TEMPLATE, tipPlaceholders),
+            tipTemplate(Ids.FOOTER_RIGHT_TEMPLATE, tipPlaceholders),
             stepped(Ids.BODY_PADDING_TOP, 0f, 200f, 6f),
             stepped(Ids.BODY_PADDING_BOTTOM, 0f, 200f, 6f),
             stepped(Ids.BODY_PADDING_LEFT, 0f, 200f, 16f),
@@ -153,22 +167,26 @@ internal object HostStyleCatalog {
         id: String,
         hostDefault: Int,
         labels: Map<Int, String>,
-        slotsWithCustomTemplate: Set<String>,
     ) = ReaderStyleParam.Choice(
         id = id,
         available = true,
         // 只换槽位文本，不改页眉页脚占位高度——无需重排
         affectsLayout = false,
-        options = EINK_TIP_CONTENT_TYPES.map { type ->
+        // 与完整模式槽位下拉同一份选项与顺序（含「自定义」）
+        options = TIP_TYPE_PICKER_VALUES.map { type ->
             ReaderStyleParam.Choice.Option(type, labels[type] ?: "")
-        } + if (id in slotsWithCustomTemplate) {
-            // 「自定义模板」只在该槽已配置模板时可选：模块本轮不提供模板编辑，
-            // 无模板时选它只会得到空文本
-            listOf(ReaderStyleParam.Choice.Option(ReadTipType.tipCustom, labels[ReadTipType.tipCustom] ?: ""))
-        } else {
-            emptyList()
         },
         default = hostDefault,
+    )
+
+    private fun tipTemplate(
+        id: String,
+        placeholders: List<ReaderStyleParam.Text.Placeholder>,
+    ) = ReaderStyleParam.Text(
+        id = id,
+        available = true,
+        affectsLayout = false,
+        placeholders = placeholders,
     )
 
     private fun stepped(id: String, min: Float, max: Float, default: Float) =
@@ -181,31 +199,6 @@ internal object HostStyleCatalog {
         ReaderStyleParam.Toggle(id, available = true, affectsLayout = true, default)
 }
 
-/**
- * 墨水屏上可选的页眉页脚槽位内容类型（宿主 [ReadTipType]），顺序即选项序。
- *
- * 图形型变体（多种电池、带箭头的章节标题等）在墨水屏上经宿主文本化降级
- * 后与所列项同文，不重复列出；每一类只取渲染文案与标签相符的那一个
- * （电量取「电量%」、时间电量取「时间与电量%」——墨水屏上分别显示为
- * `NN%`、`HH:mm NN%`）。
- */
-internal val EINK_TIP_CONTENT_TYPES: List<Int> = listOf(
-    ReadTipType.tipNone,
-    ReadTipType.tipBookName,
-    ReadTipType.tipChapterTitle,
-    ReadTipType.tipTime,
-    ReadTipType.tipBatteryPercentage,
-    ReadTipType.tipPage,
-    ReadTipType.tipTotalProgress,
-    ReadTipType.tipPageAndTotal,
-    ReadTipType.tipTimeBatteryPercentage,
-    ReadTipType.tipTotalProgress1,
-    ReadTipType.tipWholeBookPage,
-    ReadTipType.tipWholeBookPageAndProgress,
-)
-
-/**
- * 已配置自定义模板的槽位参数 id。[customTemplates] 为 槽位参数 id → 模板文本。
- */
-internal fun slotsWithCustomTemplate(customTemplates: Map<String, String>): Set<String> =
-    customTemplates.filterValues { it.isNotBlank() }.keys
+/** 占位符表的资源无关缺省：记号当短名。短名的本地化由调用方读资源后传入。 */
+internal fun defaultTipPlaceholders(): List<ReaderStyleParam.Text.Placeholder> =
+    CustomTipPlaceholder.values().map { ReaderStyleParam.Text.Placeholder(it.token, it.key) }

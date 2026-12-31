@@ -36,9 +36,11 @@ import io.legado.app.eink.contract.ReaderPageSnapshot
 import io.legado.app.eink.contract.ReaderPrepareResult
 import io.legado.app.eink.contract.ReaderSourceInfo
 import io.legado.app.eink.contract.ReaderStyleCatalog
+import io.legado.app.eink.contract.ReaderStyleParam
 import io.legado.app.eink.contract.ReaderStyleParamIds as Ids
 import io.legado.app.eink.contract.ReaderSyncTrigger
 import io.legado.app.eink.contract.ReaderTextStyle
+import io.legado.app.eink.contract.ReaderTipInlineGraphic
 import io.legado.app.eink.contract.ReaderTipSlot
 import io.legado.app.eink.contract.ReaderTipSlots
 import io.legado.app.eink.contract.ReaderTipTypefaces
@@ -53,6 +55,7 @@ import io.legado.app.help.book.isLocalModified
 import io.legado.app.help.book.isOnLineTxt
 import io.legado.app.help.book.isType
 import io.legado.app.help.book.removeType
+import io.legado.app.help.config.CustomTipPlaceholder
 import io.legado.app.help.config.ReadBookConfig
 import io.legado.app.help.readaloud.cast.CastAssignmentStore
 import io.legado.app.help.scanFontFiles
@@ -698,13 +701,20 @@ internal object ReaderEngineImpl : ReaderEngine, KoinComponent {
         // 0.8.7 入账：页脚跟随开关读宿主真值。footerSize 仍是有效值（跟随时
         // 即页眉字号）——页脚字号行只在跟随关闭时呈现，届时有效值即独立值
         footerFollowHeader = durConfig.applyHeaderStyle,
-        // 槽位内容类型与 headerFooterTipSlots 的解析读同一份配置（config 感知取值）
+        // 槽位内容类型与 headerFooterTipSlots 的解析读同一份配置（config 感知取值）；
+        // 自定义模板同理，只在槽位内容为「自定义」时参与渲染
         headerLeftContent = tipHeaderLeft,
         headerMiddleContent = tipHeaderMiddle,
         headerRightContent = tipHeaderRight,
         footerLeftContent = tipFooterLeft,
         footerMiddleContent = tipFooterMiddle,
         footerRightContent = tipFooterRight,
+        headerLeftTemplate = customTipHeaderLeft,
+        headerMiddleTemplate = customTipHeaderMiddle,
+        headerRightTemplate = customTipHeaderRight,
+        footerLeftTemplate = customTipFooterLeft,
+        footerMiddleTemplate = customTipFooterMiddle,
+        footerRightTemplate = customTipFooterRight,
         // 两端对齐 / 底部对齐：全局阅读设置，不随书
         bodyFullJustify = textFullJustify,
         bodyBottomJustify = textBottomJustify,
@@ -1008,6 +1018,9 @@ internal object ReaderEngineImpl : ReaderEngine, KoinComponent {
                 text = it.text,
                 visual = tipVisualToContract(it.visual),
                 batteryPercent = it.batteryPercent,
+                inlineGraphics = it.inlineGraphics.map { graphic ->
+                    ReaderTipInlineGraphic(graphic.at, tipVisualToContract(graphic.style))
+                },
             )
         }
 
@@ -1063,16 +1076,10 @@ internal object ReaderEngineImpl : ReaderEngine, KoinComponent {
         tipContentLabels = TIP_TYPE_PICKER_VALUES.withIndex().associate { (index, type) ->
             type to appCtx.resources.getStringArray(R.array.read_tip).getOrElse(index) { "" }
         },
-        slotsWithCustomTemplate = slotsWithCustomTemplate(
-            mapOf(
-                Ids.HEADER_LEFT_CONTENT to ReadBookConfig.customTipHeaderLeft,
-                Ids.HEADER_MIDDLE_CONTENT to ReadBookConfig.customTipHeaderMiddle,
-                Ids.HEADER_RIGHT_CONTENT to ReadBookConfig.customTipHeaderRight,
-                Ids.FOOTER_LEFT_CONTENT to ReadBookConfig.customTipFooterLeft,
-                Ids.FOOTER_MIDDLE_CONTENT to ReadBookConfig.customTipFooterMiddle,
-                Ids.FOOTER_RIGHT_CONTENT to ReadBookConfig.customTipFooterRight,
-            ),
-        ),
+        // 占位符短名与完整模式录入弹窗的 chip 同出 R.string.placeholder_*
+        tipPlaceholders = CustomTipPlaceholder.values().map {
+            ReaderStyleParam.Text.Placeholder(it.token, appCtx.getString(it.labelRes))
+        },
     )
 
     override suspend fun availableFonts(): List<ReaderFontOption> {
@@ -1176,10 +1183,7 @@ internal object ReaderEngineImpl : ReaderEngine, KoinComponent {
     }
 }
 
-/**
- * 宿主槽位视觉 → 模块契约视觉：经典电池不在墨水屏绘制（避免 number.ttf），
- * 统一替换为框内电量（`BATTERY_INNER`），时间+经典电量保留时间文本。
- */
+/** 宿主槽位视觉 → 模块契约视觉：两端的视觉枚举同构，逐项直通。 */
 internal fun tipVisualToContract(
     visual: HostReaderTipVisual,
 ): ContractReaderTipVisual = when (visual) {
@@ -1187,6 +1191,5 @@ internal fun tipVisualToContract(
     HostReaderTipVisual.BATTERY_OUTER -> ContractReaderTipVisual.BATTERY_OUTER
     HostReaderTipVisual.BATTERY_INNER -> ContractReaderTipVisual.BATTERY_INNER
     HostReaderTipVisual.BATTERY_ICON -> ContractReaderTipVisual.BATTERY_ICON
-    HostReaderTipVisual.BATTERY_CLASSIC -> ContractReaderTipVisual.BATTERY_INNER
     HostReaderTipVisual.ARROW -> ContractReaderTipVisual.ARROW
 }

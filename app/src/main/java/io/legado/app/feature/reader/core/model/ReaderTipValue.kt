@@ -35,6 +35,16 @@ data class ReaderTipValueContext(
     val wholeBookPageCount: Int? = null,
 )
 
+/**
+ * 自定义模板的解析产物：[text] 是代入占位符后的文案；[graphics] 是其中图形
+ * 电池的落点，来自模板里的 `{Battery}`（电量：图标 + 外侧数字）、`{BatteryInside}`
+ * （电量内显）、`{BatteryIcon}`（仅电量图标），按落点升序。
+ */
+data class ReaderTipCustomValue(
+    val text: String,
+    val graphics: List<ReaderTipInlineGraphic> = emptyList(),
+)
+
 object ReaderTipValueFormatter {
     fun format(
         type: ReaderTipValueType,
@@ -53,7 +63,8 @@ object ReaderTipValueFormatter {
             ReaderTipValueType.TIME_BATTERY -> "$time $batteryPercent%"
             ReaderTipValueType.CHAPTER_INDEX_AND_TOTAL -> "${chapterIndex + 1}/$chapterCount"
             ReaderTipValueType.CHAPTER_TITLE_ARROW -> chapterTitle
-            ReaderTipValueType.CUSTOM -> resolveCustom(customTemplate, context)
+            // 只取文案；内嵌图形电池的位置见 [formatCustom]
+            ReaderTipValueType.CUSTOM -> formatCustom(customTemplate, context).text
             ReaderTipValueType.WHOLE_BOOK_PAGE -> wholeBookPage()
             ReaderTipValueType.WHOLE_BOOK_PAGE_AND_PROGRESS -> "${wholeBookPage()}  $readProgress"
         }
@@ -68,22 +79,63 @@ object ReaderTipValueFormatter {
             "${wholeBookPageIndex ?: pageIndex + 1}/${wholeBookPageCount ?: pageCount}"
         }
 
-    private fun resolveCustom(template: String, context: ReaderTipValueContext): String {
-        val wholeIndex = context.wholeBookPageIndex ?: context.pageIndex + 1
-        val wholeCount = context.wholeBookPageCount ?: context.pageCount
-        return template
-            .replace("{BookName}", context.bookName)
-            .replace("{ChapterTitle}", context.chapterTitle)
-            .replace("{Time}", context.time)
-            .replace("{BatteryPercent}", "${context.batteryPercent}%")
-            .replace("{ChapterIndex}", (context.chapterIndex + 1).toString())
-            .replace("{ChapterSize}", context.chapterCount.toString())
-            .replace("{PageIndex}", (context.pageIndex + 1).toString())
-            .replace("{PageSize}", context.pageCountText)
-            .replace("{PageRemaining}", context.pageRemainingText())
-            .replace("{ReadProgress}", context.readProgress)
-            .replace("{FullPageIndex}", wholeIndex.toString())
-            .replace("{FullPageSize}", wholeCount.toString())
+    /**
+     * 自定义模板解析：自左向右单遍扫描，`{Key}` 命中内置占位符即代入取值，
+     * 未命中（未知记号、未闭合的花括号）原样保留；三个图形占位符不产生文字，
+     * 记为结果文案里的落点与样式（由槽位绘制为对应样式的电池）。占位符键名与
+     * `CustomTipPlaceholder` 同一份约定（本文件不依赖该枚举的资源引用）。
+     */
+    fun formatCustom(template: String, context: ReaderTipValueContext): ReaderTipCustomValue {
+        if (template.isEmpty()) return ReaderTipCustomValue("")
+        val text = StringBuilder()
+        val graphics = mutableListOf<ReaderTipInlineGraphic>()
+        var index = 0
+        while (index < template.length) {
+            val open = template.indexOf('{', index)
+            val close = if (open < 0) -1 else template.indexOf('}', open + 1)
+            if (close < 0) {
+                text.append(template, index, template.length)
+                break
+            }
+            text.append(template, index, open)
+            when (val piece = customPiece(template.substring(open + 1, close), context)) {
+                null -> text.append(template, open, close + 1)
+                is CustomPiece.Battery -> graphics += ReaderTipInlineGraphic(text.length, piece.style)
+                is CustomPiece.Text -> text.append(piece.value)
+            }
+            index = close + 1
+        }
+        return ReaderTipCustomValue(text.toString(), graphics)
+    }
+
+    /** 模板占位符的代入结果：文字，或一枚图形电池。 */
+    private sealed interface CustomPiece {
+        data class Text(val value: String) : CustomPiece
+        data class Battery(val style: ReaderTipVisual) : CustomPiece
+    }
+
+    private fun customPiece(key: String, context: ReaderTipValueContext): CustomPiece? = with(context) {
+        val wholeIndex = wholeBookPageIndex ?: pageIndex + 1
+        val wholeCount = wholeBookPageCount ?: pageCount
+        when (key) {
+            "BookName" -> CustomPiece.Text(bookName)
+            "ChapterTitle" -> CustomPiece.Text(chapterTitle)
+            "Time" -> CustomPiece.Text(time)
+            "BatteryPercent" -> CustomPiece.Text("$batteryPercent%")
+            // 三种图形电池，与同名的槽位类型（tipBattery / tipBatteryInside / tipBatteryIcon）同款
+            "Battery" -> CustomPiece.Battery(ReaderTipVisual.BATTERY_OUTER)
+            "BatteryInside" -> CustomPiece.Battery(ReaderTipVisual.BATTERY_INNER)
+            "BatteryIcon" -> CustomPiece.Battery(ReaderTipVisual.BATTERY_ICON)
+            "ChapterIndex" -> CustomPiece.Text((chapterIndex + 1).toString())
+            "ChapterSize" -> CustomPiece.Text(chapterCount.toString())
+            "PageIndex" -> CustomPiece.Text((pageIndex + 1).toString())
+            "PageSize" -> CustomPiece.Text(pageCountText)
+            "PageRemaining" -> CustomPiece.Text(pageRemainingText())
+            "ReadProgress" -> CustomPiece.Text(readProgress)
+            "FullPageIndex" -> CustomPiece.Text(wholeIndex.toString())
+            "FullPageSize" -> CustomPiece.Text(wholeCount.toString())
+            else -> null
+        }
     }
 
     /**

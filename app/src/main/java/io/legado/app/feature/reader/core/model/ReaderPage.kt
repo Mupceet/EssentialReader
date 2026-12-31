@@ -426,13 +426,19 @@ data class ReaderPageWindow(
 
 enum class ReaderTipAlignment { START, CENTER, END }
 
-enum class ReaderTipVisual { TEXT, BATTERY_OUTER, BATTERY_INNER, BATTERY_ICON, BATTERY_CLASSIC, ARROW }
+enum class ReaderTipVisual { TEXT, BATTERY_OUTER, BATTERY_INNER, BATTERY_ICON, ARROW }
 
 data class ReaderPageTip(
     val text: String,
     val alignment: ReaderTipAlignment,
     val visual: ReaderTipVisual = ReaderTipVisual.TEXT,
     val batteryPercent: Int = 0,
+    /**
+     * [text] 内嵌图形电池的落点与样式：自定义模板里 `{Battery}` / `{BatteryInside}` /
+     * `{BatteryIcon}` 的解析产物，只在 [ReaderTipVisual.TEXT] 下有意义；绘制见
+     * `ReaderTipInlineLayout`。
+     */
+    val inlineGraphics: List<ReaderTipInlineGraphic> = emptyList(),
 )
 
 data class ReaderTipRow(

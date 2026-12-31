@@ -125,6 +125,26 @@ class ReaderStyleMutationsTest {
     }
 
     @Test
+    fun `槽位自定义模板映射宿主键`() {
+        val mutations = buildStyleMutations(
+            ReaderTextStyle(
+                headerLeftTemplate = "{BookName}",
+                headerRightTemplate = "{Time}",
+                footerRightTemplate = "{BookName} {ReadProgress}",
+            ),
+        )
+        assertEquals("{BookName}", strings(mutations).first { it.key == ReadStyleStringKey.CustomTipHeaderLeft }.value)
+        assertEquals("{Time}", strings(mutations).first { it.key == ReadStyleStringKey.CustomTipHeaderRight }.value)
+        assertEquals(
+            "{BookName} {ReadProgress}",
+            strings(mutations).first { it.key == ReadStyleStringKey.CustomTipFooterRight }.value,
+        )
+        // 未给出的模板不跨桥写
+        assertTrue(strings(mutations).none { it.key == ReadStyleStringKey.CustomTipHeaderMiddle })
+        assertTrue(strings(mutations).none { it.key == ReadStyleStringKey.CustomTipFooterLeft })
+    }
+
+    @Test
     fun `跟随开关与槽位内容为null时不跨桥写`() {
         // 两端对齐、底部对齐同样不产生样式键（宿主在 applyStyle 里写全局设置）
         val mutations = buildStyleMutations(
@@ -132,6 +152,7 @@ class ReaderStyleMutationsTest {
         )
         assertTrue(booleans(mutations).none { it.key == ReadStyleBooleanKey.ApplyHeaderStyle })
         assertTrue(ints(mutations).none { it.key in tipSlotKeys })
+        assertTrue(strings(mutations).none { it.key in tipTemplateKeys })
         assertEquals(17, mutations.size)
     }
 
@@ -198,5 +219,14 @@ class ReaderStyleMutationsTest {
         ReadStyleIntKey.TipFooterLeft,
         ReadStyleIntKey.TipFooterMiddle,
         ReadStyleIntKey.TipFooterRight,
+    )
+
+    private val tipTemplateKeys = setOf(
+        ReadStyleStringKey.CustomTipHeaderLeft,
+        ReadStyleStringKey.CustomTipHeaderMiddle,
+        ReadStyleStringKey.CustomTipHeaderRight,
+        ReadStyleStringKey.CustomTipFooterLeft,
+        ReadStyleStringKey.CustomTipFooterMiddle,
+        ReadStyleStringKey.CustomTipFooterRight,
     )
 }

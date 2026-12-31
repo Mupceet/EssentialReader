@@ -12,6 +12,9 @@ import io.legado.app.R
  *
  * 校验逻辑：先把模板中所有 `{Xxx}` 内部的 key 提取出来，
  * 再与 [validKeys] 集合对比 —— 任何未在枚举中的 key 都会被拒绝。
+ *
+ * [BATTERY] / [BATTERY_INSIDE] / [BATTERY_ICON] 是三个图形占位符：不产生文字，
+ * 渲染为内嵌的电池图形，样式分别与槽位类型「电量」「电量内显」「仅电量图标」同款。
  */
 enum class CustomTipPlaceholder(
     val token: String,
@@ -22,6 +25,9 @@ enum class CustomTipPlaceholder(
     CHAPTER_TITLE("{ChapterTitle}", "ChapterTitle", R.string.placeholder_chapter_title),
     TIME("{Time}", "Time", R.string.placeholder_time),
     BATTERY_PERCENT("{BatteryPercent}", "BatteryPercent", R.string.placeholder_battery_percent),
+    BATTERY("{Battery}", "Battery", R.string.placeholder_battery),
+    BATTERY_INSIDE("{BatteryInside}", "BatteryInside", R.string.placeholder_battery_inside),
+    BATTERY_ICON("{BatteryIcon}", "BatteryIcon", R.string.placeholder_battery_icon),
     CHAPTER_INDEX("{ChapterIndex}", "ChapterIndex", R.string.placeholder_chapter_index),
     CHAPTER_SIZE("{ChapterSize}", "ChapterSize", R.string.placeholder_chapter_size),
     PAGE_INDEX("{PageIndex}", "PageIndex", R.string.placeholder_page_index),

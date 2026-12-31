@@ -40,11 +40,6 @@ class ReaderTipSlotResolverTest {
         val icon = ReaderTipSlotResolver.resolveSlot(ReadTipType.tipBatteryIcon, context)!!
         assertEquals("", icon.text)
         assertEquals(ReaderTipVisual.BATTERY_ICON, icon.visual)
-
-        val classic = ReaderTipSlotResolver.resolveSlot(ReadTipType.tipBatteryClassic, context)!!
-        assertEquals("", classic.text)
-        assertEquals(ReaderTipVisual.BATTERY_CLASSIC, classic.visual)
-        assertEquals(85, classic.batteryPercent)
     }
 
     @Test
@@ -53,11 +48,6 @@ class ReaderTipSlotResolverTest {
         assertEquals("10:05", slot.text)
         assertEquals(ReaderTipVisual.BATTERY_INNER, slot.visual)
         assertEquals(85, slot.batteryPercent)
-
-        val classic = ReaderTipSlotResolver.resolveSlot(ReadTipType.tipTimeBatteryClassic, context)!!
-        assertEquals("10:05", classic.text)
-        assertEquals(ReaderTipVisual.BATTERY_CLASSIC, classic.visual)
-        assertEquals(85, classic.batteryPercent)
     }
 
     @Test
@@ -98,6 +88,29 @@ class ReaderTipSlotResolverTest {
                 context,
                 "{BookName} {ChapterTitle}",
             )!!.text,
+        )
+    }
+
+    @Test
+    fun `自定义模板里的图形占位符记为内嵌落点_只有图形的模板也绘制`() {
+        val slot = ReaderTipSlotResolver.resolveSlot(
+            ReadTipType.tipCustom,
+            context,
+            "{Time} {Battery}",
+        )!!
+        assertEquals("10:05 ", slot.text)
+        assertEquals(
+            listOf(io.legado.app.feature.reader.core.model.ReaderTipInlineGraphic(6, ReaderTipVisual.BATTERY_OUTER)),
+            slot.inlineGraphics,
+        )
+        assertEquals(ReaderTipVisual.TEXT, slot.visual)
+        assertEquals(85, slot.batteryPercent)
+
+        val graphicOnly = ReaderTipSlotResolver.resolveSlot(ReadTipType.tipCustom, context, "{BatteryInside}")!!
+        assertEquals("", graphicOnly.text)
+        assertEquals(
+            listOf(io.legado.app.feature.reader.core.model.ReaderTipInlineGraphic(0, ReaderTipVisual.BATTERY_INNER)),
+            graphicOnly.inlineGraphics,
         )
     }
 

@@ -53,6 +53,47 @@ class ReaderTipValueFormatterTest {
         )
     }
 
+    /** 三个图形占位符不产生文字：解析产物记下落点与样式。 */
+    @Test
+    fun graphicPlaceholdersYieldGraphics() {
+        val value = ReaderTipValueFormatter.formatCustom(
+            "{Time} {BatteryIcon} 第{PageIndex}页 {BatteryInside}{Battery}",
+            context,
+        )
+        // 图标两侧的空格都留在文案里：12:34␠␠第2页␠（图标在两个空格之间、末尾空格之后）
+        assertEquals("12:34  第2页 ", value.text)
+        assertEquals(
+            listOf(
+                ReaderTipInlineGraphic(6, ReaderTipVisual.BATTERY_ICON),
+                ReaderTipInlineGraphic(11, ReaderTipVisual.BATTERY_INNER),
+                ReaderTipInlineGraphic(11, ReaderTipVisual.BATTERY_OUTER),
+            ),
+            value.graphics,
+        )
+
+        // 只有图形：文案为空
+        val graphicOnly = ReaderTipValueFormatter.formatCustom("{Battery}", context)
+        assertEquals("", graphicOnly.text)
+        assertEquals(listOf(ReaderTipInlineGraphic(0, ReaderTipVisual.BATTERY_OUTER)), graphicOnly.graphics)
+
+        // 未知记号与未闭合花括号原样保留
+        assertEquals(
+            ReaderTipCustomValue("{Unknown} {BookName"),
+            ReaderTipValueFormatter.formatCustom("{Unknown} {BookName", context),
+        )
+        assertEquals(ReaderTipCustomValue(""), ReaderTipValueFormatter.formatCustom("", context))
+    }
+
+    /** 代入的取值不再被后序占位符替换（书名里恰好写着 `{Time}` 也不例外）。 */
+    @Test
+    fun substitutedValuesAreNotRescanned() {
+        val tricky = context.copy(bookName = "{Time}")
+        assertEquals(
+            ReaderTipCustomValue("{Time} 12:34"),
+            ReaderTipValueFormatter.formatCustom("{BookName} {Time}", tricky),
+        )
+    }
+
     /** 章还没排出任何页时页数未知：页码槽与 `{PageSize}`/`{PageRemaining}` 都给 `-`。 */
     @Test
     fun unknownChapterPageCountRendersDash() {
