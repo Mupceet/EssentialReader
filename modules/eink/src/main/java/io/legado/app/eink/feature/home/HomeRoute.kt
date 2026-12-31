@@ -64,6 +64,7 @@ import io.legado.app.eink.feature.bookshelf.adjustPanelTargetPage
 import io.legado.app.eink.feature.bookshelf.awaitLocalCovers
 import io.legado.app.eink.feature.bookshelf.bookshelfGridCellWidth
 import io.legado.app.eink.feature.bookshelf.bookshelfListRowHeight
+import io.legado.app.eink.feature.bookshelf.stylePanelRowCount
 import io.legado.app.eink.feature.bookshelf.syncedColumnsFor
 import io.legado.app.eink.feature.bookshelf.prewarmFirstScreenCovers
 import io.legado.app.eink.feature.common.EInkCoverHeight
@@ -188,6 +189,10 @@ internal fun HomeRoute(
     var showFilterManage by remember { mutableStateOf(false) }
     // 两个底部调整面板页索引（底部操作栏 ▲▼ 驱动；打开时归零/定位）
     var filterManagePage by remember { mutableIntStateOf(0) }
+    // 书架样式面板翻页（同两调整面板：底部 ▲▼ 与面板内滑动驱动，每页
+    // 行数实测反推；打开时归零。行高与调整面板不同构，单独持页大小）
+    var stylePanelPage by remember { mutableIntStateOf(0) }
+    val stylePanelPageSizeState = remember { mutableIntStateOf(ADJUST_PAGE_SIZE_FALLBACK) }
     var groupAdjustPage by remember { mutableIntStateOf(0) }
     // 底部调整面板每页行数：根 BoxWithConstraints 内按内容区高度更新
     //（箭头槽与对话框回调在其作用域外，经本状态读取）
@@ -311,7 +316,20 @@ internal fun HomeRoute(
     // 分页（条目未满一页时两箭头同样置灰）
     val pageArrows: @Composable () -> Unit = {
         val isBookshelfTab = selectedTab == HomeTabs.BOOKSHELF
-        if (isBookshelfTab && showFilterManage) {
+        if (isBookshelfTab && showStylePanel) {
+            // 书架样式面板在场：底部箭头翻面板页（书架分页不动）
+            val panelRows = stylePanelRowCount(
+                uiState.selectedScopeId == BookshelfGroupIds.ALL,
+                uiState.style.isGridLayout,
+            )
+            val panelPageSize = stylePanelPageSizeState.intValue
+            EInkPageArrows(
+                pageUpEnabled = stylePanelPage > 0,
+                pageDownEnabled = stylePanelPage < (panelRows + panelPageSize - 1) / panelPageSize - 1,
+                onPageUp = { stylePanelPage = adjustPanelTargetPage(stylePanelPage, -1, panelRows, panelPageSize) },
+                onPageDown = { stylePanelPage = adjustPanelTargetPage(stylePanelPage, +1, panelRows, panelPageSize) },
+            )
+        } else if (isBookshelfTab && showFilterManage) {
             // 调整筛选器面板在场：底部箭头翻面板页（书架分页不动）
             val pageCount = (uiState.manageableFilters.size + adjustPageSizeState.intValue - 1) / adjustPageSizeState.intValue
             EInkPageArrows(
@@ -529,6 +547,7 @@ internal fun HomeRoute(
                 showFilterMenu = false
                 showFilterManage = false
                 sortPanel = null
+                stylePanelPage = 0
                 showStylePanel = true
             },
             filterAction = if (
@@ -601,6 +620,11 @@ internal fun HomeRoute(
     // 面板挂在 Route 组合尾部（BoxWithConstraints 作用域外）：EInkDialog
     // 自带全屏点击层，面板开着时天然拦截顶栏按钮的重复点击
     if (showStylePanel) {
+        // 行数口径与底部 ▲▼ 页数一致（面板行构成见 stylePanelRowCount）
+        val stylePanelRows = stylePanelRowCount(
+            uiState.selectedScopeId == BookshelfGroupIds.ALL,
+            uiState.style.isGridLayout,
+        )
         BookshelfStylePanel(
             style = uiState.style,
             gridColumns = resolvedGridColumns,
@@ -624,6 +648,13 @@ internal fun HomeRoute(
             // 约束：顶层书架（无筛选/筛选视图）均可显示该开关——过渡默认
             // 选中已覆盖就地切换；仅组视图（点聚合条目进入）隐藏
             showGroupsToggle = uiState.selectedScopeId == BookshelfGroupIds.ALL,
+            // 翻页（同底部调整面板）：每页行数面板实测回报，页索引由底部
+            // ▲▼ 与面板内滑动驱动
+            pageSize = stylePanelPageSizeState.intValue,
+            pageIndex = stylePanelPage,
+            onPageSizeMeasured = { stylePanelPageSizeState.intValue = it },
+            onPageUp = { stylePanelPage = adjustPanelTargetPage(stylePanelPage, -1, stylePanelRows, stylePanelPageSizeState.intValue) },
+            onPageDown = { stylePanelPage = adjustPanelTargetPage(stylePanelPage, +1, stylePanelRows, stylePanelPageSizeState.intValue) },
             onDismiss = { showStylePanel = false },
         )
     }

@@ -15,15 +15,19 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.zIndex
+import io.legado.app.eink.app.hubPagingKeyEvent
 import io.legado.app.eink.contract.BookshelfGroupUiModel
+import io.legado.app.eink.contract.EInkEngineRegistry
 import io.legado.app.eink.designsystem.content.EInkHorizontalDivider
 import io.legado.app.eink.designsystem.control.EInkCloseButton
 import io.legado.app.eink.designsystem.content.EInkText
@@ -123,9 +127,27 @@ internal fun BottomAdjustPanel(
     // 直接透传系统退出应用，静默丢弃未提交的重排/显隐
     androidx.activity.compose.BackHandler(onBack = ::applyAndDismiss)
 
-    // 模态在场登记（与 EInkDialog 弹框同一登记点）：面板打开期间音量键
-    // 翻页等外围按键输入放行系统，不在面板背后穿透翻动书架
+    // 模态在场登记（与 EInkDialog 弹框同一登记点）：面板打开期间书架的
+    // 翻页键注册被模态放行压制，不在面板背后穿透翻动书架
     io.legado.app.eink.designsystem.control.EInkModalPresenceEffect()
+
+    // 实体翻页键：面板自身是模态，只有其上另有模态（计数 > 1）时才放行
+    // 系统；翻页键驱动面板翻页，与底部 ▲▼、面板内滑动同口径（排版设置
+    // 弹框同款注册）
+    val panelPageKey by rememberUpdatedState { forward: Boolean ->
+        if (forward) onPageDown() else onPageUp()
+    }
+    DisposableEffect(EInkEngineRegistry.keyEventHub) {
+        val unregister = EInkEngineRegistry.keyEventHub.register { event ->
+            hubPagingKeyEvent(
+                event = event,
+                onPageUp = { panelPageKey(false) },
+                onPageDown = { panelPageKey(true) },
+                modalPresent = EInkEngineRegistry.modalPresence.count > 1,
+            )
+        }
+        onDispose { unregister() }
+    }
 
     androidx.compose.foundation.layout.BoxWithConstraints(
         modifier = Modifier
