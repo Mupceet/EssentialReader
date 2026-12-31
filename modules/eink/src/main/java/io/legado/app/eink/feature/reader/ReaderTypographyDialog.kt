@@ -53,6 +53,7 @@ import io.legado.app.eink.designsystem.navigation.EInkPageIndicator
 import io.legado.app.eink.designsystem.navigation.EInkProminentTabHeight as SectionTabsHeight
 import io.legado.app.eink.designsystem.navigation.EInkTabHeight as PageTabsHeight
 import io.legado.app.eink.designsystem.navigation.EInkTabs
+import io.legado.app.eink.designsystem.pager.EInkPageSwipe
 import io.legado.app.eink.designsystem.theme.EInkSpacing
 import io.legado.app.eink.designsystem.theme.EInkTheme
 import io.legado.app.eink.feature.reader.ReaderTypographyItem.TITLE_SEGMENT_DELIMITER
@@ -82,6 +83,7 @@ private val PickTrailingHeight: Dp = 36.dp
  * 结构线通到面板左右两端、选中指示条叠在结构线上，同一种效果；二级用
  * 紧凑形态，字号小一档、指示条 2dp。内容区不滚动，放不下时按行序拆成
  * 续页，经翻页区箭头或实体翻页键切换，零动画直接替换；单页不出翻页区。
+ * 选项列表另可上下滑动翻页（[EInkPageSwipe]），设置页与二级配置界面不接滑动。
  *
  * 行布局是一套按实际可用宽度计算的自适应格子（[ReaderTypographyCellRow] /
  * [ReaderTypographyLayout]）：分段与字体行的标签和按钮放不下时改为标签在上，
@@ -89,8 +91,8 @@ private val PickTrailingHeight: Dp = 36.dp
  * 放置；翻页区使用无胶囊描边的轻量箭头。只服务本弹框，高亮规则编辑页保持
  * 原有格形态。字体格上直接选系统预设 / 跟随正文，选「自定义」才
  * 跳转完整的字体设置页；槽位内容格的选择不叠弹框，同框换页：二级页签行换成
- * 「‹ 返回 + 对象名」，行区换成选项列表，
- * 选定即写回（选项列表不关、停在当前页，「已选」标记随之移动）；其中的「自定义」在
+ * 「‹ 返回 + 对象名」，行区换成选项列表（多页时上下滑动、翻页区箭头、实体翻页键
+ * 三者等价），选定即写回（选项列表不关、停在当前页，「已选」标记随之移动）；其中的「自定义」在
  * 宿主提供模板参数时叠一个模板录入框（已选的再点即重新编辑），确认后内容类型与
  * 模板一次写回，取消不改任何值。
  * 系统返回逐级回退（选择列表 → 设置页 → 关闭弹框），× 与点弹框
@@ -335,7 +337,16 @@ internal fun ReaderTypographyDialog(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .weight(1f),
+                    .weight(1f)
+                    // 选项列表多页时上下滑动翻页：与书架 / 目录等分页列表同一套
+                    // 整页手势（行程过阈值才接管，行内点击不受影响），翻到头不
+                    // 动作。设置页与二级配置界面不接滑动（行区有滑条格），仍只走
+                    // 翻页区箭头与实体翻页键
+                    .EInkPageSwipe(
+                        enabled = pick != null && pickPageCount > 1,
+                        onPageUp = { if (pickShown > 0) pickPage = pickShown - 1 },
+                        onPageDown = { if (pickShown < pickPageCount - 1) pickPage = pickShown + 1 },
+                    ),
             ) {
                 if (pick != null) {
                     pickRows.drop(pickShown * pickRowsPerPage).take(pickRowsPerPage).forEach { row ->
