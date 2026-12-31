@@ -58,18 +58,24 @@ internal object BookshelfEngineImpl : BookshelfEngine, KoinComponent {
         }.map { books -> books.map { it.toBookshelfItemUiModel() } }
 
     override val style: Flow<BookshelfStyle> =
-        // 分组开关落 eink_preferences 自有键：DataStore 六键 + SP 开关双源合并，
-        // 任一变化都重投影
+        // 分组开关/阅读进度开关落 eink_preferences 自有键：DataStore 六键 +
+        // 两个 SP 开关多源合并，任一变化都重投影
         combine(
             bookshelfSettingsGateway.settings,
             EinkLegacyPrefsStore.changes(EinkLegacyPrefsStore.KEY_GROUPS_ENABLED)
                 .onStart { emit(EinkLegacyPrefsStore.KEY_GROUPS_ENABLED) },
-        ) { settings, _ ->
-            settings.toBookshelfStyle(EinkLegacyPrefsStore.groupsEnabled())
+            EinkLegacyPrefsStore.changes(EinkLegacyPrefsStore.KEY_SHOW_READ_PROGRESS)
+                .onStart { emit(EinkLegacyPrefsStore.KEY_SHOW_READ_PROGRESS) },
+        ) { settings, _, _ ->
+            settings.toBookshelfStyle(
+                groupsEnabled = EinkLegacyPrefsStore.groupsEnabled(),
+                showReadProgress = EinkLegacyPrefsStore.showReadProgress(),
+            )
         }.distinctUntilChanged()
 
     override suspend fun setStyle(style: BookshelfStyle) {
         EinkLegacyPrefsStore.writeGroupsEnabled(style.groupsEnabled)
+        EinkLegacyPrefsStore.writeShowReadProgress(style.showReadProgress)
         bookshelfSettingsGateway.update { it.withStyleProjection(style) }
     }
 

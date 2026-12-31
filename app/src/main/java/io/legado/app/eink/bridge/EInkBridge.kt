@@ -80,6 +80,10 @@ internal object EinkLegacyPrefsStore {
     /** eink 书架分组开关的自有键（默认关；曾落 settings DataStore 同名键，已迁入）。 */
     const val KEY_GROUPS_ENABLED = "einkBookshelfGroupsEnabled"
 
+    /** eink 书架阅读进度计数标开关的自有键（默认开；完整模式无此特性，
+     *  不进宿主 settings DataStore 六键）。 */
+    const val KEY_SHOW_READ_PROGRESS = "einkBookshelfShowReadProgress"
+
     fun prefs(): SharedPreferences =
         appCtx.getSharedPreferences(FILE_NAME, Context.MODE_PRIVATE)
 
@@ -113,6 +117,12 @@ internal object EinkLegacyPrefsStore {
 
     fun writeGroupsEnabled(enabled: Boolean) {
         prefs().edit().putBoolean(KEY_GROUPS_ENABLED, enabled).apply()
+    }
+
+    fun showReadProgress(): Boolean = prefs().getBoolean(KEY_SHOW_READ_PROGRESS, true)
+
+    fun writeShowReadProgress(enabled: Boolean) {
+        prefs().edit().putBoolean(KEY_SHOW_READ_PROGRESS, enabled).apply()
     }
 
     /** 备份恢复时跨设备跳过的路径类自有键（内容 URI/私有副本路径，异机必悬空）。 */
