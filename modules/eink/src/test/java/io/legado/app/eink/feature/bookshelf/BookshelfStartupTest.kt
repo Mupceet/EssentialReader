@@ -22,7 +22,18 @@ import org.junit.Test
 @OptIn(ExperimentalCoroutinesApi::class)
 class BookshelfStartupTest {
     private fun book(id: String) = Book(
-        BookshelfItemUiModel(id, id, "", "", id, "", null, null, 0, false)
+        BookshelfItemUiModel(
+            bookUrl = id,
+            name = id,
+            author = "",
+            displayAuthor = "",
+            coverUrl = id,
+            origin = "",
+            currentChapterTitle = null,
+            latestChapterTitle = null,
+            unreadCount = 0,
+            hasNewChapter = false,
+        )
     )
 
     @Test fun groupsConsumeSlotsBeforeFiltering() {

@@ -12,7 +12,7 @@ import io.legado.app.eink.arch.EInkImmutable
  * 映射纪律（宿主构造义务）：
  *  - 字段按模块语义命名，不照搬宿主键名；宿主键到字段的对应关系见各成员
  *    KDoc，宿主实现不得扩大或收窄语义；
- *  - [gridCoverWidth]/[titleMaxLines] 的非法值钳制在本层完成，模块收到的值恒可用；
+ *  - [gridColumns]/[landscapeGridColumns]/[titleMaxLines] 的非法值钳制在本层完成，模块收到的值恒可用；
  *  - 快照为实时档：宿主设置变化后经 Flow 发射新值，模块组合期订阅，
  *    立即重组（与 [GlobalSettings.useDefaultCover] 的快照状态档同语义）。
  *
@@ -73,14 +73,31 @@ data class BookshelfStyle(
     val isGridLayout: Boolean = true,
 
     /**
-     * 网格封面宽（dp）：格宽的最小值语义（宿主 `bookshelfGridCoverWidth`，
-     * 宿主滑杆范围 40..150，默认 120）。
+     * 网格竖屏列数（宿主 `bookshelfLayoutGridPortrait`；消费域
+     * [GRID_COLUMNS_RANGE]，默认 3）。E-Ink 竖屏显示值（字面档位，与
+     * 宿主「按当前方向取键」同规则）。
      *
-     * 网格列数由模块按可用宽推导，使每格不小于该值、富余均摊（列数随
-     * 屏宽/旋转自适应，封面保持 66:90 比例随格宽伸缩）。宿主映射义务：
-     * 值 <= 0 时回落 120，不做其他钳制。仅 [isGridLayout] = true 时消费。
+     * 任一方向的面板提交都会按格宽锚定同步另一方向档位（横屏档位见
+     * [landscapeGridColumns]）：以当前形态格宽为锚逆解另一方向列数，
+     * 两键一次落库——用户设一次，横竖屏与完整模式自动自洽。旋转只切换
+     * 显示键、不写入。宿主滑杆 1..15 不动，E-Ink 只在域内展示（面板
+     * 滑杆同域）。宿主映射义务：coerceIn([GRID_COLUMNS_RANGE])。仅
+     * [isGridLayout] = true 时消费；[BookshelfEngine.setStyle] 反向写回
+     * 宿主竖屏键。
      */
-    val gridCoverWidth: Int = 120,
+    val gridColumns: Int = 3,
+
+    /**
+     * 网格横屏列数（宿主 `bookshelfLayoutGridLandscape`；消费域
+     * [GRID_COLUMNS_RANGE]，宿主默认 7）。E-Ink 横屏显示值（字面档位）。
+     *
+     * 与 [gridColumns] 同一套设定/同步规则：面板在任一方向提交时，本档位
+     * 由模块按当前格宽锚定计算并一并落库；宿主横屏书架（网格+固定列数）
+     * 随之对齐。宿主映射义务：coerceIn([GRID_COLUMNS_RANGE])；
+     * [BookshelfEngine.setStyle] 反向写回宿主横屏键（竖屏键由
+     * [gridColumns] 承担）。
+     */
+    val landscapeGridColumns: Int = 7,
 
     /**
      * 网格标题最大行数（宿主 `bookshelfTitleMaxLines`，合法域 1..5，默认 2）。
@@ -90,4 +107,14 @@ data class BookshelfStyle(
      * 回落 2。
      */
     val titleMaxLines: Int = 2,
-)
+) {
+
+    companion object {
+
+    /**
+     * 每行列数（竖屏/横屏两键共用）的 E-Ink 消费域（3..8）：面板滑杆
+     * 同域、宿主越界值钳制进域、方向间同步计算同域。
+     */
+    val GRID_COLUMNS_RANGE: IntRange = 3..8
+    }
+}

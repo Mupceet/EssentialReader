@@ -60,11 +60,13 @@ import io.legado.app.eink.feature.common.EInkBookCover
 import io.legado.app.eink.feature.common.EInkCoverHeight
 import io.legado.app.eink.feature.common.EInkCoverWidth
 import io.legado.app.eink.feature.common.EInkListCoverHeight
+import kotlin.math.roundToInt
 
 /**
  * 网格格宽：可用宽扣除左右内容边距（各 [EInkSpacing.m]）与列间距
- * （[EInkSpacing.m] ×（列数 − 1））后均分，列数按封面宽自适应推导
- * （[adaptiveGridColumns]）。与 LazyVerticalGrid 的
+ * （[EInkSpacing.m] ×（列数 − 1））后按列数均分，列数为当前形态的字面
+ * 档位（竖屏 [BookshelfStyle.gridColumns] / 横屏
+ * [BookshelfStyle.landscapeGridColumns]）。与 LazyVerticalGrid 的
  * GridCells.Fixed 同一约束解（同 contentPadding/Arrangement），显示与
  * 预取必须共用本函数（封面缓存键逐字节一致，见 coverTargetSizePx KDoc）。
  */
@@ -74,14 +76,30 @@ internal fun bookshelfGridCellWidth(availableWidth: Dp, columns: Int): Dp {
 }
 
 /**
- * 网格列数推导（列宽主导，设计 §4）：可用宽扣除左右内容边距
- * （[EInkSpacing.m] × 2）后，按「格宽不小于 [minCellWidth]」推导列数，
- * 富余宽度均摊到各格（列距 [EInkSpacing.m]）。列数随屏宽与旋转自适应。
+ * 方向间列数同步（面板提交的双键落库，[BookshelfStyle.gridColumns]/
+ * [BookshelfStyle.landscapeGridColumns] 的联动规则）：当前形态选定
+ * [columns] 列的格宽
+ * X = [bookshelfGridCellWidth](currentWidth, columns) 作为锚定，另一方向
+ * 视口宽 [otherWidth] 按 n = (otherWidth − [EInkSpacing.m]) / (X +
+ * [EInkSpacing.m]) 逆解、四舍五入到最近档（格宽最接近 X），钳制进
+ * [BookshelfStyle.GRID_COLUMNS_RANGE]。
+ *
+ * 显示恒为当前方向的字面档位（加减步进直接作用于当前方向键，无档位
+ * 空洞）；本函数只在提交时计算另一方向键，旋转不调用。
+ *
+ * @return 另一方向列数；任一视口宽非法（<= 0，Configuration 未就绪）时
+ *         回退为 [columns]（另一方向键保持当前档位，不产垃圾值）。
  */
-internal fun adaptiveGridColumns(availableWidth: Dp, minCellWidth: Dp): Int {
-    val effective = availableWidth - EInkSpacing.m * 2
-    val columns = ((effective + EInkSpacing.m) / (minCellWidth + EInkSpacing.m)).toInt()
-    return columns.coerceAtLeast(1)
+internal fun syncedColumnsFor(
+    currentWidth: Dp,
+    columns: Int,
+    otherWidth: Dp,
+): Int {
+    val domain = BookshelfStyle.GRID_COLUMNS_RANGE
+    if (currentWidth <= 0.dp || otherWidth <= 0.dp) return columns.coerceIn(domain)
+    val anchor = bookshelfGridCellWidth(currentWidth, columns)
+    val derived = ((otherWidth - EInkSpacing.m) / (anchor + EInkSpacing.m)).roundToInt()
+    return derived.coerceIn(domain)
 }
 
 /**
@@ -164,7 +182,7 @@ internal fun bookshelfListRowHeight(
  * 布局模式由 [BookshelfUiState.isGridLayout] 驱动（随合并样式流持续派生；
  * 切换入口在首页顶栏个性化面板，提交经 VM 乐观更新并反向写宿主竖屏键）：
  * 网格模式条目为 封面 + 未读角标 + 书名（对齐 View 版 item_bookshelf_grid），
- * 列数按封面宽自适应推导（adaptiveGridColumns）（GridCells.Fixed，格宽
+ * 列数取样式每行列数（GridCells.Fixed，格宽
  * [bookshelfGridCellWidth] 均分）；列表模式条目为 封面 + 四行信息
  * （对齐 View 版 item_bookshelf_list），行高由宿主按字体缩放单点解析
  * （[bookshelfListRowHeight]），封面与文字列等高、全部条目同一行高
@@ -307,7 +325,7 @@ private fun BookList(
 /**
  * 书架网格（E-Ink 分页模式，同 [BookList] 的翻页约定）。
  *
- * 列数按封面宽自适应推导（adaptiveGridColumns）传入（GridCells.Fixed），
+ * 列数取样式每行列数传入（GridCells.Fixed），
  * 格宽由 [bookshelfGridCellWidth] 单点解析后传入；不用 key 的
  * 理由与 [BookList] 相同。
  */

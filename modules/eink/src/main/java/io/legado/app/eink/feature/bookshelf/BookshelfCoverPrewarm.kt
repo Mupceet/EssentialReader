@@ -71,22 +71,25 @@ internal suspend fun prewarmFirstScreenCovers(
     state: BookshelfUiState,
     density: Density,
     width: Dp,
+    /** 显示路径在用的网格列数（当前形态字面档位，parity 前提）。 */
+    gridColumns: Int,
 ) {
     if (state.entries.isEmpty() || EInkEngineRegistry.globalSettings.useDefaultCover) return
     val style = state.style
-    val tile = prewarmCoverSize(style, density, width) ?: return
+    val tile = prewarmCoverSize(style, density, width, gridColumns) ?: return
     val slots = if (style.isGridLayout) {
-        (adaptiveGridColumns(width, style.gridCoverWidth.dp) * 3).coerceAtMost(24)
+        (gridColumns.coerceAtLeast(1) * 3).coerceAtMost(24)
     } else 6
     awaitPrefetchCovers(context, firstPageCovers(state.entries, slots, tile, density))
 }
 
 /**
  * 预热目标尺寸解析（纯函数，供 parity 测试钉住）：与 HomeRoute 显示路径
- * 同链同参——网格走 [adaptiveGridColumns] → [bookshelfGridCellWidth] →
- * 66:90 等比封面；列表走 [bookshelfListRowHeight]（[EInkTypography] 钉住
- * 行高 + [EInkSpacing] 间距）→ 宽 66:90 等比伸缩，最终经 [coverTargetSizePx]
- * 换算像素（缓存键逐字节一致的前提）。
+ * 同链同参——网格走显示侧在用列数（当前形态字面档位）
+ * → [bookshelfGridCellWidth] → 66:90 等比封面；列表走
+ * [bookshelfListRowHeight]（[EInkTypography] 钉住行高 + [EInkSpacing] 间距）
+ * → 宽 66:90 等比伸缩，最终经 [coverTargetSizePx] 换算像素（缓存键逐字节
+ * 一致的前提）。
  *
  * @return 宽×高（Dp）；[screenWidthDp] 非法（<= 0）时 null（调用方放弃预热）。
  */
@@ -94,12 +97,11 @@ internal fun prewarmCoverSize(
     style: BookshelfStyle,
     density: Density,
     screenWidthDp: Dp,
+    gridColumns: Int,
 ): DpSize? {
     if (screenWidthDp <= 0.dp) return null
     return if (style.isGridLayout) {
-        val maxWidth = screenWidthDp
-        val columns = adaptiveGridColumns(maxWidth, style.gridCoverWidth.dp)
-        val cellWidth = bookshelfGridCellWidth(maxWidth, columns)
+        val cellWidth = bookshelfGridCellWidth(screenWidthDp, gridColumns)
         DpSize(
             cellWidth,
             cellWidth * (EInkCoverHeight / EInkCoverWidth),

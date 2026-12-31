@@ -37,13 +37,19 @@ private val BookshelfBottomBarInset = 57.dp
  * 承接）。
  *
  * 行构成与布局联动：布局（书架布局/网格列表双按钮，选中高亮）与未读角标 /
- * 阅读进度 / 新章高亮恒显；网格布局追加封面宽度（40..150dp 步进 5）与
+ * 阅读进度 / 新章高亮恒显；网格布局追加每行列数（当前形态的字面档位，
+ * 域 3..8——加减步进直接作用于当前方向设定键；提交时由调用方按格宽锚定
+ * 同步另一方向档位一并落库，见 syncedColumnsFor）与
  * 书名行数（1..5 步进 1），列表布局追加最新章节。全部布尔/二选一行统一为
  * 双按钮并排、选中高亮，同值点击不提交。
  */
 @Composable
 fun BookshelfStylePanel(
     style: BookshelfStyle,
+    /** 当前形态的列数档位（滑条展示值：竖屏/横屏各取各的设定键）。 */
+    gridColumns: Int,
+    /** 选定列数提交（调用方同步另一方向档位后落库）。 */
+    onColumnsChange: (Int) -> Unit,
     onStyleChange: (BookshelfStyle) -> Unit,
     onGroupsEnabledChange: (Boolean) -> Unit,
     showGroupsToggle: Boolean,
@@ -124,13 +130,13 @@ fun BookshelfStylePanel(
                     onStyleChange(style.copy(highlightNewChapter = value))
                 }
                 if (style.isGridLayout) {
-                    // 网格专属：封面宽度 / 书名行数（四字标签，标签槽放宽不折行）
+                    // 网格专属：每行列数 / 书名行数（四字标签，标签槽放宽不折行）
                     EInkSliderRow(
-                        label = "封面宽度",
-                        value = style.gridCoverWidth,
-                        valueRange = 40..150,
-                        thumbLabel = { "$it" },
-                        onSetValue = { onStyleChange(style.copy(gridCoverWidth = it)) },
+                        label = "每行列数",
+                        value = gridColumns,
+                        valueRange = BookshelfStyle.GRID_COLUMNS_RANGE,
+                        thumbLabel = { "${it}列" },
+                        onSetValue = onColumnsChange,
                         labelWidth = 80.dp,
                     )
                     EInkSliderRow(

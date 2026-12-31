@@ -26,17 +26,20 @@ class BookshelfCoverPrewarmSizeTest {
         style: BookshelfStyle,
         density: Density,
         width: androidx.compose.ui.unit.Dp,
-    ) = prewarmCoverSize(style, density, width)?.let { coverTargetSizePx(it.width, it.height, density) }
+        gridColumns: Int = 3,
+    ) = prewarmCoverSize(style, density, width, gridColumns)
+        ?.let { coverTargetSizePx(it.width, it.height, density) }
 
     private val density = Density(density = 2f, fontScale = 1f)
 
     @Test
     fun `网格模式与显示链同像素`() {
-        val style = BookshelfStyle(isGridLayout = true, gridCoverWidth = 120)
+        val style = BookshelfStyle(isGridLayout = true, gridColumns = 3)
         val screenWidthDp = 360
 
-        // HomeRoute 网格分支参考链（BoxWithConstraints maxWidth 同值代入）
-        val columns = adaptiveGridColumns(screenWidthDp.dp, style.gridCoverWidth.dp)
+        // HomeRoute 网格分支参考链（BoxWithConstraints maxWidth 同值代入；
+        // 显示列数为当前方向字面档位，竖屏即 style.gridColumns）
+        val columns = style.gridColumns
         val cellWidth = bookshelfGridCellWidth(screenWidthDp.dp, columns)
         val expected = coverTargetSizePx(
             cellWidth,
@@ -44,7 +47,7 @@ class BookshelfCoverPrewarmSizeTest {
             density,
         )
 
-        assertEquals(expected, prewarmCoverTargetSize(style, density, screenWidthDp.dp))
+        assertEquals(expected, prewarmCoverTargetSize(style, density, screenWidthDp.dp, columns))
     }
 
     @Test

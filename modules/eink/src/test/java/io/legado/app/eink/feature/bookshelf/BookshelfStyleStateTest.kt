@@ -17,9 +17,9 @@ class BookshelfStyleStateTest {
     fun `提交后覆盖优先于快照`() = runTest {
         val snapshot = MutableStateFlow(BookshelfStyle())
         val state = BookshelfStyleState(snapshot, backgroundScope)
-        state.submit(BookshelfStyle(gridCoverWidth = 99, isGridLayout = false))
+        state.submit(BookshelfStyle(gridColumns = 5, isGridLayout = false))
         val style = state.style.first()
-        assertEquals(99, style.gridCoverWidth)
+        assertEquals(5, style.gridColumns)
         assertEquals(false, style.isGridLayout)
     }
 
@@ -27,22 +27,22 @@ class BookshelfStyleStateTest {
     fun `快照追平同值后清除覆盖且样式保持`() = runTest {
         val snapshot = MutableStateFlow(BookshelfStyle())
         val state = BookshelfStyleState(snapshot, backgroundScope)
-        val submitted = BookshelfStyle(gridCoverWidth = 99)
+        val submitted = BookshelfStyle(gridColumns = 5)
         state.submit(submitted)
         snapshot.value = submitted
         // 覆盖已清：样式 = 快照（同值，观感不变）
-        assertEquals(99, state.style.first().gridCoverWidth)
+        assertEquals(5, state.style.first().gridColumns)
         // 快照继续驱动：改快照即跟随，旧覆盖不再拦截
-        snapshot.value = BookshelfStyle(gridCoverWidth = 77)
-        assertEquals(77, state.style.first().gridCoverWidth)
+        snapshot.value = BookshelfStyle(gridColumns = 4)
+        assertEquals(4, state.style.first().gridColumns)
     }
 
     @Test
     fun `未追平时中间快照不误清覆盖`() = runTest {
         val snapshot = MutableStateFlow(BookshelfStyle())
         val state = BookshelfStyleState(snapshot, backgroundScope)
-        state.submit(BookshelfStyle(gridCoverWidth = 99))
-        snapshot.value = BookshelfStyle(gridCoverWidth = 50)
-        assertEquals(99, state.style.first().gridCoverWidth)
+        state.submit(BookshelfStyle(gridColumns = 5))
+        snapshot.value = BookshelfStyle(gridColumns = 3)
+        assertEquals(5, state.style.first().gridColumns)
     }
 }

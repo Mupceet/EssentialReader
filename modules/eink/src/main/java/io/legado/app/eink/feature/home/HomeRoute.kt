@@ -1,5 +1,6 @@
 package io.legado.app.eink.feature.home
 
+import android.content.res.Configuration
 import android.widget.Toast
 import androidx.activity.compose.ReportDrawnWhen
 import androidx.compose.foundation.background
@@ -59,11 +60,11 @@ import io.legado.app.eink.feature.bookshelf.FilterMenuTitleChip
 import io.legado.app.eink.feature.bookshelf.GroupAdjustPanel
 import io.legado.app.eink.feature.bookshelf.ShelfFilterMenu
 import io.legado.app.eink.feature.bookshelf.ShelfGroupEntryDialogs
-import io.legado.app.eink.feature.bookshelf.adaptiveGridColumns
 import io.legado.app.eink.feature.bookshelf.adjustPanelTargetPage
 import io.legado.app.eink.feature.bookshelf.awaitLocalCovers
 import io.legado.app.eink.feature.bookshelf.bookshelfGridCellWidth
 import io.legado.app.eink.feature.bookshelf.bookshelfListRowHeight
+import io.legado.app.eink.feature.bookshelf.syncedColumnsFor
 import io.legado.app.eink.feature.bookshelf.prewarmFirstScreenCovers
 import io.legado.app.eink.feature.common.EInkCoverHeight
 import io.legado.app.eink.feature.common.EInkCoverWidth
@@ -164,7 +165,14 @@ internal fun HomeRoute(
 
     // 分页几何键（旋转/分屏改变列数或行高）：变化后书架分页状态整体重建，
     // 页首回第一页并按新布局重新实测页项数
-    val orientation = LocalConfiguration.current.orientation
+    val configuration = LocalConfiguration.current
+    val orientation = configuration.orientation
+    // 竖屏/横屏视口宽（min/max 维度，与当前方向无关）：面板提交时按当前
+    // 形态格宽锚定同步另一方向档位（syncedColumnsFor）的换算基准
+    val portraitViewportWidth =
+        minOf(configuration.screenWidthDp, configuration.screenHeightDp).dp
+    val landscapeViewportWidth =
+        maxOf(configuration.screenWidthDp, configuration.screenHeightDp).dp
 
     // 仅切换 UI 局部状态（当前 Tab），按 UDF 约定保留在 composable
     var selectedTab by rememberSaveable { mutableIntStateOf(HomeTabs.BOOKSHELF) }
@@ -184,6 +192,12 @@ internal fun HomeRoute(
     // 底部调整面板每页行数：根 BoxWithConstraints 内按内容区高度更新
     //（箭头槽与对话框回调在其作用域外，经本状态读取）
     val adjustPageSizeState = remember { mutableIntStateOf(ADJUST_PAGE_SIZE_FALLBACK) }
+
+    // 网格列数显示值与当前内容宽（根 BoxWithConstraints 内更新）：面板挂
+    // Route 组合尾部（作用域外），经本状态读取——同 adjustPageSizeState
+    // 手法；resolvedContentWidth 供面板回调锚定同步另一方向档位
+    var resolvedGridColumns by remember { mutableIntStateOf(3) }
+    var resolvedContentWidth by remember { mutableStateOf(0.dp) }
 
     // 条目长按菜单三态（UI 局部状态，同面板纪律：不随导航栈保存）
     var menuGroup by remember { mutableStateOf<BookshelfShelfEntryUiModel.Group?>(null) }
@@ -225,11 +239,13 @@ internal fun HomeRoute(
         orientation, listCoverHeight,
         uiState.selectedScopeId, uiState.selectedFilterId,
     )
-    // 标题最大行数与封面宽都改变网格条目几何（行高/列数），必须重建并
-    // 重测页项数；对齐只改文字位置，不影响几何，不入键
+    // 标题最大行数与每行列数（竖屏/横屏两键）都改变网格条目几何
+    // （行高/列数），必须重建并重测页项数；对齐只改文字位置，不影响
+    // 几何，不入键
     val gridPager = rememberEInkGridPagerState(
         orientation,
-        uiState.style.gridCoverWidth,
+        uiState.style.gridColumns,
+        uiState.style.landscapeGridColumns,
         uiState.style.titleMaxLines,
         uiState.selectedScopeId,
         uiState.selectedFilterId,
@@ -331,20 +347,29 @@ internal fun HomeRoute(
     // BoxWithConstraints，不做逐项测量
     BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
         val availableWidth = maxWidth
+        // 显示列数 = 当前形态的字面档位（竖屏/横屏各取各的设定键，与宿主
+        // 同规则）；显示与预热共用同一列数（封面缓存键一致的前提）
+        val gridColumns = if (orientation == Configuration.ORIENTATION_LANDSCAPE) {
+            uiState.style.landscapeGridColumns
+        } else {
+            uiState.style.gridColumns
+        }
         LaunchedEffect(viewModel) {
             if (coversReady) return@LaunchedEffect
             awaitLocalCovers(
                 prewarm = {
                     val first = viewModel.uiState.first { !it.isLoading }
                     withContext(Dispatchers.IO) {
-                        prewarmFirstScreenCovers(prefetchContext, first, prefetchDensity, availableWidth)
+                        prewarmFirstScreenCovers(prefetchContext, first, prefetchDensity, availableWidth, gridColumns)
                     }
                 },
                 onReady = { coversReady = true },
             )
         }
-        val gridColumns = adaptiveGridColumns(maxWidth, uiState.style.gridCoverWidth.dp)
-        val gridCellWidth = bookshelfGridCellWidth(maxWidth, gridColumns)
+        val gridCellWidth = bookshelfGridCellWidth(availableWidth, gridColumns)
+        // 发布给作用域外的面板（同 adjustPageSizeState 手法）
+        resolvedGridColumns = gridColumns
+        resolvedContentWidth = availableWidth
 
         // 封面预取：当前页落定后预热下一页封面进内存缓存。加格宽/列表
         // 行高键：列数/屏宽/字体缩放变化时按新尺寸重新预热
@@ -578,6 +603,22 @@ internal fun HomeRoute(
     if (showStylePanel) {
         BookshelfStylePanel(
             style = uiState.style,
+            gridColumns = resolvedGridColumns,
+            // 选定列数 = 当前方向字面档位直接落库；另一方向按当前格宽锚定
+            // 同步计算、两键一次原子提交（用户设一次，横竖屏/双模式自洽；
+            // 旋转本身不写）
+            onColumnsChange = { target ->
+                val landscape = orientation == Configuration.ORIENTATION_LANDSCAPE
+                val otherWidth = if (landscape) portraitViewportWidth else landscapeViewportWidth
+                val synced = syncedColumnsFor(resolvedContentWidth, target, otherWidth)
+                viewModel.updateStyle(
+                    if (landscape) {
+                        uiState.style.copy(landscapeGridColumns = target, gridColumns = synced)
+                    } else {
+                        uiState.style.copy(gridColumns = target, landscapeGridColumns = synced)
+                    }
+                )
+            },
             onStyleChange = viewModel::updateStyle,
             onGroupsEnabledChange = viewModel::setGroupsEnabled,
             // 约束：顶层书架（无筛选/筛选视图）均可显示该开关——过渡默认
