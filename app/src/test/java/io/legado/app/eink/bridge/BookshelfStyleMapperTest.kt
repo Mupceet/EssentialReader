@@ -109,7 +109,8 @@ class BookshelfStyleMapperTest {
 
     @Test
     fun `默认设置投影等于契约默认快照`() {
-        val style = BookshelfSettings().toBookshelfStyle(groupsEnabled = false, showReadProgress = true)
+        // 入参镜像引擎存储默认（EInkBridge.showReadProgress 默认 false），与契约默认成对
+        val style = BookshelfSettings().toBookshelfStyle(groupsEnabled = false, showReadProgress = false)
         assertEquals(BookshelfStyle(), style)
     }
 }
