@@ -119,7 +119,7 @@ internal object EinkLegacyPrefsStore {
         prefs().edit().putBoolean(KEY_GROUPS_ENABLED, enabled).apply()
     }
 
-    fun showReadProgress(): Boolean = prefs().getBoolean(KEY_SHOW_READ_PROGRESS, true)
+    fun showReadProgress(): Boolean = prefs().getBoolean(KEY_SHOW_READ_PROGRESS, false)
 
     fun writeShowReadProgress(enabled: Boolean) {
         prefs().edit().putBoolean(KEY_SHOW_READ_PROGRESS, enabled).apply()
