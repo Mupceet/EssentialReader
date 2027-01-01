@@ -24,12 +24,12 @@ import io.legado.app.eink.arch.EInkImmutable
 data class BookshelfStyle(
     /**
      * 是否显示阅读进度计数标（eink 自有键 `einkBookshelfShowReadProgress`，
-     * 默认开；完整模式无此特性，不占宿主键位）。
+     * 默认关；完整模式无此特性，不占宿主键位）。
      *
      * false 时网格与列表条目均不渲染封面上的阅读进度计数标；左上未读
      * 角标是另一路信息，不受本字段影响。
      */
-    val showReadProgress: Boolean = true,
+    val showReadProgress: Boolean = false,
 
     /**
      * 是否显示未读章节数角标（宿主 `showUnread`）。
