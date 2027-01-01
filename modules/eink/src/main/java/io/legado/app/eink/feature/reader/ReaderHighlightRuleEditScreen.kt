@@ -1,5 +1,6 @@
 package io.legado.app.eink.feature.reader
 
+import android.graphics.Typeface
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.border
@@ -22,6 +23,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -43,6 +45,7 @@ import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.Placeholder
 import androidx.compose.ui.text.PlaceholderVerticalAlign
 import androidx.compose.ui.text.font.FontStyle
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextOverflow
@@ -51,6 +54,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.unit.dp
 import io.legado.app.eink.R
 import io.legado.app.eink.app.EInkPagerInput
+import io.legado.app.eink.contract.EInkEngineRegistry
 import io.legado.app.eink.contract.ReaderHighlightRule
 import io.legado.app.eink.contract.ReaderHighlightRuleGrays
 import io.legado.app.eink.contract.ReaderHighlightRuleLimits as Limits
@@ -68,6 +72,8 @@ import io.legado.app.eink.designsystem.navigation.EInkTabs
 import io.legado.app.eink.designsystem.theme.EInkShapes
 import io.legado.app.eink.designsystem.theme.EInkSpacing
 import io.legado.app.eink.designsystem.theme.EInkTheme
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import kotlin.math.roundToInt
 
 /*
@@ -651,12 +657,43 @@ private fun previewHitLines(
 }
 
 /**
+ * 规则字体文件派生的双字重预览族：[normal] 原样；[bold] 为 Typeface.create
+ * 合成假粗。不共用单一 FontFamily：FontFamily(typeface) 对所有字重请求原样
+ * 返回该 Typeface（不进 Compose 字重合成路径），命中段的「粗体」会静默降为
+ * 常规——与字体设置页预览同一手法（该文件私有，feature 内自有副本不跨页共享）。
+ */
+private class HighlightPreviewFamilies(typeface: Typeface) {
+    val normal: FontFamily = FontFamily(typeface)
+    val bold: FontFamily = FontFamily(Typeface.create(typeface, Typeface.BOLD))
+
+    /** 按规则字重取分档：粗体档（三档取值 300/400/700，导入值最近档归并）合成假粗。 */
+    fun forWeight(weight: Int): FontFamily = if (weight >= 600) bold else normal
+}
+
+/**
+ * 规则字体 path → 双字重预览族：经宿主端口 loadFontTypeface 在 IO 上下文异步
+ * 加载 Typeface（宿主侧进程级缓存，同路径不重复解码），加载失败为 null →
+ * 命中段回落界面字体。path 不变不重新加载；null（未设字体）不发起加载。
+ */
+@Composable
+private fun rememberHighlightPreviewFamilies(path: String?): HighlightPreviewFamilies? {
+    if (path == null) return null
+    val typeface by produceState<Typeface?>(initialValue = null, path) {
+        value = withContext(Dispatchers.IO) {
+            runCatching { EInkEngineRegistry.readerEngine.loadFontTypeface(path) }.getOrNull()
+        }
+    }
+    return remember(typeface) { typeface?.let(::HighlightPreviewFamilies) }
+}
+
+/**
  * 样式实时预览框：按草稿规则画示例文本，只给命中那一段上样（默认示例句与宿主
  * 完整模式同一句：张三：我是李四。……；示例含「我是李四。」时钉字面区间，改示例
  * 后按正则命中）。点框打开录入弹框编辑示例文本，保存后随规则落库、加载回来。
  *
  * 模块内近似绘制：字色、背景色、字重、斜体、字号偏移、命中字距、下划线线型 /
- * 粗细 / 线距 / 线色与荧光半带即时呈现；自定义字体文件不预加载，预览用界面字体。
+ * 粗细 / 线距 / 线色与荧光半带即时呈现；规则字体文件经宿主端口 loadFontTypeface
+ * 异步加载进预览（双字重分档，加载失败回落界面字体），只作用于命中段。
  */
 @Composable
 private fun HighlightStylePreview(rule: ReaderHighlightRule, onEditSample: () -> Unit) {
@@ -669,6 +706,10 @@ private fun HighlightStylePreview(rule: ReaderHighlightRule, onEditSample: () ->
     val underlineColor = rule.underlineColor?.let(::Color) ?: hitColor
     val hasUnderline = rule.underlineMode != ReaderHighlightRule.UNDERLINE_NONE
     val visual = underlineVisualOf(rule.underlineMode)
+    // 规则字体文件 → 双字重预览族（粗体经 Typeface.create 合成假粗）；未设或
+    // 加载失败为 null → 命中段沿用界面字体（paragraphStyle 的 fontFamily）
+    val previewFamilies = rememberHighlightPreviewFamilies(rule.fontPath)
+    val hitFontFamily = previewFamilies?.forWeight(rule.fontWeight)
     val density = LocalDensity.current
     val extraLineHeight = with(density) {
         (rule.lineSpacingTop + rule.lineSpacingBottom).coerceAtLeast(0f).dp.toSp().value
@@ -733,6 +774,7 @@ private fun HighlightStylePreview(rule: ReaderHighlightRule, onEditSample: () ->
                     fontSize = (baseStyle.fontSize.value + rule.fontSizeOffset).coerceAtLeast(8f).sp,
                     fontWeight = FontWeight(rule.fontWeight.coerceIn(1, 1000)),
                     fontStyle = if (rule.isItalic) FontStyle.Italic else FontStyle.Normal,
+                    fontFamily = hitFontFamily,
                 ),
                 hitStart,
                 hitEnd,
