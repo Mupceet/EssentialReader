@@ -626,7 +626,8 @@ private fun ReaderChoiceControl(
 /**
  * 首层面板的正文字体四段选择：左侧「字体」标签与下方四条滑条标签对齐；
  * 系统默认 / 系统衬线 / 系统等宽 / 自定义四段均分余下宽度；「自定义」只
- * 跳转字体设置页并保持选中，本行不展开字体名。
+ * 跳转字体设置页并保持选中，本行不展开字体名。手机窄屏四段放不下时整排
+ * 收缩字号（不裁字，见 [EInkSegmentedButton.autoShrinkText]）。
  */
 @Composable
 internal fun ReaderQuickFontRow(
@@ -654,6 +655,7 @@ internal fun ReaderQuickFontRow(
             },
             modifier = Modifier.weight(1f),
             distributeEvenly = true,
+            autoShrinkText = true,
         )
     }
 }
